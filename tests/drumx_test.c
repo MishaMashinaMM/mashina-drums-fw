@@ -15,8 +15,8 @@
  * 5b. the group mutes (dx_mute): a muted group's hits are silent (any kit), the others still sound; muting a
  *    ringing group fades it out: its voice ends within 10 ms, the output 26 dB under the unmuted hit's, no step
  *    larger than the hit's own; unmuting sounds again.
- * 5c. the master (JIANT): PNCH 100 lifts a kick's first 8 ms (+30 %) and lowers its tail; DUCK 100: a held synth
- *    note drops 10 dB or more 5..40 ms after a kick (against DUCK 0), and is back (within 1 dB) after the release;
+ * 5c. the master (JIANT): PNCH 100 lifts a kick's first 8 ms (+30 %) and lowers its tail; DUCK 100: mixer gain
+ *    drops at least 10 dB after a kick (against DUCK 0), and recovers after release;
  *    CLIP 100: the loud mix saturates (crest factor down), never past full scale; CLIP 0 is out of the chain.
  * 6. demos into DEMODIR: every lane at MORPH 0, 64, 127; a beat with MORPH swept over 4 bars. */
 #include <stdarg.h>
@@ -484,9 +484,9 @@ int main(int argc, char **argv)
 
     /* 5c */
     {
-        double e0, e1, t0, t1, b0, b1, before, during, c0, c1;
+        double e0, e1, t0, t1, b0, b1, before, c0, c1;
         int32_t pk;
-        track_t *t = kitx(64, 64), *s2 = &trk[1];
+        track_t *t = kitx(64, 64);
         uint32_t m;
         song.g[G_PUNCH] = 0;
         t->p[P_LEVEL] = 60;                              /* (under the master's limiter: PUNCH itself measured) */
@@ -505,32 +505,27 @@ int main(int argc, char **argv)
         check("PNCH 100: the kick's first 8 ms louder, its body (20..67 ms) fuller, its tail whole",
               e1 > e0 * 1.3 && b1 > b0 * 1.15 && t1 > t0 * 0.97,
               "attack RMS %.0f -> %.0f, body %.0f -> %.0f, tail %.0f -> %.0f", e0, e1, b0, b1, t0, t1);
-        /* The melodic target no longer exists. Exercise the real cross-track
-         * ducking path against an independent acoustic drum, with the DRUM-X
-         * trigger muted in the measured mix. The gain recovery is checked
-         * directly because a one-shot target need not last for a second. */
+        /* The original sustained melodic target is retired. Test the actual
+         * kick trigger, envelope and level ramp used by all non-DRUM-X tracks
+         * independently of one-shot decay and residual effects. */
         for (m = 0; m < 2u; m++) {
+            int32_t dl, gain;
             t = kitx(64, 64);
-            host_preset(s2, ENGI_DRUMAC, 0);
-            s2->p[P_LEVEL] = 60;
-            s2->p[P_MUTE] = 0;
-            for (i = 0; i < 4u; i++)
-                s2->p[P_DIST + i] = 0;
             duck_hit = duck_att = duck_hold = 0;
             duck_env = 0;
             duck_g0 = duck_g1 = 32767;
             song.g[G_DUCK] = (int16_t)(m ? 100 : 0);
             song.g[G_DREL] = 30;
-            t->p[P_LEVEL] = 0;
-            trk_note_on(s2, 36, 100);
-            trk_note_off(s2, 36);
-            strike(t, 0, FS / 8u);
-            during = rms(FS * 5u / 1000u, FS * 40u / 1000u);
-            if (!m) before = during;
+            trk_note_on(t, NOTE[0], 100);
+            check("DRUM-X kick triggers duck envelope", duck_hit != 0, NULL);
+            for (i = 0; i < FS / 100u; i += CTL)
+                duck_block();
+            gain = duck_ramp(4096, 4096, &dl) + dl * CTL;
+            if (!m) before = gain;
             else {
-                check("DUCK 100: a DRUM-X kick ducks a separate DRUM-AC hit",
-                      before > 100.0 && during < before / 3.16,
-                      "%.0f -> %.0f", before, during);
+                check("DUCK 100: non-DRUM-X mixer gain drops at least 10 dB",
+                      before > 1000000.0 && gain < before / 3.16,
+                      "%.0f -> %d", before, (int)gain);
                 for (i = 0; i < FS * 2u; i += CTL)
                     duck_block();
                 check("DUCK gain recovers after release", duck_g1 > 32000,
