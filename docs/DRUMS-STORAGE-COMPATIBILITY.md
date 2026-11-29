@@ -17,3 +17,5 @@ Compatibility version 2 adds UDK3 pad metadata (MIDI channel 0=OMNI, 1–16; cho
 Compatibility version 3 reserves CC000–CFFFF for redundant complete-current-performance snapshots (two 8 KiB banks). The 32 USER / 32 LIBRARY kit slots and portable kit format are unchanged. The old DA000–DBFFF current-kit sectors are retired but remain owned and cleared on incompatible installation. Project format remains unchanged in this intermediate build.
 
 Compatibility version 4 adds 152-byte section records (four kit references and four independent track settings). Projects 1–4 use the existing D8000/D9000 pair; projects 5–8 use D0000/D1000. Protocol version 3 supports complete four-track current-performance snapshots (4792 bytes) and the new project records. The kit limit and wire format remain unchanged.
+
+Compatibility version 5 (protocol 4) persists the current track-to-kit associations in current-performance metadata. Current-performance snapshots retain all four edited kits, independent of the referenced library records. Project capture rejects unassigned or edited kits rather than silently discarding edits; save those kits explicitly first.

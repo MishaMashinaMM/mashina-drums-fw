@@ -206,15 +206,17 @@ static int udl_project_write(uint32_t project,uint32_t section,const uint8_t *in
     if(!memcmp(r,in,UDL_PROJ_REC))return UDL_OK;
     memcpy(r,in,UDL_PROJ_REC);return udl_write_bank(bank,copy,seq);
 }
-static int udl_recall(uint32_t slot)
+static int udl_recall_track(uint32_t track,uint32_t slot)
 {
+    if(track>=UD_TRACKS)return UDL_INVALID;
     int rc=udl_slot_read(slot,udl_entry);if(rc)return rc;
     /* Decode before locking the audio IRQ. Preserve sounding snapshots:
      * new hits use recalled settings; existing tails finish normally. */
     if(ud_kit_decode(&ud_store_stage,udl_entry+20,UD_KIT_WIRE))return UDL_INVALID;
-    uint32_t f=irq_save();ud_device.kit=ud_store_stage;irq_restore(f);
+    uint32_t f=irq_save();*ud_track_kit(&ud_device,track)=ud_store_stage;ud_device.kit_ref[track]=slot+1;irq_restore(f);
     return UDL_OK;
 }
+static int udl_recall(uint32_t slot){return udl_recall_track(0,slot);}
 static int udl_project_recall(uint32_t project,uint32_t section)
 {
     int rc=udl_project_read(project,section,udl_project);
@@ -231,7 +233,53 @@ static int udl_project_recall(uint32_t project,uint32_t section)
         const uint8_t *p=ud_store_wire+t*(UD_KIT_WIRE+UDS_META);
         ud_kit_decode(ud_track_kit(&ud_device,t),p,UD_KIT_WIRE);
         uds_meta_load(&ud_device.tracks[t],p+UD_KIT_WIRE);
+        ud_device.kit_ref[t]=udl_project[1+t]+1;
     }
     irq_restore(f);return UDL_OK;
+}
+/* Panel capture is a reference operation, never a hidden multi-kit write.
+ * Refuse a project save if any live kit has unsaved edits or no slot. */
+static int udl_capture_project(uint32_t project,uint32_t section)
+{
+    if(project>=8||section>=4)return UDL_INVALID;
+    int rc=udl_project_read(project,section,udl_project);
+    if(rc!=UDL_OK&&rc!=UDL_EMPTY)return rc;
+    if(rc==UDL_EMPTY){
+        memset(udl_project,0,UDL_PROJ_REC);
+        udl_project[8]='P';udl_project[9]='1'+project;udl_project[10]=':';udl_project[11]='A'+section;
+    }
+    udl_project[0]=1;
+    for(uint32_t t=0;t<UD_TRACKS;++t){
+        uint32_t ref=ud_device.kit_ref[t];
+        if(!ref||ref>UDL_SLOTS)return UDL_EMPTY;
+        rc=udl_slot_read(ref-1,udl_entry);if(rc)return rc;
+        ud_kit_pack(ud_track_kit(&ud_device,t),ud_store_wire);ud_kit_finish(ud_store_wire);
+        if(memcmp(ud_store_wire,udl_entry+20,UD_KIT_WIRE))return 10; /* edited kit */
+        udl_project[1+t]=ref-1;uds_meta_pack(&ud_device.tracks[t],udl_project+24+t*UDS_META);
+    }
+    return udl_project_write(project,section,udl_project);
+}
+static int udl_capture_track(uint32_t track,uint32_t slot,uint32_t allow)
+{
+    if(track>=UD_TRACKS||slot>=UDL_USER)return UDL_INVALID;
+    int rc=udl_slot_read(slot,udl_entry);if(rc!=UDL_OK&&rc!=UDL_EMPTY)return rc;
+    if(rc==UDL_EMPTY){
+        memset(udl_entry,0,UDL_REC);
+        memcpy(udl_entry+4,"USER ",5);
+        udl_entry[9]='0';udl_entry[10]='0'+(slot+1)/10;udl_entry[11]='0'+(slot+1)%10;
+    }
+    udl_entry[0]=1;
+    ud_kit_pack(ud_track_kit(&ud_device,track),udl_entry+20);ud_kit_finish(udl_entry+20);
+    rc=udl_slot_write(slot,udl_entry,allow);
+    if(!rc)ud_device.kit_ref[track]=slot+1;
+    return rc;
+}
+static int udl_panel_op(uint32_t op)
+{
+    if(op==3)return udl_capture_track(ud_store_track,ud_store_slot,ud_store_allow);
+    if(op==4)return udl_recall_track(ud_store_track,ud_store_slot);
+    if(op==5)return udl_capture_project(ud_store_project,ud_store_section);
+    if(op==6)return udl_project_recall(ud_store_project,ud_store_section);
+    return UDL_INVALID;
 }
 #endif

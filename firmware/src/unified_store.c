@@ -5,6 +5,10 @@
  */
 #if FELUCCA_UNIFIED_DRUMS
 static uint8_t ud_store_req,ud_store_status;
+static uint8_t ud_store_track,ud_store_slot,ud_store_project,ud_store_section,ud_store_allow;
+#if FELUCCA_FLASH
+static int udl_panel_op(uint32_t op);
+#endif
 enum { UDS_IDLE,UDS_WAIT,UDS_SAVED,UDS_LOADED,UDS_EMPTY,UDS_ERROR,UDS_FOREIGN };
 static void ud_store_request(uint32_t op){ud_store_req=(uint8_t)op;ud_store_status=UDS_WAIT;}
 #if FELUCCA_FLASH
@@ -66,6 +70,7 @@ static void uds_pack(void)
         uint8_t *p=ud_store_wire+t*(UD_KIT_WIRE+UDS_META);
         ud_kit_pack(ud_track_kit(&ud_device,t),p);ud_kit_finish(p);
         uds_meta_pack(&ud_device.tracks[t],p+UD_KIT_WIRE);
+        p[UD_KIT_WIRE+26]=ud_device.kit_ref[t];
     }
     uint8_t *p=ud_store_wire+UDS_BYTES-8;
     memset(p,0,8);p[0]=sys_load;p[1]=global_eq_on;
@@ -75,7 +80,9 @@ static int uds_validate(void)
 {
     for(uint32_t t=0;t<UD_TRACKS;++t){
         const uint8_t *p=ud_store_wire+t*(UD_KIT_WIRE+UDS_META);
-        if(ud_kit_decode(&ud_store_stage,p,UD_KIT_WIRE)||!uds_meta_valid(p+UD_KIT_WIRE))return 0;
+        if(ud_kit_decode(&ud_store_stage,p,UD_KIT_WIRE)||p[UD_KIT_WIRE+26]>64)return 0;
+        uint8_t meta[UDS_META];memcpy(meta,p+UD_KIT_WIRE,UDS_META);meta[26]=0;
+        if(!uds_meta_valid(meta))return 0;
     }
     const uint8_t *p=ud_store_wire+UDS_BYTES-8;
     if(p[0]>LOAD_ECO||p[1]>1||p[5]||p[6]||p[7])return 0;
@@ -90,6 +97,7 @@ static void uds_apply(void)
         /* All records already validated. Decode direct, no second RAM copy. */
         ud_kit_decode(ud_track_kit(&ud_device,t),p,UD_KIT_WIRE);
         uds_meta_load(&ud_device.tracks[t],p+UD_KIT_WIRE);
+        ud_device.kit_ref[t]=p[UD_KIT_WIRE+26];
     }
     const uint8_t *p=ud_store_wire+UDS_BYTES-8;
     sys_load=p[0];global_eq_on=p[1];
@@ -133,6 +141,7 @@ static void ud_store_poll(void)
     if(!ud_store_req||fm1_in.buttons||fm1_in.notes||ud_awake(&ud_device)||mi_r!=mi_w)return;
     uint32_t op=ud_store_req;ud_store_req=0;
     if(op==1)ud_store_save();else if(op==2)ud_store_load();
+    else {int rc=udl_panel_op(op);ud_store_status=rc?7u+(uint8_t)rc:((op==3||op==5)?UDS_SAVED:UDS_LOADED);}
 }
 #else
 static void ud_store_boot(void){}

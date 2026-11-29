@@ -1,4 +1,4 @@
-# MASHINA DRUMS library wire protocol v3
+# MASHINA DRUMS library wire protocol v4
 
 Development only. Shared by hardware editor and emulator. No physical installer yet.
 
@@ -23,3 +23,5 @@ Writes require a verified original record, explicit prepare and commit; upload i
 Current format: four consecutive 1164-byte UDK3 kits followed individually by 32-byte track settings, then eight bytes of performance-global metadata. Project format: used byte, four zero-based kit references, three reserved zero bytes, 16-byte name, four 32-byte track settings. Track settings: RX, level, delay, signed pan/transpose/fine, four FX bytes, sixteen pad levels, six reserved zero bytes.
 
 No whole-backup atomicity: a sequence of verified record operations is not one flash transaction. A future restore UI must preflight all records/references and report precisely what committed if interrupted.
+
+Current metadata byte 26 carries the associated kit reference (0 unassigned, 1–64 corresponding to slot 0–63); project track metadata keeps this byte zero because the four references are explicit in the project header. Current kits remain complete snapshots, including unsaved edits.

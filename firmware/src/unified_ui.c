@@ -7,6 +7,8 @@ static uint32_t irq_save(void);
 static void irq_restore(uint32_t f);
 static void ud_store_request(uint32_t op);
 static uint8_t ud_store_status;
+static uint8_t ud_store_track,ud_store_slot,ud_store_project,ud_store_section,ud_store_allow;
+static uint8_t ud_ui_save_mode,ud_ui_slot,ud_ui_project,ud_ui_section,ud_ui_allow;
 enum { UDUI_MAP,UDUI_MIX,UDUI_VEL,UDUI_FX,UDUI_EDIT,UDUI_SAVE,UDUI_GLO };
 static uint8_t ud_ui_active=1,ud_ui_page=UDUI_GLO,ud_ui_pad,ud_ui_layer,ud_ui_sub,ud_ui_dirty=1;
 #define udg_track (ud_device.selected)
@@ -390,6 +392,23 @@ static int ud_ui_input(uint32_t pressed)
     if(!ud_ui_active)return 0;
     kb_mask=perf_mask=fx_lock_on=0;song.grid=0;
     if(ud_ui_page==UDUI_GLO){udg_input();return 1;}
+    if(ud_ui_page==UDUI_SAVE){
+        int32_t d=panel_enc(EN_SELECT);
+        if(d){ud_ui_save_mode=clamp((int32_t)ud_ui_save_mode+d,0,2);ud_ui_allow=0;ud_ui_dirty=1;}
+        d=panel_enc(EN_ALGO);
+        if(d){if(ud_ui_save_mode==1)udg_track=clamp((int32_t)udg_track+d,0,3);
+            else if(ud_ui_save_mode==2)ud_ui_project=clamp((int32_t)ud_ui_project+d,0,7);ud_ui_allow=0;ud_ui_dirty=1;}
+        d=panel_enc(EN_PRESET);
+        if(d){if(ud_ui_save_mode==1)ud_ui_slot=clamp((int32_t)ud_ui_slot+d,0,63);
+            else if(ud_ui_save_mode==2)ud_ui_section=clamp((int32_t)ud_ui_section+d,0,3);ud_ui_allow=0;ud_ui_dirty=1;}
+        for(uint32_t k=0;k<4;++k){d=panel_enc(EN_K1+k);
+            if(d&&k==3&&ud_ui_save_mode==1){ud_ui_allow=d>0;ud_ui_dirty=1;}}
+        if((UDP(B_PLAY)||UDP(B_REC))&&ud_store_status!=1){
+            ud_store_track=udg_track;ud_store_slot=ud_ui_slot;ud_store_project=ud_ui_project;ud_store_section=ud_ui_section;ud_store_allow=ud_ui_allow;
+            ud_store_request(1+2*ud_ui_save_mode+(UDP(B_REC)?1:0));ud_ui_allow=0;ud_ui_dirty=1;
+        }
+        return 1;
+    }
     int32_t d=panel_enc(EN_SELECT);
     if(d){ud_ui_pad=clamp((int32_t)ud_ui_pad+d,0,15);ud_ui_sub=0;ud_ui_dirty=1;}
     d=panel_enc(EN_ALGO);
@@ -397,10 +416,6 @@ static int ud_ui_input(uint32_t pressed)
     uint32_t count;const ud_ui_control_t *fields=ud_ui_fields(&count);
     d=panel_enc(EN_PRESET);
     if(d&&ud_ui_page==UDUI_EDIT){ud_ui_sub=clamp((int32_t)ud_ui_sub+d,0,(int32_t)((count+3)/4)-1);ud_ui_dirty=1;}
-    if(ud_ui_page==UDUI_SAVE){
-        if(UDP(B_PLAY))ud_store_request(1);
-        if(UDP(B_REC))ud_store_request(2);
-    }
     for(uint32_t k=0;k<4;++k){
         d=panel_enc(EN_K1+k);
         uint32_t i=k+(ud_ui_page==UDUI_EDIT?4u*ud_ui_sub:0);
@@ -437,10 +452,30 @@ static void ud_ui_draw(void)
     draw_text_line(0,51,240,&AF_M,ud_ui_sounds[model][l->kind],white,black,1);
     const ud_ui_control_t *fields=ud_ui_fields(&count);
     if(ud_ui_page==UDUI_SAVE){
-        static const char *const states[]={"READY","WAITING FOR SILENCE","SAVED","LOADED","NO SAVED PERFORMANCE","STORAGE ERROR","FOREIGN DATA - BLOCKED"};
-        draw_text_line(0,91,240,&AF_M,"PLAY: SAVE ALL",white,black,1);
-        draw_text_line(0,126,240,&AF_M,"REC: LOAD ALL",white,black,1);
-        draw_text_line(0,174,240,&AF_S,states[status<7?status:0],orange,black,1);
+        static const char *const modes[]={"PERFORMANCE","TRACK KIT","PROJECT SECTION"};
+        static const char *const states[]={"READY","WAITING FOR SILENCE","SAVED","LOADED","NO SAVED PERFORMANCE","STORAGE ERROR","FOREIGN DATA - BLOCKED","ERROR","INVALID / READ ONLY","STORAGE I/O ERROR","EMPTY / ASSIGN ALL KITS","REFERENCED - K4 TO ALLOW","FOREIGN DATA - BLOCKED","BUSY","ERROR","ERROR","ERROR","SAVE EDITED KIT FIRST"};
+        lcd_fill(0,0,240,240,black);
+        draw_text_line(0,5,240,&AF_L,modes[ud_ui_save_mode],orange,black,1);
+        draw_text_line(0,31,240,&AF_S,"SELECT: MODE",white,black,1);
+        if(ud_ui_save_mode==1){
+            b[0]='T';b[1]='1'+udg_track;b[2]=0;draw_text_line(0,55,80,&AF_M,b,orange,black,1);
+            str_cpy(b,ud_ui_slot<32?"USER ":"LIB ",sizeof b);fmt_int(b+str_len(b),ud_ui_slot+1);
+            draw_text_line(80,55,160,&AF_M,b,white,black,1);
+            draw_text_line(0,78,240,&AF_S,"ALGO: TRACK / PRESET: SLOT",white,black,1);
+            draw_text_line(0,103,240,&AF_M,ud_ui_slot<32?"PLAY: SAVE KIT":"LIBRARY: READ ONLY",white,black,1);
+            draw_text_line(0,128,240,&AF_M,"REC: LOAD KIT",white,black,1);
+            draw_text_line(0,153,240,&AF_S,ud_ui_allow?"REPLACE REFERENCED: ARMED":"K4: ALLOW REFERENCED REPLACE",ud_ui_allow?orange:white,black,1);
+        }else if(ud_ui_save_mode==2){
+            b[0]='P';b[1]='1'+ud_ui_project;b[2]=':';b[3]='A'+ud_ui_section;b[4]=0;
+            draw_text_line(0,55,240,&AF_L,b,orange,black,1);
+            draw_text_line(0,82,240,&AF_S,"ALGO: PROJECT / PRESET: SECTION",white,black,1);
+            draw_text_line(0,111,240,&AF_M,"PLAY: SAVE SECTION",white,black,1);
+            draw_text_line(0,140,240,&AF_M,"REC: RECALL SECTION",white,black,1);
+        }else{
+            draw_text_line(0,91,240,&AF_M,"PLAY: SAVE ALL",white,black,1);
+            draw_text_line(0,126,240,&AF_M,"REC: LOAD ALL",white,black,1);
+        }
+        draw_text_line(0,181,240,&AF_S,states[status<18?status:7],orange,black,1);
     }else for(uint32_t k=0;k<4;++k){
         uint32_t i=k+(ud_ui_page==UDUI_EDIT?4u*ud_ui_sub:0),x=(k%2)*120,y=78+(k/2)*64;
         if(i>=count)continue;

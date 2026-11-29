@@ -73,7 +73,7 @@ assert.equal(e.web_ud_library_read(0),EMPTY);
 assert.equal(e.web_ud_project_read(0,0),EMPTY);
 console.log('PASS: protected references, explicitly authorized replacement propagates, deletion requires unreference, empty target rejected');
 assert.deepEqual(nor(e).slice(0,0xa0000),before.slice(0,0xa0000));
-assert.deepEqual(nor(e).slice(0xcc000,0xd0000),before.slice(0xcc000,0xd8000),'reserved bank untouched');
+assert.deepEqual(nor(e).slice(0xcc000,0xd0000),before.slice(0xcc000,0xd0000),'reserved bank untouched');
 assert.deepEqual(nor(e).slice(0xda000),before.slice(0xda000),'current kit, settings and remaining flash untouched');
 const flash=nor(e).slice();
 const cold=await boot(flash);
