@@ -484,8 +484,8 @@ int main(int argc, char **argv)
 
     /* 5c */
     {
-        double e0, e1, t0, t1, b0, b1, before, during, after, c0, c1;
-        int32_t o[2 * CTL], pk;
+        double e0, e1, t0, t1, b0, b1, before, during, c0, c1;
+        int32_t pk;
         track_t *t = kitx(64, 64), *s2 = &trk[1];
         uint32_t m;
         song.g[G_PUNCH] = 0;
@@ -505,34 +505,39 @@ int main(int argc, char **argv)
         check("PNCH 100: the kick's first 8 ms louder, its body (20..67 ms) fuller, its tail whole",
               e1 > e0 * 1.3 && b1 > b0 * 1.15 && t1 > t0 * 0.97,
               "attack RMS %.0f -> %.0f, body %.0f -> %.0f, tail %.0f -> %.0f", e0, e1, b0, b1, t0, t1);
-        for (m = 0; m < 2u; m++) {                       /* DUCK 0, then 100: a held synth note, a kick */
+        /* The melodic target no longer exists. Exercise the real cross-track
+         * ducking path against an independent acoustic drum, with the DRUM-X
+         * trigger muted in the measured mix. The gain recovery is checked
+         * directly because a one-shot target need not last for a second. */
+        for (m = 0; m < 2u; m++) {
             t = kitx(64, 64);
-            host_preset(s2, 0, 0);
-            s2->p[P_E7] = 0;                             /* (SAW LEAD with no octave on osc 2: no beating to measure) */
+            host_preset(s2, ENGI_DRUMAC, 0);
+            s2->p[P_LEVEL] = 60;
+            s2->p[P_MUTE] = 0;
             for (i = 0; i < 4u; i++)
                 s2->p[P_DIST + i] = 0;
+            duck_hit = duck_att = duck_hold = 0;
+            duck_env = 0;
+            duck_g0 = duck_g1 = 32767;
             song.g[G_DUCK] = (int16_t)(m ? 100 : 0);
             song.g[G_DREL] = 30;
-            t->p[P_LEVEL] = 0;                           /* (the kick itself out of the measure: only its duck) */
-            trk_note_on(s2, 60, 100);
-            for (i = 0; i < FS / 2u; i += CTL)
-                mix_block(o, CTL);
-            strike(t, 0, FS);
+            t->p[P_LEVEL] = 0;
+            trk_note_on(s2, 36, 100);
+            trk_note_off(s2, 36);
+            strike(t, 0, FS / 8u);
             during = rms(FS * 5u / 1000u, FS * 40u / 1000u);
-            after = rms(FS * 8u / 10u, FS * 9u / 10u);
-            trk_note_off(s2, 60);
-            if (!m) {
-                before = during;                         /* (DUCK 0: the same windows, undisturbed) */
-                c0 = after;
-            } else {
-                c1 = after;
-                check("DUCK 100: the kick ducks the synth 10 dB or more, back after the release (vs DUCK 0)",
-                      during < before / 3.16 && fabs(20 * log10(c1 / c0)) < 1.0, "%.0f -> %.0f, after %.0f / %.0f",
-                      before, during, c0, c1);
+            if (!m) before = during;
+            else {
+                check("DUCK 100: a DRUM-X kick ducks a separate DRUM-AC hit",
+                      before > 100.0 && during < before / 3.16,
+                      "%.0f -> %.0f", before, during);
+                for (i = 0; i < FS * 2u; i += CTL)
+                    duck_block();
+                check("DUCK gain recovers after release", duck_g1 > 32000,
+                      "gain %d", (int)duck_g1);
             }
         }
         song.g[G_DUCK] = 0;
-        host_preset(s2, 0, 0);
         t = kitx(64, 64);                                /* CLIP: a loud mix (the kit's every lane at once) */
         for (m = 0; m < 2u; m++) {
             double r, p2 = 0;
