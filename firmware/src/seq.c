@@ -2488,6 +2488,7 @@ static void events_block(uint32_t n)
         if(!pkt&&(source==3u||source==4u)){
             ud_release_source(&ud_device,source,16);continue;
         }
+        if(status>=0x80u&&status<0xf0u)ud_preview_rx[ch]++;
         if(st==0x90u){if(d2)ud_hit_from(&ud_device,d1,d2,source,ch);continue;}
         if(st==0x80u)continue;
         if(st==0xB0u&&(d1==120u||d1==123u)){

@@ -5,6 +5,7 @@
  * integration yet. All synthesis kernels are the existing drum models.
  */
 #if FELUCCA_UNIFIED_DRUMS
+static volatile uint8_t ud_preview_rx[16]; /* UI-only incoming channel activity */
 static uint8_t udl_io,ud_layout_ready; /* 1=bank commit, 2=layout initialization */
 static int ud_layout_boot(void);
 static int ud_range(uint32_t off,uint32_t n,uint32_t lo,uint32_t hi)

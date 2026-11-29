@@ -1,0 +1,3 @@
+# GLO UI preview
+
+This is the actual 240 × 240 FM1 display renderer in the integrated emulator. Four track rows and their kit names are example data. MIXER, PAD MIXER, TUNING, SENDS and LOAD values are editable in RAM for visual review only, not routed to the single-kit audio backend or saved. ACT monitors incoming MIDI channel data; K4 does not change it. EQ and Bluetooth retain existing code. SELECT changes page; PRESETS selects the track on track pages; ALGORITHM selects the four-pad bank on PAD MIXER. K1–K4 edit the active bank. GLO remembers its page. No four-track audio, persistence, routing or installer is included. Other section navigation is still the old prototype pending review.

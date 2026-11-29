@@ -7,8 +7,8 @@ static uint32_t irq_save(void);
 static void irq_restore(uint32_t f);
 static void ud_store_request(uint32_t op);
 static uint8_t ud_store_status;
-enum { UDUI_MAP,UDUI_MIX,UDUI_VEL,UDUI_FX,UDUI_EDIT,UDUI_SAVE };
-static uint8_t ud_ui_active=1,ud_ui_page,ud_ui_pad,ud_ui_layer,ud_ui_sub,ud_ui_dirty=1;
+enum { UDUI_MAP,UDUI_MIX,UDUI_VEL,UDUI_FX,UDUI_EDIT,UDUI_SAVE,UDUI_GLO };
+static uint8_t ud_ui_active=1,ud_ui_page=UDUI_GLO,ud_ui_pad,ud_ui_layer,ud_ui_sub,ud_ui_dirty=1;
 static const uint8_t ud_ui_models[]={ENGI_DRUM,ENGI_DRUMLAB,ENGI_DRUMAC,ENGI_DRUMIND};
 static const char *const ud_ui_model_names[]={"DRUM-X","DRUM-LAB","DRUM-AC","DRUM-IND"};
 static const char *const ud_ui_sounds[4][12]={
@@ -59,11 +59,193 @@ static void ud_ui_change(uint32_t f,int32_t delta)
     if(f==2)ud_ui_sub=0;
     ud_ui_dirty=1;
 }
+/* Four-track GLO design preview. Track controls are deliberately isolated
+ * from the single-kit sound engine and persistent storage until the
+ * four-track backend is implemented. EQ and Bluetooth use existing APIs. */
+enum { UDG_MIX,UDG_PADS,UDG_TUNE,UDG_SEND,UDG_EQ,UDG_SYS,UDG_BT,UDG_COUNT };
+static uint8_t udg_page,udg_track,udg_group,udg_load=2;
+typedef struct {uint8_t rx,level,delay,fx[4],pad[16];int8_t pan,trn,fine;} udg_track_t;
+#define UDG_INIT(ch) {ch,100,0,{0,100,100,100},{100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100},0,0,0}
+static udg_track_t udg_tracks[4]={UDG_INIT(10),UDG_INIT(1),UDG_INIT(2),UDG_INIT(3)};
+#undef UDG_INIT
+static const char *const udg_names[]={"BUTTLER-1","ZIZEK-1","KRIPKE-1","BADIOU-1"};
+static const char *const udg_pages[]={"MIXER","PAD MIXER","TUNING","SENDS","EQ","SYSTEM","BLUETOOTH"};
+static uint8_t udg_seen[16],udg_activity[4];
+static uint32_t udg_last[16];
+static void udg_enter(void)
+{
+    ui.home=ui.menu=0;ui.force=1;ud_ui_dirty=1;
+#if defined(MASHINA_BLE_EXPERIMENT) && MASHINA_BLE_EXPERIMENT
+    if(udg_page==UDG_BT)for(uint32_t i=0;i<NPAGES;++i)if(str_eq(PAGES[i].title,"BLUETOOTH")){ui.page=i;break;}
+#endif
+}
+static void udg_input(void)
+{
+    int32_t d=panel_enc(EN_SELECT);
+    if(d){udg_page=clamp((int32_t)udg_page+d,0,UDG_COUNT-1);udg_enter();}
+    d=panel_enc(EN_PRESET);
+    if(d&&udg_page<=UDG_SEND){udg_track=clamp((int32_t)udg_track+d,0,3);ud_ui_dirty=1;}
+    d=panel_enc(EN_ALGO);
+    if(d&&udg_page==UDG_PADS){udg_group=clamp((int32_t)udg_group+d,0,3);ud_ui_dirty=1;}
+    udg_track_t *t=&udg_tracks[udg_track];
+    for(uint32_t k=0;k<4;++k){
+        d=panel_enc(EN_K1+k);if(!d)continue;
+        switch(udg_page){
+        case UDG_MIX:
+            if(k==0)t->rx=clamp((int32_t)t->rx+d,0,16);
+            if(k==1)t->level=clamp((int32_t)t->level+d,0,127);
+            if(k==2)t->pan=clamp((int32_t)t->pan+d,-64,64);
+            break;
+        case UDG_PADS:{uint32_t p=udg_group*4+k;t->pad[p]=clamp((int32_t)t->pad[p]+d,0,100);break;}
+        case UDG_TUNE:
+            if(k==0)t->trn=clamp((int32_t)t->trn+d,-36,36);
+            if(k==1)t->fine=clamp((int32_t)t->fine+d,-50,50);
+            if(k==2)t->delay=clamp((int32_t)t->delay+d,0,50);
+            break;
+        case UDG_SEND:t->fx[k]=clamp((int32_t)t->fx[k]+d,0,100);break;
+        case UDG_EQ:
+            if(k<3)global_eq_gain[k]=clamp((int32_t)global_eq_gain[k]+d,-15,15);
+            else global_eq_on=clamp(global_eq_on+d,0,1);
+            break;
+        case UDG_SYS:if(k==0)udg_load=clamp((int32_t)udg_load+d,0,2);break;
+        case UDG_BT:
+#if defined(MASHINA_BLE_EXPERIMENT) && MASHINA_BLE_EXPERIMENT
+            ble_page_knob(k,d);
+#endif
+            break;
+        }
+        ud_ui_dirty=1;
+    }
+}
+static void udg_text(uint32_t x,uint32_t y,uint32_t w,const aafont_t *f,const char *s,uint16_t ink,uint16_t bg)
+{draw_text_line(x,y,w,f,s,ink,bg,1);}
+static void udg_num(char *b,int32_t v,int sign)
+{if(sign&&v>0){b[0]='+';fmt_int(b+1,v);}else fmt_int(b,v);}
+static void udg_footer(void)
+{
+    char b[40];str_cpy(b,"GLO / ",sizeof b);str_cpy(b+str_len(b),udg_pages[udg_page],20);
+    str_cpy(b+str_len(b)," / ",4);fmt_int(b+str_len(b),udg_page+1);str_cpy(b+str_len(b),"/7",3);
+    lcd_fill(0,218,240,22,0);udg_text(0,220,240,&AF_S,b,T_ACCENT,0);
+}
+static void udg_dot(uint32_t i,int on)
+{
+    const uint16_t bg=i==udg_track?T_VALUE:(i&1?RGB(23,23,23):RGB(36,36,36));
+    cv_begin(20,20,bg);
+    for(int32_t y=-5;y<=5;++y)for(int32_t x=-5;x<=5;++x){
+        int32_t r=x*x+y*y;if(r<=25)cv_pset(10+x,10+y,on?T_TEXT:r>=17?RGB(85,85,85):RGB(0,0,0));
+    }
+    cv_blit(210,51+i*38);
+}
+static void udg_activity_draw(int full)
+{
+    uint32_t now=fm1_ticks();
+    for(uint32_t c=0;c<16;++c){uint8_t v=ud_preview_rx[c];if(v!=udg_seen[c]){udg_seen[c]=v;udg_last[c]=now;}}
+    for(uint32_t i=0;i<4;++i){
+        uint32_t active=0,rx=udg_tracks[i].rx;
+        for(uint32_t c=0;c<16;++c)if((!rx||rx==c+1)&&udg_last[c]&&(uint32_t)(now-udg_last[c])<180u)active=1;
+        if(full||active!=udg_activity[i])udg_dot(i,active);
+        udg_activity[i]=active;
+    }
+}
+static void udg_draw(void)
+{
+    uint32_t full=ud_ui_dirty||ui.force;ud_ui_dirty=0;ui.force=0;
+    char b[32];const udg_track_t *t=&udg_tracks[udg_track];
+    if(udg_page==UDG_BT){
+#if defined(MASHINA_BLE_EXPERIMENT) && MASHINA_BLE_EXPERIMENT
+        if(full)ui.force=1;
+        ble_page_draw();
+        udg_footer();
+        return;
+#endif
+    }
+    if(!full&&udg_page==UDG_MIX){udg_activity_draw(0);return;}
+    if(!full&&udg_page!=UDG_SYS)return;
+    if(!full&&udg_page==UDG_SYS){
+        fmt_int(b,song.cpu_q8*100u/256u);str_cpy(b+str_len(b),"%",2);
+        udg_text(60,83,60,&AF_M,b,T_VALUE,0);
+        fmt_int(b,ud_busy(&ud_device));str_cpy(b+str_len(b),"/",2);fmt_int(b+str_len(b),voice_cap());
+        udg_text(120,83,60,&AF_M,b,T_VALUE,0);return;
+    }
+    lcd_fill(0,0,240,240,0);
+    if(udg_page==UDG_MIX||udg_page==UDG_TUNE){
+        const int tuning=udg_page==UDG_TUNE;
+        draw_text_line(4,5,230,&AF_M,udg_pages[udg_page],T_TEXT,0,0);
+        const char *const mix[]={"RX","LEVEL","PAN","ACT"};
+        const char *const tune[]={"TRN","FINE","DLY"};
+        draw_text_line(4,32,24,&AF_S,"TRK",T_TEXT,0,0);
+        draw_text_line(30,32,78,&AF_S,"KIT",T_TEXT,0,0);
+        for(uint32_t k=0;k<(tuning?3u:4u);++k)
+            udg_text(tuning?108+k*44:108+k*33,32,tuning?44:33,&AF_S,tuning?tune[k]:mix[k],T_TEXT,0);
+        for(uint32_t i=0;i<4;++i){
+            uint32_t y=49+i*38;const udg_track_t *r=&udg_tracks[i];
+            uint16_t bg=i==udg_track?T_VALUE:(i&1?RGB(23,23,23):RGB(36,36,36));
+            uint16_t ink=i==udg_track?T_INK:T_TEXT;
+            lcd_fill(0,y,240,36,bg);
+            b[0]='T';b[1]='1'+i;b[2]=0;
+            draw_text_line(4,y+10,26,&AF_S,b,ink,bg,0);
+            draw_text_line(30,y+10,76,&AF_S,udg_names[i],ink,bg,0);
+            for(uint32_t k=0;k<3;++k){
+                if(tuning)udg_num(b,k==0?r->trn:k==1?r->fine:r->delay,k<2);
+                else if(!k&&!r->rx)str_cpy(b,"ALL",4);
+                else udg_num(b,k==0?r->rx:k==1?r->level:r->pan,k==2);
+                udg_text(tuning?108+k*44:108+k*33,y+8,tuning?44:33,&AF_M,b,ink,bg);
+            }
+        }
+        if(!tuning)udg_activity_draw(1);
+    }else{
+        if(udg_page==UDG_PADS||udg_page==UDG_SEND){
+            b[0]='T';b[1]='1'+udg_track;b[2]=' ';b[3]=0;str_cpy(b+3,udg_names[udg_track],20);
+            draw_text_line(4,5,232,&AF_M,b,T_TEXT,0,0);
+        }else draw_text_line(4,5,232,&AF_M,udg_pages[udg_page],T_TEXT,0,0);
+        if(udg_page==UDG_PADS){
+            /* All sixteen pads in a single row. Four consecutive bars per
+             * K1..K4 bank; numbers above and exact percentages below. */
+            for(uint32_t i=0;i<16;++i){
+                uint32_t x=2+i*15,active=i/4==udg_group,h=t->pad[i]*112u/100u;
+                uint16_t ink=active?T_ACCENT:T_TEXT;
+                fmt_int(b,i+1);udg_text(x,32,14,&AF_S,b,ink,0);
+                lcd_fill(x+2,54,10,112,RGB(35,35,35));
+                if(h)lcd_fill(x+2,166-h,10,h,active?T_ACCENT:T_DIM);
+                if(active){lcd_fill(x,51,14,1,T_ACCENT);lcd_fill(x,168,14,1,T_ACCENT);}
+            }
+            for(uint32_t k=0;k<4;++k){
+                uint32_t p=udg_group*4+k;fmt_int(b,t->pad[p]);str_cpy(b+str_len(b),"%",2);
+                udg_text(k*60,184,60,&AF_M,b,T_VALUE,0);
+            }
+        }else if(udg_page==UDG_SEND){
+            static const char *const n[]={"DIST","CHOR","DLY","REV"};
+            for(uint32_t k=0;k<4;++k){
+                uint32_t x=k*60,h=t->fx[k]*112u/100u;
+                udg_text(x,34,60,&AF_S,n[k],T_TEXT,0);
+                fmt_int(b,t->fx[k]);str_cpy(b+str_len(b),"%",2);udg_text(x,56,60,&AF_M,b,T_VALUE,0);
+                lcd_fill(x+12,86,36,112,RGB(35,35,35));if(h)lcd_fill(x+12,198-h,36,h,T_ACCENT);
+            }
+        }else if(udg_page==UDG_EQ){
+            static const char *const n[]={"LOW","MID","HIGH"};
+            draw_text_line(155,8,80,&AF_S,global_eq_on?"EQ ON":"EQ OFF",T_ACCENT,0,2);
+            for(uint32_t k=0;k<3;++k){
+                uint32_t x=k*80;int32_t v=global_eq_gain[k],h=(v<0?-v:v)*56/15;
+                udg_text(x,33,80,&AF_M,n[k],T_TEXT,0);
+                udg_num(b,v,1);str_cpy(b+str_len(b),"dB",3);udg_text(x,56,80,&AF_M,b,T_VALUE,0);
+                lcd_fill(x+16,85,48,112,RGB(35,35,35));
+                if(h)lcd_fill(x+16,v>0?141-h:141,48,h,global_eq_on?T_ACCENT:T_DIM);
+                lcd_fill(x+10,140,60,1,T_TEXT);
+            }
+        }else if(udg_page==UDG_SYS){
+            udg_text(0,45,60,&AF_S,"LOAD",T_TEXT,0);udg_text(60,45,60,&AF_S,"CPU",T_TEXT,0);udg_text(120,45,60,&AF_S,"POLY",T_TEXT,0);
+            udg_text(0,83,60,&AF_M,N_LOAD[udg_load],T_VALUE,0);
+            fmt_int(b,song.cpu_q8*100u/256u);str_cpy(b+str_len(b),"%",2);udg_text(60,83,60,&AF_M,b,T_VALUE,0);
+            fmt_int(b,ud_busy(&ud_device));str_cpy(b+str_len(b),"/",2);fmt_int(b+str_len(b),voice_cap());udg_text(120,83,60,&AF_M,b,T_VALUE,0);
+        }
+    }
+    udg_footer();
+}
 static int ud_ui_input(uint32_t pressed)
 {
 #define UDP(b) (pressed&(1u<<panel.btn[b]))
     if((fm1_in.buttons&(1u<<panel.btn[B_GLO]))&&UDP(B_OCTDN)){panic_all_req=1;ud_ui_dirty=1;return 1;}
-    if(UDP(B_GLO)&&ud_ui_active){ud_ui_active=0;ui.force=1;return 0;}
+    if(UDP(B_GLO)){ud_ui_active=1;ud_ui_page=UDUI_GLO;udg_enter();return 1;}
     if(!ud_ui_active&&!UDP(B_HOME))return 0;
     if(UDP(B_HOME)||UDP(B_EDIT)||UDP(B_FX)||UDP(B_ENV)||UDP(B_LFO)||UDP(B_SAVE)){
         uint32_t was=ud_ui_active;ud_ui_active=1;
@@ -81,6 +263,7 @@ static int ud_ui_input(uint32_t pressed)
     }
     if(!ud_ui_active)return 0;
     kb_mask=perf_mask=fx_lock_on=0;song.grid=0;
+    if(ud_ui_page==UDUI_GLO){udg_input();return 1;}
     int32_t d=panel_enc(EN_SELECT);
     if(d){ud_ui_pad=clamp((int32_t)ud_ui_pad+d,0,15);ud_ui_sub=0;ud_ui_dirty=1;}
     d=panel_enc(EN_ALGO);
@@ -112,6 +295,7 @@ static const char *ud_ui_value(char *b,uint32_t field,int32_t v)
 }
 static void ud_ui_draw(void)
 {
+    if(ud_ui_page==UDUI_GLO){udg_draw();return;}
     static uint8_t status=255;
     if(status!=ud_store_status){status=ud_store_status;ud_ui_dirty=1;}
     if(!ud_ui_dirty&&!ui.force)return;

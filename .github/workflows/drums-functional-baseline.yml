@@ -176,7 +176,7 @@ jobs:
           MASHINA_EMU_LIB96: '1'
           MASHINA_EMU_BLE: '1'
           FELUCCA_UNIFIED_DRUMS: '1'
-          EMU_VERSION: 'unified-device-preview'
+          EMU_VERSION: 'drums-glo-ui-preview'
           EMU_STORE_SUFFIX: '-mashina-drums-device-preview-v1'
         run: sh web/emu/build.sh
       - name: Integrated audio ISR, input transport and FX routing test
