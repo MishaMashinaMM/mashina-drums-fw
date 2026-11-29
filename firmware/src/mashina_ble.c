@@ -540,7 +540,13 @@ static void ble_page_draw(void)
     if(full||code!=prev_bottom){
         cv_begin(240,34,T_BG);prev_bottom=code;
         if(code!=BLE_NO_PASSKEY){char pass[7];pass[6]=0;for(int i=5;i>=0;i--){pass[i]=(char)('0'+code%10u);code/=10u;}cv_text(4,1,&AF_S,"PAIRING CODE",T_TEXT);cv_text_r(236,1,&AF_M,pass,T_VALUE,T_BG);}
-        else{cv_text(4,1,&AF_S,"K3 SELECT DEVICE",T_TEXT);cv_text(4,17,&AF_S,"K4 CONNECT > / DROP <",T_TEXT);}
+        else{
+#if FELUCCA_UNIFIED_DRUMS
+            cv_text(4,1,&AF_S,"ALGORITHM: DEVICE",T_TEXT);
+#else
+            cv_text(4,1,&AF_S,"K3 SELECT DEVICE",T_TEXT);
+#endif
+            cv_text(4,17,&AF_S,"K4 CONNECT > / DROP <",T_TEXT);}
         cv_blit(0,188);
     }
     if(full){cv_begin(240,18,T_BG);cv_rect(3,1,43,16,T_VALUE);cv_text_in(5,1,39,&AF_S,"GLO",T_INK,T_VALUE);cv_rect(48,1,65,16,RGB(58,58,58));cv_text_in(51,1,59,&AF_S,"SYSTEM",T_TEXT,RGB(58,58,58));cv_text(117,1,&AF_S,"BLUETOOTH",T_VALUE);cv_text_r(237,1,&AF_S,"8/8",T_VALUE,T_BG);cv_blit(0,222);}

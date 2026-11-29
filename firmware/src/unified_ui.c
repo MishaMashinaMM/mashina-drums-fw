@@ -87,10 +87,23 @@ static void udg_input(void)
 {
     int32_t d=panel_enc(EN_SELECT);
     if(d){udg_page=clamp((int32_t)udg_page+d,0,UDG_COUNT-1);udg_enter();}
-    d=panel_enc(EN_PRESET);
-    if(d&&udg_page<=UDG_SEND){udg_track=clamp((int32_t)udg_track+d,0,3);ud_ui_dirty=1;}
+    (void)panel_enc(EN_PRESET);
     d=panel_enc(EN_ALGO);
-    if(d&&udg_page==UDG_PADS){udg_group=clamp((int32_t)udg_group+d,0,3);ud_ui_dirty=1;}
+    if(d&&udg_page<=UDG_SEND){
+        if(udg_page==UDG_PADS){
+            int32_t bank=clamp((int32_t)udg_track*4+udg_group+d,0,15);
+            udg_track=bank/4;udg_group=bank%4;
+        }else udg_track=clamp((int32_t)udg_track+d,0,3);
+        ud_ui_dirty=1;
+    }
+    if(d&&udg_page==UDG_BT){
+#if defined(MASHINA_BLE_EXPERIMENT) && MASHINA_BLE_EXPERIMENT
+        ble_page_knob(2,d);
+#elif defined(FELUCCA_WEB) && FELUCCA_WEB
+        if(udg_bt_on)udg_bt_pick=clamp((int32_t)udg_bt_pick+d,0,1);
+#endif
+        ud_ui_dirty=1;
+    }
     udg_track_t *t=&udg_tracks[udg_track];
     for(uint32_t k=0;k<4;++k){
         d=panel_enc(EN_K1+k);if(!d)continue;
@@ -114,11 +127,10 @@ static void udg_input(void)
         case UDG_SYS:if(k==0)udg_load=clamp((int32_t)udg_load+d,0,2);break;
         case UDG_BT:
 #if defined(MASHINA_BLE_EXPERIMENT) && MASHINA_BLE_EXPERIMENT
-            ble_page_knob(k,d);
+            if(k!=2)ble_page_knob(k,d);
 #elif defined(FELUCCA_WEB) && FELUCCA_WEB
             if(k==0){udg_bt_on=d>0;if(!udg_bt_on)udg_bt_scan=udg_bt_links=0;}
             if(udg_bt_on&&k==1)udg_bt_scan=d>0;
-            if(udg_bt_on&&k==2)udg_bt_pick=clamp((int32_t)udg_bt_pick+d,0,1);
             if(udg_bt_on&&k==3){if(d>0)udg_bt_links|=1u<<udg_bt_pick;else udg_bt_links&=~(1u<<udg_bt_pick);}
 #endif
             break;
@@ -132,9 +144,25 @@ static void udg_num(char *b,int32_t v,int sign)
 {if(sign&&v>0){b[0]='+';fmt_int(b+1,v);}else fmt_int(b,v);}
 static void udg_footer(void)
 {
-    char b[40];str_cpy(b,"GLO / ",sizeof b);str_cpy(b+str_len(b),udg_pages[udg_page],20);
-    str_cpy(b+str_len(b)," / ",4);fmt_int(b+str_len(b),udg_page+1);str_cpy(b+str_len(b),"/7",3);
-    lcd_fill(0,218,240,22,0);udg_text(0,220,240,&AF_S,b,T_ACCENT,0);
+    static const char *const hint[]={
+        "ALGORITHM: TRACK / K: EDIT",
+        "ALGORITHM: PAD BANK / K: LEVEL",
+        "ALGORITHM: TRACK / K: TUNE",
+        "ALGORITHM: TRACK / K: SEND",
+        "K1-3: GAIN / K4: EQ ON/OFF",
+        "K1: LOAD / CPU & POLY: INFO",
+        "ALGORITHM: DEVICE / K: RADIO, LINK"
+    };
+    char b[8];fmt_int(b,udg_page+1);str_cpy(b+str_len(b),"/7",3);
+    if(udg_page!=UDG_BT){
+        lcd_fill(0,202,240,20,T_BG);
+        draw_text_line(4,204,232,&AF_X,hint[udg_page],T_TEXT,T_BG,0);
+    }
+    cv_begin(240,18,T_BG);
+    cv_rect(3,1,43,16,T_VALUE);cv_text_in(5,1,39,&AF_S,"GLO",T_INK,T_VALUE);
+    cv_rect(48,1,65,16,RGB(58,58,58));cv_text_in(51,1,59,&AF_S,udg_page<=UDG_EQ?"MIX":"SYSTEM",T_TEXT,RGB(58,58,58));
+    cv_free_text(117,1,&AF_S,udg_pages[udg_page],T_VALUE,T_BG,94);
+    cv_text_r(237,1,&AF_S,b,T_VALUE,T_BG);cv_blit(0,222);
 }
 static void udg_dot(uint32_t i,int on)
 {
@@ -228,7 +256,7 @@ static void udg_draw(void)
 #if defined(MASHINA_BLE_EXPERIMENT) && MASHINA_BLE_EXPERIMENT
         if(full)ui.force=1;
         ble_page_draw();
-        if(full){lcd_fill(208,222,32,18,0);udg_text(208,223,32,&AF_S,"7/7",T_VALUE,0);}
+        if(full)udg_footer();
         return;
 #elif defined(FELUCCA_WEB) && FELUCCA_WEB
         if(!full)return;
@@ -252,7 +280,7 @@ static void udg_draw(void)
             if(show){fmt_int(b,i+1);draw_text_line(4,y+3,27,&AF_M,b,ink,bg,0);draw_text_line(34,y+3,136,&AF_M,i?"SMC PAD":"JP-1",ink,bg,0);draw_text_line(170,y+5,66,&AF_S,udg_bt_links&(1u<<i)?"LINKED":"FOUND",ink,bg,2);}
             else if(!i)draw_text_line(34,y+3,200,&AF_M,udg_bt_on?"NO DEVICES FOUND":"RADIO OFF",ink,bg,0);
         }
-        draw_text_line(4,189,232,&AF_S,"K3 SELECT DEVICE",T_TEXT,0,0);
+        draw_text_line(4,189,232,&AF_S,"ALGORITHM: DEVICE",T_TEXT,0,0);
         draw_text_line(4,205,232,&AF_S,"K4 CONNECT > / DROP <",T_TEXT,0,0);
         udg_footer();return;
 #endif
@@ -268,6 +296,10 @@ static void udg_draw(void)
         draw_text_line(4,5,230,&AF_M,udg_pages[udg_page],T_TEXT,0,0);
         const char *const mix[]={"RX","LEVEL","PAN","ACT"};
         const char *const tune[]={"TRN","FINE","DLY"};
+        for(uint32_t k=0;k<3;++k){
+            b[0]='K';b[1]='1'+k;b[2]=0;
+            udg_text(tuning?108+k*44:108+k*33,19,tuning?44:33,&AF_X,b,T_VALUE,0);
+        }
         draw_text_line(4,32,24,&AF_S,"TRK",T_TEXT,0,0);
         draw_text_line(30,32,78,&AF_S,"KIT",T_TEXT,0,0);
         for(uint32_t k=0;k<(tuning?3u:4u);++k)
@@ -306,10 +338,12 @@ static void udg_draw(void)
             }
             for(uint32_t k=0;k<4;++k){
                 uint32_t p=udg_group*4+k;fmt_int(b,t->pad[p]);str_cpy(b+str_len(b),"%",2);
-                udg_text(k*60,184,60,&AF_M,b,T_TEXT,0);
+                udg_text(k*60,181,60,&AF_M,b,T_TEXT,0);
+                b[0]='K';b[1]='1'+k;b[2]=0;
+                udg_text(k*60,169,60,&AF_X,b,T_VALUE,0);
             }
         }else if(udg_page==UDG_SEND){
-            static const char *const n[]={"DIST","CHOR","DLY","REV"};
+            static const char *const n[]={"K1 DIST","K2 CHOR","K3 DLY","K4 REV"};
             for(uint32_t k=0;k<4;++k){
                 uint32_t x=k*60,h=t->fx[k]*112u/100u;
                 udg_text(x,34,60,&AF_S,n[k],T_TEXT,0);
@@ -317,8 +351,9 @@ static void udg_draw(void)
                 lcd_fill(x+12,86,36,112,UDG_METER_BG);if(h)lcd_fill(x+12,198-h,36,h,UDG_METER_FG);
             }
         }else if(udg_page==UDG_EQ){
-            static const char *const n[]={"LOW","MID","HIGH"};
-            draw_text_line(155,8,80,&AF_S,global_eq_on?"EQ ON":"EQ OFF",T_ACCENT,0,2);
+            static const char *const n[]={"K1 LOW","K2 MID","K3 HIGH"};
+            udg_round(105,3,131,26,global_eq_on?UDG_METER_FG:UDG_METER_BG);
+            udg_text(107,6,127,&AF_M,global_eq_on?"K4 EQ: ON":"K4 EQ: OFF",global_eq_on?T_INK:T_TEXT,global_eq_on?UDG_METER_FG:UDG_METER_BG);
             for(uint32_t k=0;k<3;++k){
                 uint32_t x=k*80;int32_t v=global_eq_gain[k],h=(v<0?-v:v)*56/15;
                 udg_text(x,33,80,&AF_M,n[k],T_TEXT,0);
@@ -328,7 +363,7 @@ static void udg_draw(void)
                 lcd_fill(x+10,140,60,1,T_TEXT);
             }
         }else if(udg_page==UDG_SYS){
-            udg_sys_card(0,"LOAD");udg_sys_card(1,"CPU");udg_sys_card(2,"POLY");
+            udg_sys_card(0,"K1 LOAD");udg_sys_card(1,"CPU");udg_sys_card(2,"POLY");
             udg_sys_values();
         }
     }
@@ -411,7 +446,8 @@ static void ud_ui_draw(void)
     }else for(uint32_t k=0;k<4;++k){
         uint32_t i=k+(ud_ui_page==UDUI_EDIT?4u*ud_ui_sub:0),x=(k%2)*120,y=78+(k/2)*64;
         if(i>=count)continue;
-        draw_text_line(x,y,120,&AF_S,fields[i].name,orange,black,1);
+        b[0]='K';b[1]='1'+k;b[2]=' ';b[3]=0;str_cpy(b+3,fields[i].name,sizeof b-3);
+        draw_text_line(x,y,120,&AF_S,b,orange,black,1);
         const char *s=ud_ui_value(v,fields[i].field,ud_get(&ud_device,ud_ui_pad,ud_ui_layer,fields[i].field));
         draw_text_line(x,y+20,120,&AF_M,s,white,black,1);
     }

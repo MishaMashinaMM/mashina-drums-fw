@@ -50,13 +50,16 @@ function button(n){e.web_buttons(1<<n);run(20);e.web_buttons(0);run(20);}
 // GLO visual preview uses real panel encoders, not DOM overlays.
 button(5); // GLO
 assert.equal(e.web_ud_glo_state(0,0,0),0);
-e.web_enc(2,1);run(20);assert.equal(e.web_ud_glo_state(1,0,0),1);
+e.web_enc(2,1);run(20);assert.equal(e.web_ud_glo_state(1,0,0),0);
+e.web_enc(1,1);run(20);assert.equal(e.web_ud_glo_state(1,0,0),1);
 e.web_enc(4,-20);run(20);assert.equal(e.web_ud_glo_state(4,1,0),80);
 assert.equal(e.web_ud_glo_state(4,0,0),100);
 e.web_enc(0,1);run(20);assert.equal(e.web_ud_glo_state(0,0,0),1);
 e.web_enc(1,2);run(20);assert.equal(e.web_ud_glo_state(2,0,0),2);
 e.web_enc(3,-30);run(20);assert.equal(e.web_ud_glo_state(5,1,8),70);
 assert.equal(e.web_ud_glo_state(5,1,0),100);
+e.web_enc(1,2);run(20);assert.equal(e.web_ud_glo_state(1,0,0),2);assert.equal(e.web_ud_glo_state(2,0,0),0);
+e.web_enc(1,-2);run(20);assert.equal(e.web_ud_glo_state(1,0,0),1);assert.equal(e.web_ud_glo_state(2,0,0),2);
 const screen=()=>new Uint16Array(e.memory.buffer,e.web_screen(),240*240).slice();
 let last=screen();
 for(let page=2;page<=6;page++){e.web_enc(0,1);run(20);assert.equal(e.web_ud_glo_state(0,0,0),page);assert.notDeepEqual(screen(),last);last=screen();}
