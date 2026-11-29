@@ -192,7 +192,7 @@ def build_loader():
 HOT_FNS = ("mix_block", "mix_part_m0", "fx_run0", "perf_begin", "perf_pre", "perf_block", "perf_master", "slicer_bus")
 
 
-def hot_sections(ir):
+def hot_sections(ir, functions=HOT_FNS):
     """HOT_FNS' definitions in the optimised IR given section ".hot_text.<name>"; (the IR, how many found)"""
     found = 0
 
@@ -200,7 +200,7 @@ def hot_sections(ir):
         nonlocal found
         found += 1
         return f'{m.group(1)} section ".hot_text.{m.group(2)}" {{'
-    ir = re.sub(r"^(define [^\n]*?@(" + "|".join(HOT_FNS) + r")\([^\n]*?)\s*\{$", put, ir, flags=re.M)
+    ir = re.sub(r"^(define [^\n]*?@(" + "|".join(functions) + r")\([^\n]*?)\s*\{$", put, ir, flags=re.M)
     return ir, found
 
 
@@ -271,9 +271,11 @@ def build_app():
             # section attribute before the optimiser would stop it inlining anything into them (this clang inlines
             # nothing across sections), so they come out as they were, only in RAM (app.ld)
             tc("cc", *cf, "-Xclang", "-fmerge-functions", "-S", "-emit-llvm", "-c", OUT / "felucca_size.ll", "-o", OUT / "felucca_opt.ll")
-            ir, n = hot_sections((OUT / "felucca_opt.ll").read_text())
-            if n != len(HOT_FNS):
-                raise SystemExit(f"hot RAM code: {n} of the {len(HOT_FNS)} functions found in the IR ({HOT_FNS})")
+            # Unified synthesis replaces the legacy per-track renderer entirely.
+            hot_fns = tuple(f for f in HOT_FNS if f != "mix_part_m0") if os.environ.get("FELUCCA_UNIFIED_DRUMS") == "1" else HOT_FNS
+            ir, n = hot_sections((OUT / "felucca_opt.ll").read_text(), hot_fns)
+            if n != len(hot_fns):
+                raise SystemExit(f"hot RAM code: {n} of the {len(hot_fns)} functions found in the IR ({hot_fns})")
             ir, nf, nc = audio_sections(ir, size_fns.isr_reach((OUT / "felucca_size.ll").read_text(), True))
             print(f"layout: {nf} functions and {nc} constant tables an interrupt reaches first in the image")
             (OUT / "felucca_hot.ll").write_text(ir)
