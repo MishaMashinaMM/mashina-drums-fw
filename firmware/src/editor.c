@@ -750,25 +750,10 @@ static void ed_handle(const uint8_t *f, uint32_t n)   /* f: the bytes between F0
         ed_v(t->p[a[1]]);
         break;
     }
-    case ED_LYRIC: {                                       /* (0.8.5) track [, ASCII .. 0] -> track, rc, the lyric */
-        char b[LYR_LEN];
-        uint32_t k = 0, rc = 0;
-        if (!na || a[0] >= NTRK)
-            return;
-        if (na > 1u) {
-            for (i = 1; i < na && a[i] && k + 1u < LYR_LEN; i++)
-                b[k++] = (char)(a[i] >= 32u && a[i] <= 126u ? a[i] : ' ');
-            b[k] = 0;
-            if (i < na && a[i] && k + 1u >= LYR_LEN)
-                rc = 1;                                    /* (longer: cut at 63) */
-            lyr_set(a[0], b);
-            ui.force = 1;
-        }
-        ed_b(a[0]);
-        ed_b(rc);
-        ed_str(lyr_get(a[0]), LYR_LEN - 1u);
+    case ED_LYRIC: /* legacy command: report unsupported without changing drum state */
+        if (!na || a[0] >= NTRK) return;
+        ed_b(a[0]); ed_b(1u); ed_str("",0);
         break;
-    }
     case ED_SONG: {
         uint32_t rc = 0, op;
         chain_config_t c;

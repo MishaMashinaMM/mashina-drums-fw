@@ -1274,14 +1274,6 @@ static uint32_t graph_signature(void)
                       (song.playing ? (uint32_t)fg_head[ti][k].idx << 16 : 0u))) * 16777619u;
     }
 #endif
-    if (pg->graph == GR_LYRIC || (pg->scope == SC_ENGINE && trk_engp(t) == &ENG_FORMANT &&
-                                  t->p[P_VLANG])) {   /* (0.8.5) the syllable, the phoneme, the formants, the gains */
-        const sing_t *s = sing_view(t);
-        h = (h ^ ((uint32_t)s->nsy << 16 | (uint32_t)s->i << 8 | (uint32_t)s->np)) * 16777619u;
-        h = (h ^ ((uint32_t)(s->f[0] >> 4) << 20 | (uint32_t)(s->f[1] >> 5) << 8 | (uint32_t)(s->gv >> 11) << 4 |
-                  (uint32_t)((s->ga | s->gf) >> 12))) * 16777619u;
-        h = (h ^ str_hash(lyr_gen[(t - trk) % NTRK], s->w)) * 16777619u;
-    }
     if (pg->graph == GR_DXIMG)                       /* (0.6.48) IMAGE and how wide it plays */
         h = (h ^ ((uint32_t)t->p[P_DXIMG] << 16 | (uint32_t)dx_img_k(t))) * 16777619u;
     if (!UI_ANIM_OFF && DX_KIT3(pg))                 /* decorative colony movement */
@@ -2023,8 +2015,8 @@ static void draw_graph(void)
                 graph_colony(t, dx_ui_lane);
             break;
 #endif
-        case GR_LYRIC:                               /* (0.8.5) EDIT > WORDS: what VOICE sings */
-            graph_sing(t);
+        case GR_LYRIC: /* reserved page: no melodic display */
+            graph_title();
             break;
         default:
 #if !FELUCCA_NO_SEQUENCER

@@ -102,7 +102,7 @@ jobs:
         run: |
           node web/emu/live-drums-wasm-test.mjs
           mkdir -p build/host/drums
-          for test in drum_all_midi_test drum_all_pan_pitch_test drum_additive_timing_test drumlab_engine_test drumind_engine_test drumx_test; do
+          for test in drum_all_midi_test drum_all_pan_pitch_test drum_additive_timing_test drumlab_engine_test drumind_engine_test drumx_test drumac_eq_test drum_midi_map_test user_preset_isolation_test; do
             cc -O1 -w -DFELUCCA_NO_SEQUENCER=1 -DMASHINA_HOST_TEST=1 -Ibuild/gen -Ifirmware/src -o build/host/drums/$test tests/$test.c -lm
             build/host/drums/$test
           done
@@ -122,6 +122,22 @@ jobs:
         run: |
           cc -O1 -w -DFELUCCA_NO_SEQUENCER=1 -DMASHINA_HOST_TEST=1 -Ibuild/gen -Ifirmware/src -o build/host/drums/voice-state tests/drum_voice_state_test.c -lm
           build/host/drums/voice-state
+      - name: Six-track polyphony and render cost (host only)
+        run: |
+          cc -O1 -w -DFELUCCA_NO_SEQUENCER=1 -DMASHINA_HOST_TEST=1 -Ibuild/gen -Ifirmware/src -o build/host/drums/polyphony tests/drum_polyphony_test.c -lm
+          mkdir -p build/drums-bench
+          set -o pipefail
+          for mode in 0 1; do
+            for scenario in 0 1 2 3 4 5; do
+              build/host/drums/polyphony "$mode" "$scenario" | tee -a build/drums-bench/results.txt
+            done
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: drums-host-polyphony
+          path: build/drums-bench/
+          if-no-files-found: warn
       - uses: actions/upload-artifact@v4
         with:
           name: mashina-drums-baseline-emulator
