@@ -4,6 +4,8 @@ const {instance}=await WebAssembly.instantiate(readFileSync('build/emu/felucca.w
 const e=instance.exports;e._initialize();e.web_ud_init();
 assert.equal(e.web_ud_set(0,0,2,10),0);
 assert.equal(e.web_ud_set(0,1,2,19),0);
+assert.equal(e.web_ud_get(0,1,1),0,'changing sound preserves disabled layer');
+assert.equal(e.web_ud_set(0,1,1,1),0);
 assert.equal(e.web_ud_set(0,0,5,-64),0);
 assert.equal(e.web_ud_set(0,1,5,64),0);
 assert.equal(e.web_ud_set(0,1,7,20),0);
