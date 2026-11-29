@@ -104,8 +104,9 @@ static void ud_store_save(void)
 {
     if(!flash_ok||!ud_layout_ready){ud_store_status=UDS_ERROR;return;}
     uds_head_t h;int cur=uds_current(&h);uint32_t to=cur==0?1u:0u;
-    if(cur<0&&!uds_erased(0)&&!uds_erased(1)){ud_store_status=UDS_FOREIGN;return;}
-    if(cur<0&&!uds_erased(0))to=1;
+    if(cur<0&&!uds_erased(0)&&uds_erased(1))to=1;
+    /* With a verified layout marker, a torn first save can be retried.
+     * Reject foreign headers below; never overwrite a valid older bank. */
     uint32_t first;
     if(st_read(uds_addr(to),&first,4)||(first!=0xffffffffu&&first!=UDS_MAGIC)){ud_store_status=UDS_FOREIGN;return;}
     uint32_t f=irq_save();uds_pack();irq_restore(f);
