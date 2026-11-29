@@ -69,5 +69,5 @@ int main(int argc,char **argv)
     printf("mode=%s scenario=%u attempts=%u budget=%u peak_busy=%u peak_including_fades=%u over_budget=%u tracks=%02x energy=%llu host_ns_per_sample=%.2f peak_host_us=%.2f mc_jobs=%u\n",
         dual?"simulated-two-core":"one-core",scenario,attempts,cap,peak,peak_active,over,hit_tracks,
         (unsigned long long)energy,(double)time/(blocks*CTL),(double)peak_ns/1000.0,mc_jobs);
-    return !energy||!attempts||peak!=cap||over||hit_tracks!=((1u<<NPART)-1u)||(dual&&!mc_jobs);
+    return !energy||!attempts||peak!=cap||peak_active<cap||over||hit_tracks!=((1u<<NPART)-1u)||(dual&&!mc_jobs);
 }

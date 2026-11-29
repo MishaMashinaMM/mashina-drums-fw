@@ -977,7 +977,13 @@ static void trk_note_off_raw(track_t *t, uint32_t note)
     for (i = 0; i < NVOICE; i++)                        /* a fallback above already has its new pitch */
         if (t->v[i].note == note && t->v[i].gate) {
             t->v[i].gate = 0;
-            t->v[i].stage = 3;
+            /* One-shot percussion owns its decay. A release arriving before
+             * the first render must not put a zero-level ADSR into RELEASE:
+             * env_tick would otherwise deactivate the new hit. The gate is
+             * still cleared for voice stealing; existing panic and choke
+             * paths remain independent. */
+            if (!ENGINES[t->engine]->oneshot)
+                t->v[i].stage = 3;
         }
 }
 

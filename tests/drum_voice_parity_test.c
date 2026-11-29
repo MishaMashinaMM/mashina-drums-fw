@@ -20,8 +20,9 @@ static void render_blocks(uint32_t blocks)
         }
     }
 }
-int main(void)
+int main(int argc,char **argv)
 {
+    int short_hit=argc>1 && !strcmp(argv[1],"short");
     static const uint8_t eng[6]={ENGI_DRUM,ENGI_DRUMLAB,ENGI_DRUMAC,ENGI_DRUMIND,ENGI_DRUMLAB,ENGI_DRUMAC};
     host_tracks_init();
     for (uint32_t t=0;t<NPART;++t) {
@@ -35,8 +36,10 @@ int main(void)
         digest=2166136261u;energy=0;
         for(uint32_t n=36;n<48;++n) {
             trk_note_on(&trk[t],n,100);
-            trk_note_off(&trk[t],n);
-            render_blocks(48);
+            if(short_hit)trk_note_off(&trk[t],n);
+            render_blocks(1);
+            if(!short_hit)trk_note_off(&trk[t],n);
+            render_blocks(47);
         }
         render_blocks(400);
         if(!energy)return 1;
@@ -47,9 +50,12 @@ int main(void)
         for(uint32_t t=0;t<NPART;++t) {
             uint32_t n=36+(j+3*t)%12;
             trk_note_on(&trk[t],n,70+(j%55));
-            trk_note_off(&trk[t],n);
+            if(short_hit)trk_note_off(&trk[t],n);
         }
-        render_blocks(7);
+        render_blocks(1);
+        if(!short_hit)for(uint32_t t=0;t<NPART;++t)
+            trk_note_off(&trk[t],36+(j+3*t)%12);
+        render_blocks(6);
     }
     render_blocks(400);
     if(!energy)return 1;
