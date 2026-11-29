@@ -139,10 +139,10 @@ static uint8_t dx_snd12[4];                         /* their SENDs (bus << 6 | a
  * the noise's gain at the block's start and end, gn and *g1 (Q23), times 1 + the hands in. Hand k strikes at its own
  * moment (this hit's dice, v->hseed, 3 .. 45 ms), at its own level, then decays as the hit: in the sum it is the hit's
  * envelope times its level over where that envelope was when it struck, so one sum carries them all (v->hsum, Q12) */
-static __attribute__((noinline)) int32_t dx_hands_step(dx_voice_t *v, uint32_t n, int32_t gn, int32_t *g1, int32_t en1)
+static __attribute__((noinline)) int32_t dx_hands_step(dx_voice_t *v, uint32_t n, int32_t gn, int32_t *g1, int32_t en1, uint8_t hands)
 {
-    uint32_t k, nh = 1u + (uint32_t)dx_hands * 5u / 15u, span = 60u + (uint32_t)dx_hands * 60u, p0 = v->hpos;
-    int32_t s0 = v->hsum, s = s0, w = 8 + dx_hands;      /* (the hands louder as there are more of them) */
+    uint32_t k, nh = 1u + (uint32_t)hands * 5u / 15u, span = 60u + (uint32_t)hands * 60u, p0 = v->hpos;
+    int32_t s0 = v->hsum, s = s0, w = 8 + hands;      /* (the hands louder as there are more of them) */
     for (k = 0; k < nh && p0 < 1200u; k++) {             /* (all in by ~54 ms: then the sum alone) */
         uint32_t h = ((uint32_t)v->hseed + k * 0x9E37u) * 2654435761u, on = 66u + (h >> 8) % span;
         if (on >= p0 && on < p0 + n) {
@@ -157,17 +157,16 @@ static __attribute__((noinline)) int32_t dx_hands_step(dx_voice_t *v, uint32_t n
     *g1 = (int32_t)(((int64_t)*g1 * (4096 + s)) >> 12);
     return (int32_t)(((int64_t)gn * (4096 + s0)) >> 12);
 }
-static __attribute__((noinline)) void dx_run(const dx_lane_t *L, uint32_t lane_idx, dx_voice_t *v, int32_t morph, int32_t tune16,
+static __attribute__((noinline)) void dx_run_core(const dx_lane_t *L, uint32_t lane_idx, dx_voice_t *v, int32_t morph, int32_t tune16,
                                              int32_t dofs, int32_t cofs, int32_t nofs, int32_t warp, int32_t fm, int32_t *y,
-                                             uint32_t n)
+                                             uint32_t n, uint8_t layer, uint8_t tone, uint8_t hands)
 {
     int32_t q[DXP_N], p16, depth, ea1, en1, ep1, og, ng, ga, dga, gn, dgn, kd, inc, dinc;
     uint32_t i, k, wave = L->mode & 3u, flt = (L->mode >> 2) & 3u, ta, tn, tp, kb, inc1;
     tsvf_t c;
     uint32_t nf = n;
     /* The caller supplies the lane: comparing pointers from separate arrays is undefined C. */
-    const uint8_t *lay_byte = lane_idx < DV_NLANE ? &dx_lay[lane_idx] : &dx_lay12[lane_idx - DV_NLANE];
-    int32_t lay = (int32_t)DX_LAY_L(*lay_byte), lfb = (int32_t)DX_TONE_FB(dx_tone) + (int32_t)DX_LAY_FB(*lay_byte);
+    int32_t lay = (int32_t)DX_LAY_L(layer), lfb = (int32_t)DX_TONE_FB(tone) + (int32_t)DX_LAY_FB(layer);
     if (!v->live && !v->trig) {
         for (i = 0; i < n; i++)
             y[i] = 0;
@@ -228,8 +227,8 @@ static __attribute__((noinline)) void dx_run(const dx_lane_t *L, uint32_t lane_i
     gn = mulq15(ng, v->en >> 15) << 8;                   /* the noise's */
     {
         int32_t g1 = mulq15(ng, en1 >> 15) << 8;
-        if (lane_idx == DV_CLAP && dx_hands && (v->hpos < 1200u || v->hsum))   /* (0.7.9) HANDS: more hands in the noise */
-            gn = dx_hands_step(v, n, gn, &g1, en1);
+        if (lane_idx == DV_CLAP && hands && (v->hpos < 1200u || v->hsum))   /* (0.7.9) HANDS: more hands in the noise */
+            gn = dx_hands_step(v, n, gn, &g1, en1, hands);
         dgn = (g1 - gn) / (int32_t)n;
     }
     inc = (int32_t)(v->inc >> 4) * 2;                    /* (>> 4: the step fits; x 2: half rate) */
@@ -324,11 +323,11 @@ static __attribute__((noinline)) void dx_run(const dx_lane_t *L, uint32_t lane_i
         v->ic2 = ic2;
         v->rng = rng;
     }
-    if (DX_TONE_BP(dx_tone) && (lane_idx == DV_HATC || lane_idx == DV_HATO || lane_idx == DV_RIM ||
+    if (DX_TONE_BP(tone) && (lane_idx == DV_HATC || lane_idx == DV_HATO || lane_idx == DV_RIM ||
                                 lane_idx == DV_BELL || lane_idx == DV_O2)) {   /* (0.6.36) TONE's BP on the metal sounds */
         int32_t b1 = v->b1, b2 = v->b2;
         tsvf_t cb;
-        tsvf_coef_k(&cb, (int32_t)(92u + DX_TONE_BP(dx_tone) * 2u) << 8, 1800);   /* (half rate: + an octave) */
+        tsvf_coef_k(&cb, (int32_t)(92u + DX_TONE_BP(tone) * 2u) << 8, 1800);   /* (half rate: + an octave) */
         for (i = 0; i < n; i++) {
             int32_t v3 = y[i] - b2, v1 = (cb.a1 * b1 + cb.a2 * v3) >> 13, v2 = b2 + ((cb.a2 * b1 + cb.a3 * v3) >> 13);
             b1 = clamp(2 * v1 - b1, -150000, 150000);
@@ -365,6 +364,15 @@ static __attribute__((noinline)) void dx_run(const dx_lane_t *L, uint32_t lane_i
         v->live = 0;
         v->hl = 0;
     }
+}
+
+/* Compatibility wrapper for the original kit architecture. */
+static void dx_run(const dx_lane_t *L, uint32_t lane_idx, dx_voice_t *v,
+                   int32_t morph, int32_t tune16, int32_t dofs, int32_t cofs,
+                   int32_t nofs, int32_t warp, int32_t fm, int32_t *y, uint32_t n)
+{
+    uint8_t layer=lane_idx<DV_NLANE?dx_lay[lane_idx]:dx_lay12[lane_idx-DV_NLANE];
+    dx_run_core(L,lane_idx,v,morph,tune16,dofs,cofs,nofs,warp,fm,y,n,layer,dx_tone,dx_hands);
 }
 
 /* the factory kit (DRUM's): {mode, A, B}, A and B {PITCH PMOD DECAY NOISE COLOR}. dx_kit is the music's

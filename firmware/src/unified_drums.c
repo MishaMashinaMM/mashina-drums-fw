@@ -1,0 +1,187 @@
+/* SPDX-License-Identifier: GPL-3.0-only
+ * Experimental independent-pad synthesis core. No flash layout or MIDI/UI
+ * integration yet. All synthesis kernels are the existing drum models.
+ */
+#define UD_PADS 16u
+#define UD_LAYERS 2u
+#define UD_VOICES 12u
+typedef union {
+    struct { dx_lane_t patch; uint8_t morph,tune,tone,decay,noise,fm,fold,layer,colour,hands; } x;
+    dlab_patch_t lab;
+    struct { uint8_t patch[8],origin[8]; } noise;
+} ud_patch_t;
+typedef struct {
+    uint8_t enabled,model,kind,level;
+    int8_t pan,pitch; /* -64..64, -24..24 semitones */
+    uint8_t delay,curve,vmin,vmax; /* ms, velocity curve, velocity range */
+    ud_patch_t patch;
+} ud_layer_t;
+typedef struct {
+    uint8_t note,enabled;
+    ud_layer_t layer[UD_LAYERS];
+} ud_pad_t;
+typedef struct {
+    ud_pad_t pad[UD_PADS];
+} ud_kit_t;
+typedef struct {
+    drum_voice_state_t state;
+    ud_layer_t cfg; /* sounding notes retain their own settings on edit */
+    uint32_t age,wait;
+    uint8_t active,started,pad,layer,velocity;
+} ud_voice_t;
+typedef struct {
+    ud_kit_t kit;
+    ud_voice_t voice[UD_VOICES];
+    uint32_t sequence,stolen;
+} ud_machine_t;
+
+static void ud_layer_init(ud_layer_t *l,uint32_t model,uint32_t kind)
+{
+    static const uint8_t clones[]={DV_KICK,DV_SNARE,DV_HATO,DV_TOM};
+    memset(l,0,sizeof *l);
+    l->enabled=1;l->model=(uint8_t)model;l->level=100;l->vmin=1;l->vmax=127;
+    if(model==ENGI_DRUM){
+        l->kind=(uint8_t)(kind%DV_NLANE12);
+        uint32_t k=l->kind<DV_NLANE?l->kind:clones[l->kind-DV_NLANE];
+        l->patch.x.patch=DX_KIT_DEF[k];l->patch.x.layer=DX_LAY_DEF[k];
+        l->patch.x.morph=64;l->patch.x.tune=l->patch.x.tone=l->patch.x.decay=l->patch.x.noise=64;
+    }else if(model==ENGI_DRUMLAB){
+        l->kind=(uint8_t)(kind%DLAB_KIND_COUNT);
+        l->patch.lab=(dlab_patch_t){l->kind,34,24,96,115,95,55,118,74,110,20};
+    }else if(model==ENGI_DRUMAC||model==ENGI_DRUMIND){
+        l->kind=(uint8_t)(kind%12u);
+        const preset_t *p=model==ENGI_DRUMAC?AC_PRESETS:IND_PRESETS;
+        for(uint32_t i=0;i<8;++i)l->patch.noise.patch[i]=l->patch.noise.origin[i]=(uint8_t)p[0].e[i];
+        if(model==ENGI_DRUMAC&&l->kind==AC_SNARE)l->patch.noise.patch[4]=l->patch.noise.origin[4]=43;
+    }else l->enabled=0;
+}
+static void ud_init(ud_machine_t *d)
+{
+    memset(d,0,sizeof *d);
+    for(uint32_t p=0;p<UD_PADS;++p){
+        d->kit.pad[p].enabled=1;d->kit.pad[p].note=(uint8_t)(36+p);
+        ud_layer_init(&d->kit.pad[p].layer[0],ENGI_DRUM,p%12u);
+        ud_layer_init(&d->kit.pad[p].layer[1],ENGI_DRUMLAB,DLAB_KICK);
+        d->kit.pad[p].layer[1].enabled=0;
+    }
+}
+static uint32_t ud_ratio(int32_t pitch)
+{
+    if(!pitch)return 4096;
+    uint32_t base=pitch_inc(60u*16u);
+    return (uint32_t)(((uint64_t)pitch_inc((uint32_t)(60+clamp(pitch,-24,24))*16u)*4096u+base/2u)/base);
+}
+static void ud_start(ud_voice_t *v)
+{
+    const ud_layer_t *l=&v->cfg;
+    uint32_t seed=0x13579BDFu^(v->age*0x9e3779b9u);
+    v->started=1;
+    switch(l->model){
+    case ENGI_DRUM: v->state.dx.x.rng=(int32_t)seed;dx_trigger(&v->state.dx.x);break;
+    case ENGI_DRUMLAB:{
+        dlab_patch_t p=l->patch.lab;p.kind=l->kind;
+        dlab_trigger(&v->state.lab,&p,seed);
+        int32_t note=24+(int32_t)p.pitch*60/127+l->pitch;
+        v->state.lab.base_inc=pitch_inc((uint32_t)clamp(note,0,127)*16u);
+        break;
+    }
+    case ENGI_DRUMAC:
+        v->state.ac.voice.kind=l->kind;v->state.ac.voice.seed=seed?seed:1;
+        v->state.ac.voice.body=v->state.ac.voice.transient=1<<24;
+        v->state.ac.voice.active=1;break;
+    case ENGI_DRUMIND:
+        v->state.ind.kind=l->kind;v->state.ind.rng=seed?seed:1;
+        v->state.ind.amp=v->state.ind.hit=1<<24;
+        v->state.ind.active=1;break;
+    default:v->active=0;break;
+    }
+}
+static uint32_t ud_hit(ud_machine_t *d,uint32_t note,uint32_t velocity)
+{
+    uint32_t n=0;
+    if(!velocity||velocity>127||note>127)return 0;
+    for(uint32_t p=0;p<UD_PADS;++p){
+        const ud_pad_t *pad=&d->kit.pad[p];
+        if(!pad->enabled||pad->note!=note)continue;
+        for(uint32_t j=0;j<UD_LAYERS;++j){
+            const ud_layer_t *l=&pad->layer[j];
+            if(!l->enabled||velocity<l->vmin||velocity>l->vmax||!l->level)continue;
+            if(!((l->model==ENGI_DRUM&&l->kind<12)||
+                (l->model==ENGI_DRUMLAB&&l->kind<DLAB_KIND_COUNT)||
+                ((l->model==ENGI_DRUMAC||l->model==ENGI_DRUMIND)&&l->kind<12)))continue;
+            uint32_t slot=UD_VOICES,old=0;
+            for(uint32_t k=0;k<UD_VOICES;++k){
+                if(!d->voice[k].active){slot=k;break;}
+                if(d->voice[k].age<d->voice[old].age)old=k;
+            }
+            /* Prototype only: oldest hit is replaced when all slots are
+             * occupied. Fade-aware stealing is a later integration step. */
+            if(slot==UD_VOICES){slot=old;d->stolen++;}
+            ud_voice_t *v=&d->voice[slot];memset(v,0,sizeof *v);
+            v->cfg=*l;v->age=++d->sequence;v->pad=(uint8_t)p;v->layer=(uint8_t)j;
+            uint32_t vel=velocity;
+            if(l->curve==DPERF_SOFT)vel=127-(127-vel)*(127-vel)/127;
+            else if(l->curve==DPERF_HARD)vel=(vel*vel+63)/127;
+            else if(l->curve==DPERF_FIXED)vel=100;
+            v->velocity=(uint8_t)(vel?vel:1);v->active=1;
+            /* Block-quantized for the prototype; independent layer timing. */
+            v->wait=((FS*(uint32_t)l->delay+999)/1000+CTL-1)/CTL;
+            if(!v->wait)ud_start(v);
+            n++;
+        }
+    }
+    return n;
+}
+static void ud_panic(ud_machine_t *d){memset(d->voice,0,sizeof d->voice);}
+static uint32_t ud_render(ud_machine_t *d,int32_t *left,int32_t *right)
+{
+    uint32_t count=0;
+    memset(left,0,CTL*sizeof *left);memset(right,0,CTL*sizeof *right);
+    for(uint32_t k=0;k<UD_VOICES;++k){
+        ud_voice_t *v=&d->voice[k];const ud_layer_t *l=&v->cfg;
+        int32_t y[CTL]={0};
+        if(!v->active)continue;
+        if(!v->started){
+            if(v->wait){--v->wait;continue;}
+            ud_start(v);
+        }
+        count++;
+        vmod_t m={0};m.amp0=m.amp1=32767;
+        int32_t kit[8]={0},origin[8];
+        switch(l->model){
+        case ENGI_DRUM:
+            dx_run_core(&l->patch.x.patch,l->kind,&v->state.dx.x,l->patch.x.morph,
+              (int32_t)l->pitch*16+((int32_t)l->patch.x.tune-64)*3,
+              (int32_t)l->patch.x.decay-64,(int32_t)l->patch.x.tone-64,
+              (int32_t)l->patch.x.noise-64,l->patch.x.fold,l->patch.x.fm,y,CTL,
+              l->patch.x.layer,l->patch.x.colour,l->patch.x.hands);
+            v->active=v->state.dx.x.live||v->state.dx.x.trig;break;
+        case ENGI_DRUMLAB:{
+            dlab_patch_t p=l->patch.lab;p.kind=l->kind;
+            if(p.kind==DLAB_HEAVY_SNARE)dlab_run_heavy_snare(&v->state.lab,&p,y,CTL);
+            else if(p.kind==DLAB_KICK||p.kind==DLAB_SNARE)dlab_run(&v->state.lab,&p,y,CTL);
+            else dlab_run_extra(&v->state.lab,&p,y,CTL);
+            v->active=v->state.lab.active;break;
+        }
+        case ENGI_DRUMAC:
+            for(uint32_t f=0;f<8;++f)origin[f]=l->patch.noise.origin[f];
+            ac_render_core(&v->state.ac.voice,v->state.ac.plate,l->patch.noise.patch,
+                origin,kit,ud_ratio(l->pitch),l->pitch,32768,0,0,0,y,CTL,&m);
+            v->active=v->state.ac.voice.active;break;
+        case ENGI_DRUMIND:
+            for(uint32_t f=0;f<8;++f)origin[f]=l->patch.noise.origin[f];
+            ind_render_core(&v->state.ind,l->patch.noise.patch,origin,kit,
+                ud_ratio(l->pitch),32768,0,0,0,y,CTL,&m);
+            v->active=v->state.ind.active;break;
+        default:v->active=0;break;
+        }
+        int32_t level=clamp(l->level,0,127),pan=clamp(l->pan,-64,64);
+        int32_t gain=level*level*v->velocity;
+        for(uint32_t i=0;i<CTL;++i){
+            int32_t x=(int32_t)(((int64_t)y[i]*gain)/(16129*127));
+            left[i]+=x*(pan>0?64-pan:64)/64;
+            right[i]+=x*(pan<0?64+pan:64)/64;
+        }
+    }
+    return count;
+}

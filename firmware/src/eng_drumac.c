@@ -138,59 +138,33 @@ static int32_t ac_amp(track_t *t, voice_t *v, int32_t adsr)
  * sweep, repeating phase, or ring oscillator. TUNE sets body filter colour,
  * not a musical pitch. CRASH retains its separate metallic oscillators.
  * Decays are calculated once per audio block. */
-static void ac_render(track_t *t, voice_t *v, int32_t *out,
-                      uint32_t n, const vmod_t *m)
+static __attribute__((noinline)) void ac_render_core(ac_voice_t *a, int32_t *plate, const uint8_t *patch,
+    const int32_t *origin, const int32_t *kit, uint32_t freq_ratio, int32_t pitch,
+    int32_t level_gain, int32_t panq, int32_t panstep, int sides,
+    int32_t *out, uint32_t n, const vmod_t *m)
 {
-    uint32_t slot = (uint32_t)(v - t->v), i, ph0, ph1, ph2, rng, age;
+    uint32_t i, ph0, ph1, ph2, rng, age;
     int32_t body, trans, step_b, step_t, lp, fast, wire;
-    uint32_t tau_b, tau_t, mul_b, mul_t, kind, lid, tom_tone_inc = 0;
+    uint32_t tau_b, tau_t, mul_b, mul_t, kind, tom_tone_inc = 0;
     int32_t *plate_bands = 0, plate_coef[3] = {0, 0, 0};
     int32_t plate_low[3] = {0, 0, 0}, plate_damp = 0;
-    int32_t level_gain;
     int32_t tune, damp, strike, wire_amt, bright, metal, body_mix, ring_amt;
-    int32_t mod_delta[8], kit[8];
+    int32_t mod_delta[8];
     uint32_t mod_render, kit_timbre;
-    uint32_t freq_ratio;
-    int32_t panq, panstep;
     int32_t lp_coef, fast_coef, wire_coef;
 
-    ac_voice_t *a;
-    if (slot >= NVOICE || !n) return;
-    a = &drum_voice_state[t - trk][slot].ac.voice;
-    if (!a->active) return;
+    if (!a->active || !n) return;
     kind = a->kind;
-    freq_ratio = drum_pad_freq_ratio((uint32_t)(t - trk), kind);
-    lp_coef = 800 + ac_param_value(t, kind, 5) * 45;
-    fast_coef = 7800 + ac_param_value(t, kind, 5) * 115;
-    wire_coef = 1800 + ac_param_value(t, kind, 5) * 65;
+    lp_coef = 800 + patch[5] * 45;
+    fast_coef = 7800 + patch[5] * 115;
+    wire_coef = 1800 + patch[5] * 65;
     if (freq_ratio != 4096u) {
         lp_coef = clamp((int32_t)(((int64_t)lp_coef * freq_ratio) >> 12), 100, 30000);
         fast_coef = clamp((int32_t)(((int64_t)fast_coef * freq_ratio) >> 12), 100, 30000);
         wire_coef = clamp((int32_t)(((int64_t)wire_coef * freq_ratio) >> 12), 100, 30000);
     }
-    panq = (int32_t)dx_lpan0[kind] * 256;
-    panstep = ((int32_t)dx_lpan[kind] - dx_lpan0[kind]) * 256 / (int32_t)n;
-    /* All three instrument patches are independent; changing one pad never
-     * changes the others. Initial values exactly match the old global kit. */
-    if (!ac_patch_of(t, kind)) return;
-    tune = ac_param_value(t, kind, 0);
-    damp = ac_param_value(t, kind, 1);
-    body_mix = ac_param_value(t, kind, 2);
-    strike = ac_param_value(t, kind, 3);
-    wire_amt = ac_param_value(t, kind, 4);
-    bright = ac_param_value(t, kind, 5);
-    metal = ac_param_value(t, kind, 6);
-    ring_amt = ac_param_value(t, kind, 7);
-    /* All eight kit controls are centred at 100. Old project defaults
-     * therefore retain their sound exactly, while 0..200 permits either
-     * a decrease or an increase. Order:
-     * TONE, DAMP, BODY, ATTACK, BRIGHT, TEXTURE, RING, LEVEL. */
-    drumlab_global_ensure((uint32_t)(t - trk));
-    {
-        uint32_t field;
-        for (field = 0; field < 8u; field++)
-            kit[field] = clamp((int32_t)drumlab_global[t - trk][field], 0, 200) - 100;
-    }
+    tune=patch[0]; damp=patch[1]; body_mix=patch[2]; strike=patch[3];
+    wire_amt=patch[4]; bright=patch[5]; metal=patch[6]; ring_amt=patch[7];
     kit_timbre = kit[0] || kit[2] || kit[3] || kit[4] || kit[5] || kit[6];
     /* Precompute signed distances once per render block, not per sample. */
     {
@@ -198,20 +172,13 @@ static void ac_render(track_t *t, voice_t *v, int32_t *out,
                              wire_amt, bright, metal, ring_amt};
         uint32_t field;
         for (field = 0u; field < 8u; field++)
-            mod_delta[field] = ac_mod_delta(t, kind, field, values[field]);
+            mod_delta[field] = values[field] - origin[field];
     }
     /* If no per-pad change is active, skip the additional DSP completely:
      * the approved default kit remains the original render path. */
     mod_render = (mod_delta[0] || mod_delta[2] || mod_delta[3] ||
                   mod_delta[4] || mod_delta[5] || mod_delta[6] ||
                   mod_delta[7]);
-    lid = kind < 8u ? P_LN0 + kind : P_LN8 + kind - 8u;
-    {   /* Quadratic pad LEVEL, identical to DRUM-LAB; calculated per block.
-         * Global LEVEL is an independent 0..200% gain, 100% unchanged. */
-        int32_t level = clamp(t->p[lid], 0, 127);
-        int32_t pad_gain = level == 127 ? 32768 : level * level * 32768 / 16129;
-        level_gain = (int32_t)(((int64_t)pad_gain * (kit[7] + 100)) / 100);
-    }
     ph0 = a->phase[0]; ph1 = a->phase[1]; ph2 = a->phase[2];
     if (ac_is_metal(kind)) {
         /* Inharmonic plate modes: different fixed central bands for bow,
@@ -222,7 +189,7 @@ static void ac_render(track_t *t, voice_t *v, int32_t *out,
         plate_coef[1] = clamp((int32_t)(((int64_t)(12200 + colour * 2) * freq_ratio) >> 12), 2000, 26000);
         plate_coef[2] = clamp((int32_t)(((int64_t)(19000 + colour * 2) * freq_ratio) >> 12), 3000, 30000);
         plate_damp = kind == AC_RIDE_BELL ? 6800 : 15000;
-        plate_bands = drum_voice_state[t - trk][slot].ac.plate;
+        plate_bands = plate;
         plate_low[0] = (int32_t)ph0;
         plate_low[1] = (int32_t)ph1;
         plate_low[2] = (int32_t)ph2;
@@ -235,7 +202,7 @@ static void ac_render(track_t *t, voice_t *v, int32_t *out,
         if (tune > 0) {
             int32_t pitch16 = clamp(27 * 16 + (tune - 1) * 6 +
                                   (int32_t)(kind - AC_FLOOR) * 32 +
-                                  (int32_t)drum_pad_pitch[t - trk][kind] * 16,
+                                  pitch * 16,
                                   26 * 16, 83 * 16);
             tom_tone_inc = pitch_inc((uint32_t)pitch16);
         }
@@ -540,7 +507,7 @@ static void ac_render(track_t *t, voice_t *v, int32_t *out,
             int32_t x = voice_amp((int32_t)(((int64_t)raw * level_gain) >> 15), m, i);
             int32_t pan = panq >> 8;
             out[i] += x;
-            if (dx_xon & 1u) {
+            if (sides) {
                 if (pan > 0) dx_sl[i] += (x >> 6) * pan;
                 else if (pan < 0) dx_sr[i] += (x >> 6) * -pan;
             }
@@ -557,6 +524,29 @@ static void ac_render(track_t *t, voice_t *v, int32_t *out,
     a->noise_lp = lp; a->noise_fast = fast; a->wires_lp = wire;
     a->body = body > 0 ? body : 0; a->transient = trans > 0 ? trans : 0;
     if (a->body < 100) a->active = 0;
+}
+static void ac_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const vmod_t *m)
+{
+    uint32_t slot=(uint32_t)(v-t->v);
+    if(slot>=NVOICE||!n)return;
+    ac_voice_t *a=&drum_voice_state[t-trk][slot].ac.voice;
+    if(!a->active)return;
+    uint32_t kind=a->kind,ti=(uint32_t)(t-trk);
+    uint8_t *patch=ac_patch_of(t,kind);
+    if(!patch)return;
+    int32_t origin[8],kit[8];
+    drumlab_global_ensure(ti);
+    for(uint32_t f=0;f<8;++f){
+        origin[f]=(kind==AC_SNARE&&f==4u)?43:clamp(t->p[P_E0+f],0,127);
+        kit[f]=clamp((int32_t)drumlab_global[ti][f],0,200)-100;
+    }
+    int32_t lv=clamp(t->p[kind<8u?P_LN0+kind:P_LN8+kind-8u],0,127);
+    int32_t gain=lv==127?32768:lv*lv*32768/16129;
+    gain=(int32_t)(((int64_t)gain*(kit[7]+100))/100);
+    ac_render_core(a,drum_voice_state[ti][slot].ac.plate,patch,origin,kit,
+      drum_pad_freq_ratio(ti,kind),drum_pad_pitch[ti][kind],gain,
+      (int32_t)dx_lpan0[kind]*256,((int32_t)dx_lpan[kind]-dx_lpan0[kind])*256/(int32_t)n,
+      dx_xon&1u,out,n,m);
 }
 static const preset_t AC_PRESETS[] = {
     {"KRIPKE-1", {64, 64, 85, 80, 92, 87, 65, 64}, {0, 127, 127, 127}, 0, TAG(DRUM)},

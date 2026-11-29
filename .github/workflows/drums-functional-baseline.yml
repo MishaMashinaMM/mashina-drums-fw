@@ -1,15 +1,15 @@
 # SPDX-License-Identifier: GPL-3.0-only
-name: MASHINA DRUMS baseline (compile and emulator only)
+name: MASHINA DRUMS unified prototype (compile and emulator only)
 on:
   push:
-    branches: [drums-only-baseline]
+    branches: [unified-drum-engine]
     paths: ['firmware/**', 'tools/**', 'web/emu/**', 'tests/**', '.github/workflows/drums-functional-baseline.yml']
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   measure:
-    if: github.ref == 'refs/heads/drums-only-baseline'
+    if: github.ref == 'refs/heads/unified-drum-engine'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -73,7 +73,7 @@ jobs:
           if-no-files-found: warn
 
   emulator:
-    if: github.ref == 'refs/heads/drums-only-baseline'
+    if: github.ref == 'refs/heads/unified-drum-engine'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -108,7 +108,7 @@ jobs:
           done
       - name: Compare rendered percussion audio against previous verified revision
         run: |
-          git fetch --depth=1 origin 19e5989753e3ba5c7051ffd8d55b69751669ace0
+          git fetch --depth=1 origin df5df57b78ca7d907a84c2688e0663132988d2f1
           mkdir -p build/parity-reference
           git archive FETCH_HEAD | tar -x -C build/parity-reference
           cp tests/drum_voice_parity_test.c build/parity-reference/tests/
@@ -128,6 +128,10 @@ jobs:
         run: |
           cc -O1 -w -DFELUCCA_NO_SEQUENCER=1 -DMASHINA_HOST_TEST=1 -Ibuild/gen -Ifirmware/src -o build/host/drums/voice-state tests/drum_voice_state_test.c -lm
           build/host/drums/voice-state
+      - name: Test independent A/B layers across all 16 engine combinations
+        run: |
+          cc -O1 -w -DFELUCCA_NO_SEQUENCER=1 -DMASHINA_HOST_TEST=1 -Ibuild/gen -Ifirmware/src -o build/host/drums/unified tests/unified_drums_test.c -lm
+          build/host/drums/unified
       - name: Six-track polyphony and render cost (host only)
         run: |
           cc -O1 -w -DFELUCCA_NO_SEQUENCER=1 -DMASHINA_HOST_TEST=1 -Ibuild/gen -Ifirmware/src -o build/host/drums/polyphony tests/drum_polyphony_test.c -lm

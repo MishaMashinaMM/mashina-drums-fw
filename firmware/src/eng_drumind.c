@@ -105,21 +105,13 @@ static int32_t ind_gate(uint32_t age, int32_t rate, int32_t shape, uint32_t rng)
     uint32_t duty = (uint32_t)clamp(shape, 15, 235);
     return phase * 256u / period < duty ? 256 : 18;
 }
-static void ind_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const vmod_t *m)
+static __attribute__((noinline)) void ind_render_core(ind_voice_t *a, const uint8_t *p,
+    const int32_t *origin, const int32_t *kit, uint32_t freq_ratio,
+    int32_t gain, int32_t panq, int32_t panstep, int sides,
+    int32_t *out,uint32_t n,const vmod_t *m)
 {
-    uint32_t slot=(uint32_t)(v-t->v);
-    if(slot>=NVOICE||!n) return;
-    ind_voice_t *a=&drum_voice_state[t-trk][slot].ind;
-    if(!a->active) return;
+    if(!a->active||!n)return;
     const uint32_t kind=a->kind;
-    const uint32_t freq_ratio=drum_pad_freq_ratio((uint32_t)(t-trk),kind);
-    int32_t panq=(int32_t)dx_lpan0[kind]*256;
-    const int32_t panstep=((int32_t)dx_lpan[kind]-dx_lpan0[kind])*256/(int32_t)n;
-    uint8_t *p=ind_patch_of(t,kind);
-    if(!p) return;
-    drumlab_global_ensure((uint32_t)(t-trk));
-    int32_t kit[8];
-    for(uint32_t k=0;k<8u;k++) kit[k]=(int32_t)drumlab_global[t-trk][k]-100;
     const int32_t grain=p[0],damp=p[1],weight=p[2],hit=p[3];
     const int32_t motion=p[4],air=p[5],crunch=p[6],tail=p[7];
     /* Broad ranges, with different physical meanings by instrument:
@@ -143,9 +135,6 @@ static void ind_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const v
     const int32_t step_b=((int32_t)(((int64_t)amp*mul_b)>>16)-amp)/(int32_t)n;
     const int32_t step_t=((int32_t)(((int64_t)trans*mul_t)>>16)-trans)/(int32_t)n;
     uint32_t seed=a->rng,age=a->age;
-    const uint32_t lid=kind<8u?P_LN0+kind:P_LN8+kind-8u;
-    const int32_t lane=clamp(t->p[lid],0,127);
-    const int32_t gain=(int32_t)(((int64_t)lane*lane*32768*(100+kit[7]))/(16129*100));
     const int32_t attack=clamp((int32_t)IND_PROFILE[kind][4]+(hit-64)*3+kit[3],0,440);
     const int32_t texture=clamp(165+(crunch-64)*2+kit[5],20,410);
     const int32_t bodymix=clamp(155+(weight-64)*3+kit[2],10,450);
@@ -242,10 +231,10 @@ static void ind_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const v
          * force/body; crunch exposes air grit. Motion adjusts irregular
          * impulse density on all 12 instruments, not only the motors. */
         {
-            int32_t grain_change=grain-t->p[P_E0];
-            int32_t weight_change=weight-t->p[P_E2];
-            int32_t motion_change=motion-t->p[P_E4];
-            int32_t crunch_change=crunch-t->p[P_E6];
+            int32_t grain_change=grain-origin[0];
+            int32_t weight_change=weight-origin[2];
+            int32_t motion_change=motion-origin[4];
+            int32_t crunch_change=crunch-origin[6];
             if(grain_change && (kind==IND_SCRAPE || kind==IND_EXPLOSION))
                 raw+=((int64_t)grit*amp*grain_change)>>32;
             if(weight_change && (kind==IND_SCREECH || kind==IND_EXPLOSION))
@@ -294,7 +283,7 @@ static void ind_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const v
             int32_t x=voice_amp((int32_t)((raw*gain)>>15),m,i);
             int32_t pan=panq>>8;
             out[i]+=x;
-            if(dx_xon&1u) {
+            if(sides) {
                 if(pan>0) dx_sl[i]+=(x>>6)*pan;
                 else if(pan<0) dx_sr[i]+=(x>>6)*-pan;
             }
@@ -305,6 +294,24 @@ static void ind_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const v
     a->band=band;a->band_low=band_low;a->bright_lp=bright_lp;
     a->rng=seed;a->age=age;a->amp=amp>0?amp:0;a->hit=trans>0?trans:0;
     if(a->amp<100)a->active=0;
+}
+static void ind_render(track_t *t, voice_t *v, int32_t *out,uint32_t n,const vmod_t *m)
+{
+    uint32_t slot=(uint32_t)(v-t->v),ti=(uint32_t)(t-trk);
+    if(slot>=NVOICE||!n)return;
+    ind_voice_t *a=&drum_voice_state[ti][slot].ind;
+    if(!a->active)return;
+    uint32_t kind=a->kind;
+    uint8_t *p=ind_patch_of(t,kind);
+    if(!p)return;
+    int32_t origin[8],kit[8];
+    drumlab_global_ensure(ti);
+    for(uint32_t k=0;k<8u;++k){kit[k]=(int32_t)drumlab_global[ti][k]-100;origin[k]=t->p[P_E0+k];}
+    int32_t lane=clamp(t->p[kind<8u?P_LN0+kind:P_LN8+kind-8u],0,127);
+    int32_t gain=(int32_t)(((int64_t)lane*lane*32768*(100+kit[7]))/(16129*100));
+    ind_render_core(a,p,origin,kit,drum_pad_freq_ratio(ti,kind),gain,
+        (int32_t)dx_lpan0[kind]*256,((int32_t)dx_lpan[kind]-dx_lpan0[kind])*256/(int32_t)n,
+        dx_xon&1u,out,n,m);
 }
 static const preset_t IND_PRESETS[] = {
     {"BADIOU-1",{64,64,78,86,70,85,80,64},{0,127,127,127},0,TAG(DRUM)},
