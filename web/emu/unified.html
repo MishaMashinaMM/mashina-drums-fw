@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MASHINA DRUMS — audio prototype</title>
+<style>
+*{box-sizing:border-box}body{background:#101010;color:#eee;font:16px system-ui,sans-serif;margin:24px auto;max-width:900px;padding:0 14px}h1{color:#ff9900;margin-bottom:4px}button,select,input{font:inherit}button,select,input[type=number]{background:#242424;color:white;border:1px solid #777;border-radius:4px;padding:8px}button:active,.selected{background:#ff9900;color:#111}button{touch-action:manipulation}a{color:#ff9900}.pads{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:16px 0}.pads button{min-height:60px}.layers{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px}section{border:1px solid #444;padding:12px}label{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:7px 0}input[type=range]{width:45%;accent-color:#ff9900}small{color:#bbb}#status{min-height:1.2em}
+</style>
+<h1>MASHINA DRUMS</h1><small>UNIFIED AUDIO PROTOTYPE · 16 PADS · 2 LAYERS · NO HARDWARE WRITES</small>
+<p><button id="start">START AUDIO</button> <button id="midi" disabled>CONNECT MIDI</button> <button id="panic" disabled>PANIC</button></p>
+<p id="status" role="status">Start audio to audition. MIDI input accepts Note On, any channel.</p>
+<label>Audition velocity <input id="velocity" type="range" min="1" max="127" value="100"><output id="velocityValue">100</output></label>
+<div class="pads" id="pads"></div>
+<label>Selected pad MIDI note <input id="note" type="number" min="0" max="127" value="36"></label>
+<div class="layers" id="layers"></div>
+<p><small>Temporary settings only. Direct synthesis preview; no global FX, physical controls, kit storage or final polyphony allocator yet. <a href="index.html">Legacy baseline emulator</a></small></p>
+<script type="module">
+const $=id=>document.getElementById(id);
+const models=[10,15,19,20], names=["DRUM-X","DRUM-LAB","DRUM-AC","DRUM-IND"];
+const kinds=[
+["Kick","Snare","Clap","Closed hat","Open hat","Tom","Rim","Bell","Kick 2","Snare 2","Open hat 2","Tom 2"],
+["Kick","Snare","Heavy snare","Clap","Closed hat","Open hat","Rim","Cowbell","Tom","Ride","Crash","Noise tom"],
+["Kick","Snare","Crash","Closed hat","Open hat","Floor tom","Low tom","High tom","Ride bell","Clap","Ride splash","Tom 4"],
+["Clang","Anvil","Metal","Scrape","Whistle","Screech","Buzz","Lightning","Engine","Whoosh","Motor","Explosion"]];
+let ctx,node,ready=false,selected=0;
+const defaults=(model=10,kind=0,enabled=true)=>({enabled,model,kind,level:100,pan:0,pitch:0,delay:0,curve:0,vmin:1,vmax:127});
+const pads=Array.from({length:16},(_,i)=>({note:36+i,layers:[defaults(10,i%12),defaults(15,0,false)]}));
+function send(...args){if(ready)node.port.postMessage({type:"set",args});}
+function hit(i){if(ready)node.port.postMessage({type:"hit",note:pads[i].note,vel:+$("velocity").value});}
+function sync(i,j){const p=pads[i],l=p.layers[j];send(i,j,0,p.note);send(i,j,2,l.model);send(i,j,3,l.kind);send(i,j,1,+l.enabled);["level","pan","pitch","delay","curve","vmin","vmax"].forEach((k,f)=>send(i,j,4+f,l[k]));}
+function control(section,label,el){const l=document.createElement("label");l.append(document.createTextNode(label),el);section.append(l);}
+function select(values,labels,value,fn){const el=document.createElement("select");values.forEach((v,i)=>el.add(new Option(labels[i],v)));el.value=value;el.onchange=()=>fn(+el.value);return el;}
+function redraw(){for(let i=0;i<16;i++){$("pads").children[i].classList.toggle("selected",i===selected);$("pads").children[i].textContent=(i+1)+" · "+pads[i].note;}
+ const p=pads[selected];$("note").value=p.note;$("layers").replaceChildren();
+ p.layers.forEach((l,j)=>{const s=document.createElement("section"),h=document.createElement("h2");h.textContent="LAYER "+(j?"B":"A");s.append(h);$("layers").append(s);
+ const on=document.createElement("input");on.type="checkbox";on.checked=l.enabled;on.onchange=()=>{l.enabled=on.checked;send(selected,j,1,+l.enabled);};control(s,"Enabled",on);
+ control(s,"Engine",select(models,names,l.model,v=>{l.model=v;l.kind=0;sync(selected,j);redraw();}));
+ const ks=kinds[models.indexOf(l.model)];control(s,"Sound",select(ks.map((_,i)=>i),ks,l.kind,v=>{l.kind=v;send(selected,j,3,v);}));
+ for(const [f,k,min,max] of [[4,"level",0,127],[5,"pan",-64,64],[6,"pitch",-24,24],[7,"delay",0,100],[9,"vmin",1,127],[10,"vmax",1,127]]){
+ const e=document.createElement("input");e.type="range";e.min=min;e.max=max;e.value=l[k];const o=document.createElement("output");o.textContent=l[k];e.oninput=()=>{let v=+e.value;if(k==="vmin")v=Math.min(v,l.vmax);if(k==="vmax")v=Math.max(v,l.vmin);l[k]=v;e.value=v;o.textContent=v;send(selected,j,f,v);};const wrap=document.createElement("span");wrap.style.display="flex";wrap.style.gap="8px";e.style.width="110px";wrap.append(e,o);control(s,k.toUpperCase(),wrap);}
+ control(s,"Velocity curve",select([0,1,2,3],["Linear","Soft","Hard","Fixed"],l.curve,v=>{l.curve=v;send(selected,j,8,v);}));
+ });}
+for(let i=0;i<16;i++){const b=document.createElement("button");b.onpointerdown=e=>{e.preventDefault();selected=i;redraw();hit(i);};b.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();selected=i;redraw();hit(i);}};$("pads").append(b);}
+$("note").onchange=()=>{pads[selected].note=Math.max(0,Math.min(127,+$("note").value||0));send(selected,0,0,pads[selected].note);redraw();};
+$("velocity").oninput=()=>$("velocityValue").textContent=$("velocity").value;
+$("panic").onclick=()=>node?.port.postMessage({type:"panic"});
+$("start").onclick=async()=>{try{$("start").disabled=true;ctx=new AudioContext({sampleRate:44100});if(ctx.sampleRate!==44100)throw Error("44.1 kHz audio context required");await ctx.resume();await ctx.audioWorklet.addModule("unified-worklet.js");node=new AudioWorkletNode(ctx,"unified-drums",{numberOfInputs:0,numberOfOutputs:1,outputChannelCount:[2]});node.port.onmessage=({data:m})=>{if(m.type==="ready"){ready=true;for(let i=0;i<16;i++)for(let j=0;j<2;j++)sync(i,j);$("status").textContent="Audio ready";$("midi").disabled=$("panic").disabled=false;}else $("status").textContent=m.message;};node.connect(ctx.destination);const res=await fetch("felucca.wasm");if(!res.ok)throw Error("WASM fetch failed");const wasm=await res.arrayBuffer();node.port.postMessage({type:"init",wasm},[wasm]);}catch(e){$("status").textContent=String(e);$("start").disabled=false;}};
+$("midi").onclick=async()=>{try{const a=await navigator.requestMIDIAccess();function bind(){for(const i of a.inputs.values())i.onmidimessage=e=>{const [s,n,v]=e.data;if((s&240)===144&&v)node.port.postMessage({type:"hit",note:n,vel:v});else if((s&240)===176&&(n===120||n===123))node.port.postMessage({type:"panic"});};$("status").textContent=a.inputs.size+" MIDI input(s) connected";}bind();a.onstatechange=bind;}catch(e){$("status").textContent=String(e);}};
+redraw();
+</script></html>

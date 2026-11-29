@@ -369,6 +369,67 @@ static void web_ms(void)
 #undef __attribute__
 
 static float out_l[1024], out_r[1024];
+/* Separate audition instance: never touches legacy kit or NOR. */
+#include "../../firmware/src/unified_drums.c"
+static ud_machine_t web_ud;
+static int32_t web_ud_l[CTL],web_ud_r[CTL];
+static uint32_t web_ud_pos=CTL;
+EXPORT void web_ud_init(void){ud_init(&web_ud);web_ud_pos=CTL;}
+EXPORT uint32_t web_ud_hit(uint32_t note,uint32_t vel){return ud_hit(&web_ud,note,vel);}
+EXPORT void web_ud_panic(void){ud_panic(&web_ud);web_ud_pos=CTL;}
+EXPORT uint32_t web_ud_set(uint32_t pad,uint32_t layer,uint32_t field,int32_t value)
+{
+    if(pad>=UD_PADS||layer>=UD_LAYERS)return 1;
+    ud_pad_t *p=&web_ud.kit.pad[pad];
+    ud_layer_t *l=&p->layer[layer];
+    switch(field){
+    case 0:p->note=(uint8_t)clamp(value,0,127);break;
+    case 1:l->enabled=value!=0;break;
+    case 2:
+        if(value!=ENGI_DRUM&&value!=ENGI_DRUMLAB&&value!=ENGI_DRUMAC&&value!=ENGI_DRUMIND)return 1;
+        ud_layer_init(l,(uint32_t)value,0);break;
+    case 3:
+        if(value<0||value>=(l->model==ENGI_DRUMLAB?DLAB_KIND_COUNT:12))return 1;
+        {ud_layer_t n;ud_layer_init(&n,l->model,(uint32_t)value);l->kind=n.kind;l->patch=n.patch;}break;
+    case 4:l->level=(uint8_t)clamp(value,0,127);break;
+    case 5:l->pan=(int8_t)clamp(value,-64,64);break;
+    case 6:l->pitch=(int8_t)clamp(value,-24,24);break;
+    case 7:l->delay=(uint8_t)clamp(value,0,100);break;
+    case 8:l->curve=(uint8_t)clamp(value,0,3);break;
+    case 9:l->vmin=(uint8_t)clamp(value,1,l->vmax);break;
+    case 10:l->vmax=(uint8_t)clamp(value,l->vmin,127);break;
+    case 11:p->enabled=value!=0;break;
+    default:
+        if(field<16)return 1;
+        uint32_t i=field-16;
+        if(l->model==ENGI_DRUMLAB&&i<10)(&l->patch.lab.pitch)[i]=(uint8_t)clamp(value,0,127);
+        else if((l->model==ENGI_DRUMAC||l->model==ENGI_DRUMIND)&&i<8)l->patch.noise.patch[i]=(uint8_t)clamp(value,0,127);
+        else if(l->model==ENGI_DRUM&&i<10){
+            switch(i){
+            case 0:l->patch.x.morph=clamp(value,0,127);break;
+            case 1:l->patch.x.tune=clamp(value,0,127);break;
+            case 2:l->patch.x.tone=clamp(value,0,127);break;
+            case 3:l->patch.x.decay=clamp(value,0,127);break;
+            case 4:l->patch.x.noise=clamp(value,0,127);break;
+            case 5:l->patch.x.fm=clamp(value,0,127);break;
+            case 6:l->patch.x.fold=clamp(value,0,127);break;
+            case 7:l->patch.x.layer=clamp(value,0,255);break;
+            case 8:l->patch.x.colour=clamp(value,0,255);break;
+            case 9:l->patch.x.hands=clamp(value,0,15);break;
+            }
+        }else return 1;
+    }
+    return 0;
+}
+EXPORT void web_ud_render(uint32_t n){
+    if(n>1024)n=1024;
+    for(uint32_t i=0;i<n;++i){
+        if(web_ud_pos==CTL){ud_render(&web_ud,web_ud_l,web_ud_r);web_ud_pos=0;}
+        out_l[i]=(float)clamp(web_ud_l[web_ud_pos],-65536,65536)/65536.0f;
+        out_r[i]=(float)clamp(web_ud_r[web_ud_pos],-65536,65536)/65536.0f;
+        ++web_ud_pos;
+    }
+}
 EXPORT float *web_out_l(void) { return out_l; }
 EXPORT float *web_out_r(void) { return out_r; }
 /* n frames (<= 1024) into out_l / out_r: the device runs until they exist */
