@@ -147,7 +147,10 @@ static void felucca_init(void)
     sing_init();                              /* (0.9.0) VOICE's English generator words, resolved once (sing.c) */
     load_depth++;                             /* (the power-on loads: one outer load) */
     fm6_init();                               /* every track's FM6 patch: the init voice */
-    power_on_parts();                         /* legacy defaults for normal firmware */
+    power_on_parts();                         /* legacy settings and FX defaults */
+#if FELUCCA_UNIFIED_DRUMS
+    ud_init(&ud_device);
+#endif
     load_depth--;
 #if FELUCCA_LIB32
     /* Scan metadata once at boot, while audio is still stopped. An uploaded

@@ -31,6 +31,7 @@ mkdir -p build/emu/fonts
 # shellcheck disable=SC2086
 emcc ${EMU_OPT:--O2} -ffp-contract=off -std=gnu99 -w ${EMU_CFLAGS:-} \
     "-DFELUCCA_NO_SEQUENCER=${FELUCCA_NO_SEQUENCER:-1}" \
+    "-DFELUCCA_UNIFIED_DRUMS=${FELUCCA_UNIFIED_DRUMS:-0}" \
     "-DMASHINA_EMU_REFS=${MASHINA_EMU_REFS:-0}" \
     "-DMASHINA_EMU_LIB96=${MASHINA_EMU_LIB96:-0}" \
     "-DMASHINA_EMU_BLE=${MASHINA_EMU_BLE:-0}" \

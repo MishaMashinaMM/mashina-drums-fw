@@ -1,3 +1,5 @@
+#ifndef MASHINA_UNIFIED_DRUMS_C
+#define MASHINA_UNIFIED_DRUMS_C
 /* SPDX-License-Identifier: GPL-3.0-only
  * Experimental independent-pad synthesis core. No flash layout or MIDI/UI
  * integration yet. All synthesis kernels are the existing drum models.
@@ -29,13 +31,14 @@ typedef struct {
     drum_voice_state_t state;
     ud_layer_t cfg; /* sounding notes retain their own settings on edit */
     uint32_t age,wait;
-    uint8_t active,started,pad,layer,velocity,fade;
+    uint8_t active,started,pad,layer,velocity,fade,source,channel;
 } ud_voice_t;
 typedef struct {
     ud_kit_t kit;
     ud_voice_t voice[UD_VOICES];
     ud_voice_t tail[UD_FADE_VOICES];
     uint32_t sequence,stolen,hard_steals;
+    uint8_t limit;
 } ud_machine_t;
 
 static void ud_layer_init(ud_layer_t *l,uint32_t model,uint32_t kind)
@@ -60,7 +63,7 @@ static void ud_layer_init(ud_layer_t *l,uint32_t model,uint32_t kind)
 }
 static void ud_init(ud_machine_t *d)
 {
-    memset(d,0,sizeof *d);
+    memset(d,0,sizeof *d);d->limit=UD_VOICES;
     for(uint32_t p=0;p<UD_PADS;++p){
         d->kit.pad[p].enabled=1;d->kit.pad[p].note=(uint8_t)(36+p);
         ud_layer_init(&d->kit.pad[p].layer[0],ENGI_DRUM,p%12u);
@@ -104,13 +107,15 @@ static void ud_start(ud_voice_t *v)
  * oldest pending note. Never extend latency of the new strike. */
 static uint32_t ud_allocate(ud_machine_t *d)
 {
-    uint32_t old=0, sounding=UD_VOICES;
+    uint32_t old=UD_VOICES, sounding=UD_VOICES, free=UD_VOICES, busy=0;
     for(uint32_t k=0;k<UD_VOICES;++k){
-        if(!d->voice[k].active)return k;
-        if((int32_t)(d->voice[k].age-d->voice[old].age)<0)old=k;
+        if(!d->voice[k].active){if(free==UD_VOICES)free=k;continue;}
+        busy++;
+        if(old==UD_VOICES||(int32_t)(d->voice[k].age-d->voice[old].age)<0)old=k;
         if(d->voice[k].started&&(sounding==UD_VOICES||
            (int32_t)(d->voice[k].age-d->voice[sounding].age)<0))sounding=k;
     }
+    if(free<UD_VOICES&&busy<d->limit)return free;
     uint32_t slot=sounding==UD_VOICES?old:sounding;
     if(d->voice[slot].started){
         uint32_t i;
@@ -122,7 +127,7 @@ static uint32_t ud_allocate(ud_machine_t *d)
     d->stolen++;
     return slot;
 }
-static uint32_t ud_hit(ud_machine_t *d,uint32_t note,uint32_t velocity)
+static uint32_t ud_hit_from(ud_machine_t *d,uint32_t note,uint32_t velocity,uint32_t source,uint32_t channel)
 {
     uint32_t n=0;
     if(!velocity||velocity>127||note>127)return 0;
@@ -142,7 +147,7 @@ static uint32_t ud_hit(ud_machine_t *d,uint32_t note,uint32_t velocity)
             if(l->curve==DPERF_SOFT)vel=127-(127-vel)*(127-vel)/127;
             else if(l->curve==DPERF_HARD)vel=(vel*vel+63)/127;
             else if(l->curve==DPERF_FIXED)vel=100;
-            v->velocity=(uint8_t)(vel?vel:1);v->active=1;
+            v->velocity=(uint8_t)(vel?vel:1);v->active=1;v->source=(uint8_t)source;v->channel=(uint8_t)channel;
             /* Block-quantized for the prototype; independent layer timing. */
             v->wait=((FS*(uint32_t)l->delay+999)/1000+CTL-1)/CTL;
             if(!v->wait)ud_start(v);
@@ -150,6 +155,35 @@ static uint32_t ud_hit(ud_machine_t *d,uint32_t note,uint32_t velocity)
         }
     }
     return n;
+}
+static uint32_t ud_hit(ud_machine_t *d,uint32_t note,uint32_t velocity){return ud_hit_from(d,note,velocity,0,0);}
+static uint32_t ud_busy(const ud_machine_t *d)
+{
+    uint32_t n=0;for(uint32_t i=0;i<UD_VOICES;++i)n+=!!d->voice[i].active;return n;
+}
+static int ud_awake(const ud_machine_t *d)
+{
+    if(ud_busy(d))return 1;for(uint32_t i=0;i<UD_FADE_VOICES;++i)if(d->tail[i].active)return 1;return 0;
+}
+/* Link loss and channel panic must not silence another controller. */
+static void ud_release_source(ud_machine_t *d,uint32_t source,uint32_t channel)
+{
+    for(uint32_t i=0;i<UD_VOICES+UD_FADE_VOICES;++i){
+        ud_voice_t *v=i<UD_VOICES?&d->voice[i]:&d->tail[i-UD_VOICES];
+        if(v->active&&v->source==source&&(channel>=16||v->channel==channel))v->active=0;
+    }
+}
+static void ud_limit(ud_machine_t *d,uint32_t limit,int emergency)
+{
+    d->limit=(uint8_t)clamp(limit,1,UD_VOICES);
+    if(emergency)memset(d->tail,0,sizeof d->tail);
+    while(ud_busy(d)>d->limit){
+        uint32_t old=UD_VOICES;
+        for(uint32_t k=0;k<UD_VOICES;++k)if(d->voice[k].active&&
+            (old==UD_VOICES||(int32_t)(d->voice[k].age-d->voice[old].age)<0))old=k;
+        if(old==UD_VOICES)break;
+        d->voice[old].active=0;d->hard_steals++;
+    }
 }
 static void ud_panic(ud_machine_t *d){memset(d->voice,0,sizeof d->voice);memset(d->tail,0,sizeof d->tail);}
 static uint32_t ud_render(ud_machine_t *d,int32_t *left,int32_t *right)
@@ -340,3 +374,5 @@ static int ud_kit_load(ud_machine_t *d,const uint8_t *in,uint32_t n)
     }
     ud_panic(d);memcpy(&d->kit,in+12,UD_KIT_PAYLOAD);return 0;
 }
+
+#endif

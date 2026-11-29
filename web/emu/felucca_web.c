@@ -393,6 +393,27 @@ EXPORT void web_ud_render(uint32_t n){
         ++web_ud_pos;
     }
 }
+#if FELUCCA_UNIFIED_DRUMS
+/* Test hooks run inside the single audio-worklet thread; no hardware writes. */
+EXPORT uint32_t web_ud_device_busy(void){return ud_busy(&ud_device);}
+EXPORT uint32_t web_ud_device_source(uint32_t source){
+    uint32_t n=0;for(uint32_t i=0;i<UD_VOICES;++i)n+=ud_device.voice[i].active&&ud_device.voice[i].source==source;return n;
+}
+EXPORT uint32_t web_ud_device_set(uint32_t p,uint32_t l,uint32_t f,int32_t v){return ud_set(&ud_device,p,l,f,v);}
+EXPORT uint32_t web_ud_device_midi(uint32_t source,uint32_t status,uint32_t d1,uint32_t d2){
+    if(source<1||source>4)return 0;
+    if(!status&&(source==3||source==4))return midi_enqueue(0,source);
+    if(status<0x80||status>=0xf0)return 0;
+    return midi_enqueue((status>>4)|(status<<8)|((d1&127u)<<16)|((d2&127u)<<24),source);
+}
+EXPORT void web_ud_device_panic(void){panic_all_req=1;}
+EXPORT void web_ud_device_sends(uint32_t c,uint32_t d,uint32_t r){
+    trk[0].p[P_CHOR]=clamp(c,0,127);trk[0].p[P_DLY]=clamp(d,0,127);trk[0].p[P_REV]=clamp(r,0,127);
+}
+EXPORT uint32_t web_ud_device_fx_input(void){
+    uint32_t a=0;for(uint32_t i=0;i<CTL;++i)a|=(uint32_t)(fxq_c[i]|fxq_d[i]|fxq_r[i]);return !!a;
+}
+#endif
 EXPORT float *web_out_l(void) { return out_l; }
 EXPORT float *web_out_r(void) { return out_r; }
 /* n frames (<= 1024) into out_l / out_r: the device runs until they exist */

@@ -1078,6 +1078,15 @@ static void key_next(uint32_t k, track_t *t)
 }
 static void key_on(uint32_t k, track_t *t)
 {
+#if FELUCCA_UNIFIED_DRUMS
+    (void)t;
+    if(k<UD_PADS){
+        last_note=ud_device.kit.pad[k].note;last_note_serial++;
+        ud_hit_from(&ud_device,last_note,100,0,0);
+    }
+    kb_on[k]=kb_sn[k]=0;
+    return;
+#endif
     uint32_t n = chord_build(t, kb_note[k], kb_snd[k]), gap = n > 1u ? chord_gap(t) : 0u, i;
     /* v0.6: local FM1 keys and external MIDI must sound the same
      * per-track transpose. Snapshot the sounded notes in kb_snd so key_off
@@ -2383,6 +2392,9 @@ static void events_block(uint32_t n)
 #endif
     midi_route_update();                         /* receive setup only; no flash or UI work */
     if (panic_all_req) {
+#if FELUCCA_UNIFIED_DRUMS
+        ud_panic(&ud_device);
+#endif
         panic_all_req = 0;
         mo_flush_of((1u << NTRK) - 1u);
         for (i = 0; i < NTRK; i++)
@@ -2399,6 +2411,9 @@ static void events_block(uint32_t n)
         mo_flush_of(pr);                               /* (0.6.72) their MIDI OUT notes too */
     fo = pr;                                           /* (0.6.13) sound loads: what sounds fades on the old sound */
     if (midi_in_overflow) {                            /* a lost note-off must never leave a held note */
+#if FELUCCA_UNIFIED_DRUMS
+        ud_panic(&ud_device);
+#endif
         mi_r = mi_w;
         memset(midi_sel_on, 0, sizeof midi_sel_on);
         memset(midi_ch, 0, sizeof midi_ch);
@@ -2460,6 +2475,22 @@ static void events_block(uint32_t n)
         uint32_t d1 = (pkt >> 16) & 0x7Fu, d2 = (pkt >> 24) & 0x7Fu;
         uint32_t source = midi_in_source[at] ? midi_in_source[at] : 1u, ms = midi_in_ms[at];
         mi_r++;
+#if FELUCCA_UNIFIED_DRUMS
+        /* All transports converge here; never trigger once per legacy track.
+         * One-shot notes ignore releases. CC120/123 and BLE disconnect are
+         * scoped to source/channel. Clock continues into the old clock path. */
+        if(!pkt&&(source==3u||source==4u)){
+            ud_release_source(&ud_device,source,16);continue;
+        }
+        if(st==0x90u){if(d2)ud_hit_from(&ud_device,d1,d2,source,ch);continue;}
+        if(st==0x80u)continue;
+        if(st==0xB0u&&(d1==120u||d1==123u)){
+            ud_release_source(&ud_device,source,ch);continue;
+        }
+        /* Do not change legacy projects/macros with non-clock MIDI until
+         * new kit and control mapping exist. */
+        if(status<0xF8u)continue;
+#endif
 #if MIDI_BLE_INPUT
         if(source==3u || source==4u){
             if(!pkt){midi_ble_release(source);continue;}

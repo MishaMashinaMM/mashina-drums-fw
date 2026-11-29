@@ -2462,6 +2462,9 @@ static __attribute__((noinline)) int master_rest(uint32_t n)
 #define mix_msil (prf.msil)                              /* the master at rest the block before (prof.c's object) */
 static __attribute__((noinline)) int mix_hush(void)
 {
+#if FELUCCA_UNIFIED_DRUMS
+    if(ud_awake(&ud_device))return 0;
+#endif
     uint32_t k, i;
     if (global_eq_tail || !mix_msil || song.playing || prf.rest_ph < 6u || uin_on || pfx_any || fx_stems || mix_skip ||
         slicer_on())
@@ -2509,6 +2512,9 @@ static __attribute__((noinline)) void mix_block(int32_t *out, uint32_t n)   /* (
 #endif
     pfx_block(n, (perf_kill ? 0u : (perf_held | perf_latched) & PF_MIDI) | scene_pfx);
     events_block(n);
+#if FELUCCA_UNIFIED_DRUMS
+    ud_limit(&ud_device,voice_cap(),0);
+#endif
     drum_delay_process(n);           /* deferred drum hits, before audio rendering */
     if (song.playing)                                   /* (JIANT) the modulation sequences' clock (mod.c): the block's end on
                                                          * the transport's grid (through tempo changes, an external clock) */
@@ -2525,7 +2531,7 @@ static __attribute__((noinline)) void mix_block(int32_t *out, uint32_t n)   /* (
     }
 #endif
     if (!mc_off && mc_live()) {                         /* (0.6.71) core 1 at its parts meanwhile; (0.6.75) and the buses */
-        c1m = mc_split(mc_fx_tk + 4u * MC_VW);
+        c1m = FELUCCA_UNIFIED_DRUMS ? 0 : mc_split(mc_fx_tk + 4u * MC_VW);
         if ((c1m || prf.rest_ph < 6u) &&               /* (0.9.16: no parts for it and the buses at rest: no job, the
                                                          * buses' check here, no handshake to wait on) */
             mc_run(mc_job, c1m | MC_FX | n << 8))
@@ -2537,9 +2543,28 @@ static __attribute__((noinline)) void mix_block(int32_t *out, uint32_t n)   /* (
     prf_blk[PRF_SEQ] = t1 - t0;                          /* (0.9.14) PROFILE: the sequencer and the block's set-up */
     if (!c1j)
         fx_run0(n);                                     /* (0.6.75) the buses here: one core */
+#if FELUCCA_UNIFIED_DRUMS
+    /* Use the existing master, stereo EQ, effects buses and output stage.
+     * T1 CHOR/DELAY/REVERB knobs temporarily act as kit-wide sends.
+     * Core 1 runs FX only; no legacy track audio is mixed. */
+    {
+        int32_t ul[CTL],ur[CTL];
+        uint32_t start=MC_TICKS();
+        ud_render(&ud_device,ul,ur);
+        for(i=0;i<n;++i){
+            int32_t l=ul[i],r=ur[i],mono=(l+r)/2;
+            mix_l[i]+=l;mix_r[i]+=r;
+            send_c[i]+=mulq15(mono,clamp(trk[0].p[P_CHOR],0,127)*258);
+            send_d[i]+=mulq15(mono,clamp(trk[0].p[P_DLY],0,127)*258);
+            send_r[i]+=mulq15(mono,clamp(trk[0].p[P_REV],0,127)*258);
+        }
+        prf_blk[PRF_T1]=MC_TICKS()-start;
+    }
+#else
     for (i = 0; i < NPART; i++)
         if (!((c1m >> i) & 1u))
             mix_part_m0(&trk[i], n);
+#endif
     if (c1j) {
         t0 = MC_TICKS();
         i = (uint32_t)mc_wait();

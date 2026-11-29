@@ -9,6 +9,9 @@
 #include <stdint.h>
 
 /* ------------------------------------------------------------ sizes --- */
+#ifndef FELUCCA_UNIFIED_DRUMS
+#define FELUCCA_UNIFIED_DRUMS 0
+#endif
 #define NVOICE 8                 /* voices per part, and the budget shared by all parts */
 #define NPART 6                  /* synth parts: tracks 1..6 (JIANT 0.6: was 4) */
 #define NTRK NPART               /* tracks (the formats and the protocol count these): every track is a part */

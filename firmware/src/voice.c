@@ -1365,3 +1365,9 @@ static uint32_t track_render(track_t *t, int32_t *out, uint32_t n)
         xf_snap_t = 0xFFu;                              /* (faded out: the snapshot done with) */
     return nr;
 }
+
+#if FELUCCA_UNIFIED_DRUMS
+#include "unified_drums.c"
+/* Only audio consumer mutates voices. Kit editing will be queued at block boundaries. */
+static ud_machine_t ud_device;
+#endif

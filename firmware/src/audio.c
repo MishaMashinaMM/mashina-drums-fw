@@ -231,7 +231,11 @@ void fm1_alnk0_irq(void)                       /* via isr_alnk0 (hal/fm1_isr.S) 
         audio_last_half = half;                         /* lost the next one, its stale audio played again and USB short) */
         if (shed_req) {
             shed_req = 0;
+            #if FELUCCA_UNIFIED_DRUMS
+            ud_limit(&ud_device,gov_cap,1);
+            #else
             shed_voice();
+            #endif
         }
 #if FELUCCA_UAC
         uac_render_start();
