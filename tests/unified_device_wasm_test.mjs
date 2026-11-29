@@ -80,6 +80,7 @@ assert.equal(e.web_ud_device_get(2,1,13),52);
 assert.equal(e.web_ud_device_get(2,0,12),0);
 e.web_ud_device_panic();run(100);
 button(7); // SAVE
+ e.web_enc(0,4);run(40); // TOOLS
 button(10); // PLAY
 run(100);
 assert.equal(e.web_ud_device_store_status(),2,'saved via panel');
@@ -92,7 +93,7 @@ assert.equal(e.web_ud_device_store_status(),2);
 assert.ok(nor.slice(0xcc000,0xce000).some(v=>v!==255));
 assert.ok(nor.slice(0xce000,0xd0000).some(v=>v!==255));
 e.web_ud_device_set(2,1,12,0);
-button(11); // REC on save page = load
+button(11); // REC on TOOLS = load
 run(100);
 assert.equal(e.web_ud_device_get(2,1,12),64);
 assert.equal(e.web_ud_device_store_status(),3);

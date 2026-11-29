@@ -9,7 +9,7 @@ static void ud_store_request(uint32_t op);
 static uint8_t ud_store_status,ud_store_bad_track;
 static uint8_t ud_store_track,ud_store_slot,ud_store_project,ud_store_section,ud_store_allow;
 enum { UDSV_USER, UDSV_PRESETS, UDSV_SECTIONS, UDSV_PROJECTS, UDSV_TOOLS, UDSV_COUNT };
-static uint8_t ud_ui_save_mode,ud_ui_slot,ud_ui_browse,ud_ui_project,ud_ui_section,ud_ui_allow,ud_ui_save_action=4;
+static uint8_t ud_ui_save_mode,ud_ui_slot,ud_ui_browse,ud_ui_project,ud_ui_section,ud_ui_allow,ud_ui_confirm_op,ud_ui_save_action=4;
 static uint8_t ud_ui_kit_used[64],ud_ui_proj_used[32],ud_ui_meta_scan=24;
 static char ud_ui_kit_names[64][17],ud_ui_proj_names[32][17];
 static uint8_t ud_ui_name_on,ud_ui_name_pos,ud_ui_name_op;
@@ -387,7 +387,7 @@ static int ud_ui_input(uint32_t pressed)
         else if(UDP(B_ENV))ud_ui_page=UDUI_MIX;
         else if(UDP(B_LFO))ud_ui_page=UDUI_VEL;
         else if(UDP(B_FX))ud_ui_page=UDUI_FX;
-        else if(UDP(B_SAVE)){if(ud_ui_page!=UDUI_SAVE)ud_ui_meta_invalidate();ud_ui_page=UDUI_SAVE;}
+        else if(UDP(B_SAVE)){if(ud_ui_page!=UDUI_SAVE){ud_ui_meta_invalidate();ud_ui_name_on=0;ud_ui_allow=0;}ud_ui_page=UDUI_SAVE;}
         else{
             uint32_t count;
             if(was&&ud_ui_page==UDUI_EDIT){ud_ui_fields(&count);ud_ui_sub=(uint8_t)((ud_ui_sub+1)%((count+3)/4));}
@@ -409,7 +409,7 @@ static int ud_ui_input(uint32_t pressed)
             if(d){uint32_t i=0;while(alphabet[i]&&alphabet[i]!=ud_ui_name[ud_ui_name_pos])++i;
                 if(!alphabet[i])i=0;
                 ud_ui_name[ud_ui_name_pos]=alphabet[clamp((int32_t)i+d,0,(int32_t)sizeof alphabet-2)];}
-            if(UDP(B_OCTDN)||UDP(B_REC)){ud_ui_name_on=0;ud_ui_dirty=1;return 1;}
+            if(UDP(B_OCTDN)||UDP(B_REC)){ud_ui_name_on=0;ud_store_allow=0;ud_ui_dirty=1;return 1;}
             if(UDP(B_OCTUP)||UDP(B_PLAY)){
                 uint32_t n=16;while(n&&ud_ui_name[n-1]==' ')--n;
                 memset(ud_store_name,0,sizeof ud_store_name);memcpy(ud_store_name,ud_ui_name,n);
@@ -417,7 +417,7 @@ static int ud_ui_input(uint32_t pressed)
             }
             ud_ui_dirty=1;return 1;
         }
-        if(d){ud_ui_save_mode=clamp((int32_t)ud_ui_save_mode+d,0,UDSV_COUNT-1);ud_ui_save_action=4;ud_ui_allow=0;
+        if(d){ud_ui_save_mode=clamp((int32_t)ud_ui_save_mode+d,0,UDSV_COUNT-1);ud_ui_save_action=ud_ui_save_mode==UDSV_TOOLS?0:4;ud_ui_allow=0;
             if(ud_store_status!=1){ud_store_status=0;ud_store_bad_track=0;}ud_ui_dirty=1;}
         d=panel_enc(EN_ALGO);
         if(d&&(ud_ui_save_mode==UDSV_USER||ud_ui_save_mode==UDSV_PRESETS)){
@@ -432,6 +432,7 @@ static int ud_ui_input(uint32_t pressed)
             else if(ud_ui_save_mode==UDSV_SECTIONS)ud_ui_section=clamp((int32_t)ud_ui_section+d,0,3);
             ud_ui_allow=0;ud_ui_dirty=1;}
         for(uint32_t k=0;k<4;++k){d=panel_enc(EN_K1+k);if(!d)continue;
+            ud_ui_allow=0;
             if(ud_ui_save_mode==UDSV_USER&&k==0)ud_ui_slot=clamp((int32_t)ud_ui_slot+d,0,31);
             else if(ud_ui_save_mode==UDSV_PRESETS&&k<2)ud_ui_browse=clamp((int32_t)ud_ui_browse+d*(k?32:1),0,63);
             else if(ud_ui_save_mode==UDSV_SECTIONS&&k==0)ud_ui_section=clamp((int32_t)ud_ui_section+d,0,3);
@@ -455,10 +456,10 @@ static int ud_ui_input(uint32_t pressed)
                 ud_store_project=ud_ui_project;ud_store_section=ud_ui_section;ud_store_allow=0;
                 uint32_t idx=ud_ui_project*4+ud_ui_section;
                 uint32_t occupied=op==3?ud_ui_kit_used[ud_ui_slot]:op==5?ud_ui_proj_used[idx]:op==7?ud_ui_kit_used[ud_ui_slot]:0;
-                if((op==3||op==5||op==7||op==8||op==9)&& (occupied||op>=8) && !ud_ui_allow){
-                    ud_ui_allow=1;ud_ui_save_action=op==7?3:ud_ui_save_action;ud_ui_dirty=1;return 1;
+                if((op==3||op==5||op==7||op==8||op==9)&& (occupied||op>=8) && (!ud_ui_allow||ud_ui_confirm_op!=op)){
+                    ud_ui_allow=1;ud_ui_confirm_op=op;ud_ui_save_action=op==7?3:ud_ui_save_action;ud_ui_dirty=1;return 1;
                 }
-                ud_store_allow=ud_ui_allow;ud_ui_allow=0;
+                ud_store_allow=ud_ui_allow&&ud_ui_confirm_op==op;ud_ui_allow=0;
                 memset(ud_store_name,0,sizeof ud_store_name);
                 if(op==3||op==5){
                     const char *nm=op==3?ud_ui_kit_names[ud_ui_slot]:ud_ui_proj_names[idx];

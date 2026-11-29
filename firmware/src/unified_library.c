@@ -308,6 +308,7 @@ static int udl_panel_op(uint32_t op)
     if(op==7){if(ud_store_slot>=UDL_USER)return UDL_INVALID;memset(udl_entry,0,UDL_REC);int rc=udl_slot_write(ud_store_slot,udl_entry,0);if(!rc)for(uint32_t t=0;t<UD_TRACKS;++t)if(ud_device.kit_ref[t]==ud_store_slot+1)ud_device.kit_ref[t]=0;return rc;}
     if(op==8){memset(udl_project,0,UDL_PROJ_REC);return udl_project_write(ud_store_project,ud_store_section,udl_project);}
     if(op==9){
+        if(!udl_write_enabled())return UDL_LOCKED;
         /* Clear all four sections with one atomic bank transaction. */
         uint32_t index=ud_store_project*4,bank=index>=UDL_PROJ_HALF?UDL_PROJ_BANK2:UDL_PROJECT_BANK_ID,seq;int copy;
         if(ud_store_project>=8)return UDL_INVALID;
