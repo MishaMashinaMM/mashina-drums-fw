@@ -249,6 +249,7 @@ static int lib_host_prog(uint32_t off,const void *p,uint32_t n)
 #include "../../firmware/src/unified_store.c"
 #include "../../firmware/src/unified_library.c"
 #include "../../firmware/src/unified_layout.c"
+#include "../../firmware/src/unified_wire.c"
 #endif
 
 /* ------------------------------------------------- main.c and its HAL --- */
@@ -422,6 +423,14 @@ EXPORT void web_ud_render(uint32_t n){
 EXPORT uint32_t web_ud_device_busy(void){return ud_busy(&ud_device);}
 EXPORT uint32_t web_ud_library_slots(void){return UDL_SLOTS;}
 EXPORT uint32_t web_ud_layout_ready(void){return ud_layout_ready;}
+/* Exact shared command dispatcher; JS tests simulate request frames. */
+static uint8_t web_udw_in[192],web_udw_out[UDW_REPLY];
+EXPORT uint8_t *web_ud_wire_in(void){return web_udw_in;}
+EXPORT uint8_t *web_ud_wire_out(void){return web_udw_out;}
+EXPORT uint32_t web_ud_wire_call(uint32_t n,uint32_t now,uint32_t link){
+    if(n>sizeof web_udw_in)return 0;
+    return udw_reply(web_udw_in,n,web_udw_out,now,link);
+}
 EXPORT void web_ud_flash_fail_after(int32_t n){web_fail_flash_after=n;}
 EXPORT int32_t web_ud_legacy_write(uint32_t addr){return st_erase(addr);}
 EXPORT int32_t web_ud_legacy_mprs(void){return mprs_erase(0xA0000u);}

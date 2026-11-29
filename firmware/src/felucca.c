@@ -202,6 +202,7 @@
 #include "unified_store.c"
 #include "unified_library.c"
 #include "unified_layout.c"
+#include "unified_wire.c"
 #endif
 #if FELUCCA_OTA
 #include "ota.c"

@@ -382,6 +382,18 @@ static void ed_handle(const uint8_t *f, uint32_t n)   /* f: the bytes between F0
     uint32_t na = n - 4u;
     int16_t *vp;
     const param_desc_t *d;
+#if FELUCCA_UNIFIED_DRUMS && FELUCCA_FLASH
+    /* Dedicated protocol: do not route to legacy backup/preset handlers. */
+    if(cmd==UDW_CMD){
+        ed_begin(cmd);
+        ed_n+=udw_reply(a,na,ed_out+ed_n,fm1_ms,usb.resets);
+        ed_send();return;
+    }
+    /* Only dedicated library commands can access persistent music data.
+     * The old editor's instrument backup/restore is not compatible. */
+    if((cmd>=ED_BACKUP_LIST&&cmd<=ED_BACKUP_PUT)||(cmd>=89u&&cmd<=109u)||
+       cmd==ED_PROJECT||(cmd>=ED_UP_LIST&&cmd<=ED_UP_ERASE))return;
+#endif
     if (!ed_args_ok(cmd, a, na))
         return;
     if (cmd >= ED_BACKUP_LIST && cmd <= ED_BACKUP_PUT)
