@@ -400,6 +400,9 @@ EXPORT uint32_t web_ud_device_source(uint32_t source){
     uint32_t n=0;for(uint32_t i=0;i<UD_VOICES;++i)n+=ud_device.voice[i].active&&ud_device.voice[i].source==source;return n;
 }
 EXPORT uint32_t web_ud_device_set(uint32_t p,uint32_t l,uint32_t f,int32_t v){return ud_set(&ud_device,p,l,f,v);}
+EXPORT int32_t web_ud_device_get(uint32_t p,uint32_t l,uint32_t f){return ud_get(&ud_device,p,l,f);}
+EXPORT void web_ud_device_kit_save(void){ud_kit_save(&ud_device,web_ud_wire);}
+EXPORT uint32_t web_ud_device_kit_load(uint32_t n){return ud_kit_load(&ud_device,web_ud_wire,n);}
 EXPORT uint32_t web_ud_device_midi(uint32_t source,uint32_t status,uint32_t d1,uint32_t d2){
     if(source<1||source>4)return 0;
     if(!status&&(source==3||source==4))return midi_enqueue(0,source);
@@ -407,12 +410,12 @@ EXPORT uint32_t web_ud_device_midi(uint32_t source,uint32_t status,uint32_t d1,u
     return midi_enqueue((status>>4)|(status<<8)|((d1&127u)<<16)|((d2&127u)<<24),source);
 }
 EXPORT void web_ud_device_panic(void){panic_all_req=1;}
-EXPORT void web_ud_device_sends(uint32_t c,uint32_t d,uint32_t r){
-    trk[0].p[P_CHOR]=clamp(c,0,127);trk[0].p[P_DLY]=clamp(d,0,127);trk[0].p[P_REV]=clamp(r,0,127);
-}
 EXPORT uint32_t web_ud_device_fx_input(void){
-    uint32_t a=0;for(uint32_t i=0;i<CTL;++i)a|=(uint32_t)(fxq_c[i]|fxq_d[i]|fxq_r[i]);return !!a;
+    uint32_t c=0,d=0,r=0;
+    for(uint32_t i=0;i<CTL;++i){c|=(uint32_t)fxq_c[i];d|=(uint32_t)fxq_d[i];r|=(uint32_t)fxq_r[i];}
+    return (!!c)|((!!d)<<1)|((!!r)<<2);
 }
+
 #endif
 EXPORT float *web_out_l(void) { return out_l; }
 EXPORT float *web_out_r(void) { return out_r; }

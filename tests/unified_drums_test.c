@@ -56,6 +56,21 @@ int main(void){
     bad+=check(!memcmp(original,wire,sizeof wire),"failed import leaves kit intact");
     wire[12]=255;ud_put32(wire+8,ud_crc(wire+12,UD_KIT_PAYLOAD));
     bad+=check(ud_kit_load(&d,wire,sizeof wire)==2,"valid CRC but invalid MIDI note rejected");
+    ud_init(&d);ud_set(&d,0,0,12,100);ud_set(&d,0,0,13,50);ud_set(&d,0,0,14,25);
+    int32_t c[CTL],de[CTL],re[CTL];
+    ud_hit(&d,36,100);ud_render_fx(&d,l,r,c,de,re);
+    bad+=check(energy(c)>0&&energy(de)>0&&energy(re)>0,"one layer feeds all three sends simultaneously");
+    for(uint32_t i=0;i<CTL;++i)if(c[i]){bad+=check(de[i]==c[i]/2&&re[i]==c[i]/4,"independent send amount ratios");break;}
+    bad+=check(ud_get(&d,0,1,12)==0&&ud_get(&d,1,0,12)==0,"FX edits isolated from sibling and other pad");
+    ud_init(&d);ud_hit(&d,36,100);ud_render(&d,l,r);uint64_t dry=energy(l);
+    ud_init(&d);ud_set(&d,0,0,15,100);ud_hit(&d,36,100);ud_render(&d,l,r);
+    bad+=check(energy(l)!=dry&&ud_distort(1234,0)==1234,"layer distortion changes audio, zero is transparent");
+    ud_set(&d,0,0,12,99);ud_kit_save(&d,wire);ud_init(&d);
+    bad+=check(!ud_kit_load(&d,wire,sizeof wire)&&ud_get(&d,0,0,12)==99&&ud_get(&d,0,0,15)==100,"FX values roundtrip");
+    static uint8_t oldwire[1036];memcpy(oldwire,"UDK1",4);ud_put32(oldwire+4,1024);
+    for(uint32_t i=0;i<16;++i){const ud_pad_t *p=&d.kit.pad[i];uint8_t *o=oldwire+12+i*64;o[0]=p->note;o[1]=p->enabled;memcpy(o+2,&p->layer[0],31);memcpy(o+33,&p->layer[1],31);}
+    ud_put32(oldwire+8,ud_crc(oldwire+12,1024));
+    bad+=check(!ud_kit_load(&d,oldwire,sizeof oldwire)&&ud_get(&d,0,0,12)==0&&ud_get(&d,0,0,15)==0,"UDK1 migration preserves kit and defaults FX off");
     printf("Prototype: %u pads, %u layer configurations, %u bytes kit, %u bytes machine\n",UD_PADS,UD_PADS*2,(unsigned)sizeof(ud_kit_t),(unsigned)sizeof(ud_machine_t));
     return !!bad;
 }

@@ -29,7 +29,7 @@ for (const [model,fields] of [[10,[16,17,18,19,20,21,22,25,26,27,28,29,30,31,32,
 assert.equal(e.web_ud_get(16,0,16),-1);
 console.log('PASS: independent model synthesis control readback for both layers');
 e.web_ud_kit_save();
-const size=e.web_ud_kit_size();assert.equal(size,1036);
+const size=e.web_ud_kit_size();assert.equal(size,1164);
 const buf=()=>new Uint8Array(e.memory.buffer,e.web_ud_kit_buffer(),size);
 const saved=buf().slice();
 e.web_ud_init();buf().set(saved);assert.equal(e.web_ud_kit_load(size),0);

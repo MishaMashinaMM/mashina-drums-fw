@@ -19,6 +19,7 @@ typedef struct {
     int8_t pan,pitch; /* -64..64, -24..24 semitones */
     uint8_t delay,curve,vmin,vmax; /* ms, velocity curve, velocity range */
     ud_patch_t patch;
+    uint8_t fx[4]; /* CHORUS, DELAY, REVERB, DISTORTION; each 0..100 */
 } ud_layer_t;
 typedef struct {
     uint8_t note,enabled;
@@ -186,11 +187,28 @@ static void ud_limit(ud_machine_t *d,uint32_t limit,int emergency)
     }
 }
 static void ud_panic(ud_machine_t *d){memset(d->voice,0,sizeof d->voice);memset(d->tail,0,sizeof d->tail);}
-static uint32_t ud_render(ud_machine_t *d,int32_t *left,int32_t *right)
+/* Symmetric, stateless layer distortion. At zero the sample is unchanged.
+ * More amount adds drive and blends in saturation; no shared distortion
+ * state and no other layer is affected. */
+static int32_t ud_distort(int32_t x,uint32_t amt)
+{
+    if(!amt)return x;
+    x=clamp(x,-262144,262144);
+    int32_t wet=softclip(x*(100+7*(int32_t)amt)/100);
+    return (x*(100-(int32_t)amt)+wet*(int32_t)amt)/100;
+}
+/* Separate output arrays allow a later core-1 renderer to sum its own
+ * dry stereo and all three sends without concurrent writes. */
+static uint32_t ud_render_range(ud_machine_t *d,int32_t *left,int32_t *right,
+    int32_t *chor,int32_t *delay,int32_t *rev,uint32_t mask)
 {
     uint32_t count=0;
     memset(left,0,CTL*sizeof *left);memset(right,0,CTL*sizeof *right);
+    if(chor)memset(chor,0,CTL*sizeof *chor);
+    if(delay)memset(delay,0,CTL*sizeof *delay);
+    if(rev)memset(rev,0,CTL*sizeof *rev);
     for(uint32_t k=0;k<UD_VOICES+UD_FADE_VOICES;++k){
+        if(!(mask&(1u<<k)))continue;
         ud_voice_t *v=k<UD_VOICES?&d->voice[k]:&d->tail[k-UD_VOICES];const ud_layer_t *l=&v->cfg;
         int32_t y[CTL]={0};
         if(!v->active)continue;
@@ -231,15 +249,26 @@ static uint32_t ud_render(ud_machine_t *d,int32_t *left,int32_t *right)
         int32_t level=clamp(l->level,0,127),pan=clamp(l->pan,-64,64);
         int32_t gain=level*level*v->velocity;
         for(uint32_t i=0;i<CTL;++i){
-            int32_t x=(int32_t)(((int64_t)y[i]*gain)/(16129*127));
+            int32_t x=(int32_t)(((int64_t)ud_distort(y[i],l->fx[3])*gain)/(16129*127));
             if(v->fade)x=x*(int32_t)(v->fade*CTL-i)/(int32_t)(UD_FADE_BLOCKS*CTL);
-            left[i]+=x*(pan>0?64-pan:64)/64;
-            right[i]+=x*(pan<0?64+pan:64)/64;
+            int32_t xl=x*(pan>0?64-pan:64)/64,xr=x*(pan<0?64+pan:64)/64;
+            left[i]+=xl;right[i]+=xr;
+            /* Post-level, post-distortion, post-pan mono sends into the
+             * three shared stereo-return processors, not serial FX. */
+            int32_t mono=(xl+xr)/2;
+            if(chor&&l->fx[0])chor[i]+=(int32_t)(((int64_t)mono*l->fx[0])/100);
+            if(delay&&l->fx[1])delay[i]+=(int32_t)(((int64_t)mono*l->fx[1])/100);
+            if(rev&&l->fx[2])rev[i]+=(int32_t)(((int64_t)mono*l->fx[2])/100);
         }
         if(v->fade&&!--v->fade)v->active=0;
     }
     return count;
 }
+
+static uint32_t ud_render_fx(ud_machine_t *d,int32_t *l,int32_t *r,int32_t *c,int32_t *de,int32_t *re)
+{return ud_render_range(d,l,r,c,de,re,0xffffu);}
+static uint32_t ud_render(ud_machine_t *d,int32_t *l,int32_t *r)
+{return ud_render_fx(d,l,r,0,0,0);}
 
 /* Shared edit interface, usable by either the browser or device UI. */
 static uint32_t ud_set(ud_machine_t *d,uint32_t pad,uint32_t layer,uint32_t field,int32_t value)
@@ -252,7 +281,7 @@ static uint32_t ud_set(ud_machine_t *d,uint32_t pad,uint32_t layer,uint32_t fiel
     case 1:l->enabled=value!=0;break;
     case 2:
         if(value!=ENGI_DRUM&&value!=ENGI_DRUMLAB&&value!=ENGI_DRUMAC&&value!=ENGI_DRUMIND)return 1;
-        ud_layer_init(l,(uint32_t)value,0);break;
+        {ud_layer_t n;ud_layer_init(&n,(uint32_t)value,0);l->model=n.model;l->kind=n.kind;l->patch=n.patch;}break;
     case 3:
         if(value<0||value>=(l->model==ENGI_DRUMLAB?DLAB_KIND_COUNT:12))return 1;
         {ud_layer_t n;ud_layer_init(&n,l->model,(uint32_t)value);l->kind=n.kind;l->patch=n.patch;}break;
@@ -264,6 +293,7 @@ static uint32_t ud_set(ud_machine_t *d,uint32_t pad,uint32_t layer,uint32_t fiel
     case 9:l->vmin=(uint8_t)clamp(value,1,l->vmax);break;
     case 10:l->vmax=(uint8_t)clamp(value,l->vmin,127);break;
     case 11:p->enabled=value!=0;break;
+    case 12:case 13:case 14:case 15:l->fx[field-12]=(uint8_t)clamp(value,0,100);break;
     default:{
         if(field<16)return 1;
         uint32_t i=field-16;
@@ -297,6 +327,7 @@ static int32_t ud_get(const ud_machine_t *d,uint32_t pad,uint32_t layer,uint32_t
     if(pad>=UD_PADS||layer>=UD_LAYERS)return -1;
     const ud_pad_t *p=&d->kit.pad[pad];const ud_layer_t *l=&p->layer[layer];
     switch(field){case 0:return p->note;case 1:return l->enabled;case 2:return l->model;case 3:return l->kind;case 4:return l->level;case 5:return l->pan;case 6:return l->pitch;case 7:return l->delay;case 8:return l->curve;case 9:return l->vmin;case 10:return l->vmax;case 11:return p->enabled;default:break;}
+    if(field>=12&&field<=15)return l->fx[field-12];
     if(field<16)return -1;
     uint32_t i=field-16;
     if(l->model==ENGI_DRUMLAB&&i<10)return ((const uint8_t *)&l->patch.lab)[i+1];
@@ -321,17 +352,18 @@ static int32_t ud_get(const ud_machine_t *d,uint32_t pad,uint32_t layer,uint32_t
     return -1;
 }
 
-/* Stable portable UDK1 kit payload: 16 records, each exactly 64 bytes.
+/* Stable portable UDK2 kit payload: 16 records, each exactly 72 bytes.
  * Every field is an explicit byte, never a host pointer or runtime state.
  * Header: magic[4], little-endian payload length[4], CRC32[4].
  * Format is independent of the inherited performance/preset architecture. */
-#define UD_KIT_PAYLOAD 1024u
+#define UD_KIT_V1_PAYLOAD 1024u
+#define UD_KIT_PAYLOAD 1152u
 #define UD_KIT_WIRE (12u+UD_KIT_PAYLOAD)
 _Static_assert(sizeof(dx_lane_t)==11u,"DX patch wire size");
 _Static_assert(sizeof(dlab_patch_t)==11u,"LAB patch wire size");
 _Static_assert(sizeof(ud_patch_t)==21u,"layer patch wire size");
-_Static_assert(sizeof(ud_layer_t)==31u,"layer wire size");
-_Static_assert(sizeof(ud_pad_t)==64u,"pad wire size");
+_Static_assert(sizeof(ud_layer_t)==35u,"layer wire size");
+_Static_assert(sizeof(ud_pad_t)==72u,"pad wire size");
 _Static_assert(sizeof(ud_kit_t)==UD_KIT_PAYLOAD,"kit wire size");
 static uint32_t ud_crc(const uint8_t *p,uint32_t n)
 {
@@ -345,6 +377,7 @@ static int ud_layer_valid(const ud_layer_t *l)
 {
     if(l->enabled>1||l->level>127||l->pan<-64||l->pan>64||l->pitch<-24||l->pitch>24||
        l->delay>100||l->curve>3||l->vmin<1||l->vmax>127||l->vmin>l->vmax)return 0;
+    for(uint32_t i=0;i<4;++i)if(l->fx[i]>100)return 0;
     if(l->model==ENGI_DRUM){
         if(l->kind>=12||((l->patch.x.patch.mode>>2)&3u)>2||l->patch.x.hands>15)return 0;
         for(uint32_t i=0;i<5;++i)if(l->patch.x.patch.a[i]>127||l->patch.x.patch.b[i]>127)return 0;
@@ -360,19 +393,29 @@ static int ud_layer_valid(const ud_layer_t *l)
 }
 static void ud_kit_save(const ud_machine_t *d,uint8_t *out)
 {
-    memcpy(out,"UDK1",4);ud_put32(out+4,UD_KIT_PAYLOAD);
+    memcpy(out,"UDK2",4);ud_put32(out+4,UD_KIT_PAYLOAD);
     memcpy(out+12,&d->kit,UD_KIT_PAYLOAD);ud_put32(out+8,ud_crc(out+12,UD_KIT_PAYLOAD));
+}
+static void ud_decode_pad(ud_pad_t *p,const uint8_t *in,uint32_t old)
+{
+    if(!old){memcpy(p,in,sizeof *p);return;}
+    memset(p,0,sizeof *p);
+    p->note=in[0];p->enabled=in[1];
+    memcpy(&p->layer[0],in+2,31u);memcpy(&p->layer[1],in+33,31u);
 }
 static int ud_kit_load(ud_machine_t *d,const uint8_t *in,uint32_t n)
 {
-    if(n!=UD_KIT_WIRE||memcmp(in,"UDK1",4)||ud_le32(in+4)!=UD_KIT_PAYLOAD||ud_le32(in+8)!=ud_crc(in+12,UD_KIT_PAYLOAD))return 1;
-    /* Validate all records before changing any live state. All record
-     * fields are byte-sized; memcpy into a typed local avoids aliasing. */
+    uint32_t old=n==12u+UD_KIT_V1_PAYLOAD&&!memcmp(in,"UDK1",4);
+    uint32_t size=old?UD_KIT_V1_PAYLOAD:UD_KIT_PAYLOAD;
+    uint32_t stride=old?64u:72u;
+    if(n!=12u+size||(!old&&memcmp(in,"UDK2",4))||ud_le32(in+4)!=size||ud_le32(in+8)!=ud_crc(in+12,size))return 1;
     for(uint32_t i=0;i<UD_PADS;++i){
-        ud_pad_t p;memcpy(&p,in+12+i*sizeof p,sizeof p);
+        ud_pad_t p;ud_decode_pad(&p,in+12+i*stride,old);
         if(p.note>127||p.enabled>1||!ud_layer_valid(&p.layer[0])||!ud_layer_valid(&p.layer[1]))return 2;
     }
-    ud_panic(d);memcpy(&d->kit,in+12,UD_KIT_PAYLOAD);return 0;
+    ud_panic(d);
+    for(uint32_t i=0;i<UD_PADS;++i)ud_decode_pad(&d->kit.pad[i],in+12+i*stride,old);
+    return 0;
 }
 
 #endif

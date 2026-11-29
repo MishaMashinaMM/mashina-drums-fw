@@ -6,7 +6,7 @@ e.web_master(700);
 function block(n=128){e.web_render(n);return [e.web_out_l(),e.web_out_r()].map(p=>Array.from(new Float32Array(e.memory.buffer,p,n)).reduce((a,v)=>a+Math.abs(v),0));}
 function run(blocks=12){let sum=[0,0];for(let i=0;i<blocks;i++){let a=block();sum[0]+=a[0];sum[1]+=a[1];}return sum;}
 run(900); // boot splash, beyond the key lock
-e.web_ud_device_sends(0,0,0);
+for(const p of [0,1,2,3,4])for(const j of [0,1])for(const f of [12,13,14,15])e.web_ud_device_set(p,j,f,0);
 for(const [p,j,f,v] of [[0,0,5,-64],[0,1,2,19],[0,1,5,64],[0,1,7,20],[0,1,1,1]])assert.equal(e.web_ud_device_set(p,j,f,v),0);
 assert.ok(e.web_ud_device_midi(1,0x90,36,100));assert.ok(e.web_ud_device_midi(1,0x80,36,0));
 let a=run(4);assert.ok(a[0]>0,'real mixer plays A');assert.ok(e.web_ud_device_source(1)===2,'one input creates two independent voices');
@@ -21,8 +21,18 @@ for(const i of [1,2,4])assert.equal(e.web_ud_device_source(i),1);
 assert.ok(e.web_ud_device_midi(2,0xb0,120,0));run(2);
 assert.equal(e.web_ud_device_source(2),0);assert.equal(e.web_ud_device_source(4),1);
 e.web_ud_device_panic();run(6);assert.equal(e.web_ud_device_busy(),0);
-e.web_ud_device_sends(90,90,90);
+// Both layers independently reach all three shared processors.
+for(const j of [0,1])for(const f of [12,13,14])e.web_ud_device_set(0,j,f,0);
+e.web_ud_device_set(0,0,12,100);e.web_ud_device_set(0,1,13,100);e.web_ud_device_set(0,1,14,100);
 e.web_ud_device_midi(1,0x90,36,120);
-let fx=false;for(let i=0;i<8;i++){block();fx ||= !!e.web_ud_device_fx_input();}
-assert.ok(fx,'global effects receive actual drum signal');
+let fx=0;for(let i=0;i<4;i++){block();fx |= e.web_ud_device_fx_input();}
+assert.equal(fx,1,'immediate A goes only to chorus');
+fx=0;for(let i=0;i<18;i++){block();fx |= e.web_ud_device_fx_input();}
+assert.equal(fx&6,6,'delayed B feeds both delay and reverb');
+for(const f of [12,13,14])assert.equal(e.web_ud_device_get(1,0,f),0,'other pad remains dry');
+e.web_ud_device_kit_save();const bytes=new Uint8Array(e.memory.buffer,e.web_ud_kit_buffer(),e.web_ud_kit_size()).slice();
+e.web_ud_device_set(0,0,12,0);
+new Uint8Array(e.memory.buffer,e.web_ud_kit_buffer(),bytes.length).set(bytes);
+assert.equal(e.web_ud_device_kit_load(bytes.length),0);assert.equal(e.web_ud_device_get(0,0,12),100);
+console.log('PASS: independent per-layer effect buses and integrated kit restore');
 console.log('PASS: unified device mixer, MIDI note/release, USB/TRS/BLE1/BLE2 isolation, panic and FX sends');

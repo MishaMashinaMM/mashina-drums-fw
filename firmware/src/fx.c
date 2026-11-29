@@ -2544,20 +2544,11 @@ static __attribute__((noinline)) void mix_block(int32_t *out, uint32_t n)   /* (
     if (!c1j)
         fx_run0(n);                                     /* (0.6.75) the buses here: one core */
 #if FELUCCA_UNIFIED_DRUMS
-    /* Use the existing master, stereo EQ, effects buses and output stage.
-     * T1 CHOR/DELAY/REVERB knobs temporarily act as kit-wide sends.
-     * Core 1 runs FX only; no legacy track audio is mixed. */
+    /* Each independent layer supplies all three shared effect buses.
+     * Distortion is already applied within the layer, before mixing. */
     {
-        int32_t ul[CTL],ur[CTL];
         uint32_t start=MC_TICKS();
-        ud_render(&ud_device,ul,ur);
-        for(i=0;i<n;++i){
-            int32_t l=ul[i],r=ur[i],mono=(l+r)/2;
-            mix_l[i]+=l;mix_r[i]+=r;
-            send_c[i]+=mulq15(mono,clamp(trk[0].p[P_CHOR],0,127)*258);
-            send_d[i]+=mulq15(mono,clamp(trk[0].p[P_DLY],0,127)*258);
-            send_r[i]+=mulq15(mono,clamp(trk[0].p[P_REV],0,127)*258);
-        }
+        ud_render_fx(&ud_device,mix_l,mix_r,send_c,send_d,send_r);
         prf_blk[PRF_T1]=MC_TICKS()-start;
     }
 #else
