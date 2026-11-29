@@ -10,7 +10,7 @@
 /* Bump on ANY incompatible persistent kit, project, current-kit or settings
  * ABI change, even if the sector addresses and sizes remain unchanged.
  * Do not bump for code-only or backward-compatible changes. */
-#define UDLM_COMPAT 3u /* complete four-track current performance */
+#define UDLM_COMPAT 4u /* complete four-track current performance */
 typedef struct {uint32_t magic,version,kits,record,banks,project_base,crc;} udlm_t;
 static int udlm_valid(uint32_t copy)
 {
@@ -52,7 +52,7 @@ static int ud_layout_boot(void)
      * records from another layout. Preflight every owned sector for
      * readability before any erase. Retry clean initialization after a
      * power cut; the first new marker is written only after all erases. */
-    static const uint32_t extra[]={0xCC000u,0xCD000u,0xCE000u,0xCF000u,0xD6000u,0xD7000u,0xDA000u,0xDB000u,0xFC000u,0xFD000u};
+    static const uint32_t extra[]={0xCC000u,0xCD000u,0xCE000u,0xCF000u,0xD0000u,0xD1000u,0xD6000u,0xD7000u,0xDA000u,0xDB000u,0xFC000u,0xFD000u};
     for(uint32_t i=0;i<=UDL_BANKS;++i)
         for(uint32_t c=0;c<2;++c){
             if(udlm_blank(udl_address(udlm_bank_id(i),c))<0)return 1;

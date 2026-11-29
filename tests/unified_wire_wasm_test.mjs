@@ -12,7 +12,7 @@ const old=await c.read(KIND.CURRENT,0);assert.equal(old.data.length,1164);
 const empty=await c.read(KIND.KIT,0);assert.ok(empty.data.every(x=>x===0));
 const kit=new Uint8Array(1184);kit[0]=1;kit.set(new TextEncoder().encode('WIRE TEST'),4);kit.set(old.data,20);
 let result=await c.write(KIND.KIT,0,kit,empty.crc);assert.deepEqual(result.data,kit);
-const project=new Uint8Array(32);project[0]=1;project[1]=0;project.set(new TextEncoder().encode('P1:A'),4);
+const project=new Uint8Array(152);project[0]=1;project.set(new TextEncoder().encode('P1:A'),8);
 const blankProject=await c.read(KIND.PROJECT,0);await c.write(KIND.PROJECT,0,project,blankProject.crc);
 let pre=nor().slice();
 const changed=kit.slice();changed[4]=88;
