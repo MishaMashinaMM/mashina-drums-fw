@@ -206,3 +206,137 @@ static uint32_t ud_render(ud_machine_t *d,int32_t *left,int32_t *right)
     }
     return count;
 }
+
+/* Shared edit interface, usable by either the browser or device UI. */
+static uint32_t ud_set(ud_machine_t *d,uint32_t pad,uint32_t layer,uint32_t field,int32_t value)
+{
+    if(pad>=UD_PADS||layer>=UD_LAYERS)return 1;
+    ud_pad_t *p=&d->kit.pad[pad];
+    ud_layer_t *l=&p->layer[layer];
+    switch(field){
+    case 0:p->note=(uint8_t)clamp(value,0,127);break;
+    case 1:l->enabled=value!=0;break;
+    case 2:
+        if(value!=ENGI_DRUM&&value!=ENGI_DRUMLAB&&value!=ENGI_DRUMAC&&value!=ENGI_DRUMIND)return 1;
+        ud_layer_init(l,(uint32_t)value,0);break;
+    case 3:
+        if(value<0||value>=(l->model==ENGI_DRUMLAB?DLAB_KIND_COUNT:12))return 1;
+        {ud_layer_t n;ud_layer_init(&n,l->model,(uint32_t)value);l->kind=n.kind;l->patch=n.patch;}break;
+    case 4:l->level=(uint8_t)clamp(value,0,127);break;
+    case 5:l->pan=(int8_t)clamp(value,-64,64);break;
+    case 6:l->pitch=(int8_t)clamp(value,-24,24);break;
+    case 7:l->delay=(uint8_t)clamp(value,0,100);break;
+    case 8:l->curve=(uint8_t)clamp(value,0,3);break;
+    case 9:l->vmin=(uint8_t)clamp(value,1,l->vmax);break;
+    case 10:l->vmax=(uint8_t)clamp(value,l->vmin,127);break;
+    case 11:p->enabled=value!=0;break;
+    default:{
+        if(field<16)return 1;
+        uint32_t i=field-16;
+        if(l->model==ENGI_DRUMLAB&&i<10)((uint8_t *)&l->patch.lab)[i+1]=(uint8_t)clamp(value,0,127);
+        else if((l->model==ENGI_DRUMAC||l->model==ENGI_DRUMIND)&&i<8)l->patch.noise.patch[i]=(uint8_t)clamp(value,0,127);
+        else if(l->model==ENGI_DRUM){
+            uint8_t *x=&l->patch.x.patch.mode;
+            if(i<7)((uint8_t *)&l->patch.x)[sizeof(dx_lane_t)+i]=(uint8_t)clamp(value,0,127);
+            else if(i==7)l->patch.x.layer=clamp(value,0,255);
+            else if(i==8)l->patch.x.colour=clamp(value,0,255);
+            else if(i==9)l->patch.x.hands=clamp(value,0,15);
+            else if(i==10)*x=(*x&~3u)|clamp(value,0,3);
+            else if(i==11)*x=(*x&~12u)|(clamp(value,0,2)<<2);
+            else if(i==12)*x=(*x&~16u)|(clamp(value,0,1)<<4);
+            else if(i==13)*x=(*x&~96u)|(clamp(value,0,3)<<5);
+            else if(i==14)*x=(*x&~128u)|(clamp(value,0,1)<<7);
+            else if(i<20)l->patch.x.patch.a[i-15]=clamp(value,0,127);
+            else if(i<25)l->patch.x.patch.b[i-20]=clamp(value,0,127);
+            else if(i==25)l->patch.x.layer=(l->patch.x.layer&240u)|clamp(value,0,15);
+            else if(i==26)l->patch.x.layer=(l->patch.x.layer&15u)|(clamp(value,0,15)<<4);
+            else if(i==27)l->patch.x.colour=(l->patch.x.colour&240u)|clamp(value,0,15);
+            else if(i==28)l->patch.x.colour=(l->patch.x.colour&15u)|(clamp(value,0,15)<<4);
+            else return 1;
+        }else return 1;
+        break;
+    }}
+    return 0;
+}
+static int32_t ud_get(const ud_machine_t *d,uint32_t pad,uint32_t layer,uint32_t field)
+{
+    if(pad>=UD_PADS||layer>=UD_LAYERS)return -1;
+    const ud_pad_t *p=&d->kit.pad[pad];const ud_layer_t *l=&p->layer[layer];
+    switch(field){case 0:return p->note;case 1:return l->enabled;case 2:return l->model;case 3:return l->kind;case 4:return l->level;case 5:return l->pan;case 6:return l->pitch;case 7:return l->delay;case 8:return l->curve;case 9:return l->vmin;case 10:return l->vmax;case 11:return p->enabled;default:break;}
+    if(field<16)return -1;
+    uint32_t i=field-16;
+    if(l->model==ENGI_DRUMLAB&&i<10)return ((const uint8_t *)&l->patch.lab)[i+1];
+    if((l->model==ENGI_DRUMAC||l->model==ENGI_DRUMIND)&&i<8)return l->patch.noise.patch[i];
+    if(l->model!=ENGI_DRUM)return -1;
+    if(i<7)return ((const uint8_t *)&l->patch.x)[sizeof(dx_lane_t)+i];
+    if(i==7)return l->patch.x.layer;
+    if(i==8)return l->patch.x.colour;
+    if(i==9)return l->patch.x.hands;
+    uint8_t mode=l->patch.x.patch.mode;
+    if(i==10)return mode&3u;
+    if(i==11)return (mode>>2)&3u;
+    if(i==12)return (mode>>4)&1u;
+    if(i==13)return (mode>>5)&3u;
+    if(i==14)return (mode>>7)&1u;
+    if(i<20)return l->patch.x.patch.a[i-15];
+    if(i<25)return l->patch.x.patch.b[i-20];
+    if(i==25)return l->patch.x.layer&15u;
+    if(i==26)return l->patch.x.layer>>4;
+    if(i==27)return l->patch.x.colour&15u;
+    if(i==28)return l->patch.x.colour>>4;
+    return -1;
+}
+
+/* Stable portable UDK1 kit payload: 16 records, each exactly 64 bytes.
+ * Every field is an explicit byte, never a host pointer or runtime state.
+ * Header: magic[4], little-endian payload length[4], CRC32[4].
+ * Format is independent of the inherited performance/preset architecture. */
+#define UD_KIT_PAYLOAD 1024u
+#define UD_KIT_WIRE (12u+UD_KIT_PAYLOAD)
+_Static_assert(sizeof(dx_lane_t)==11u,"DX patch wire size");
+_Static_assert(sizeof(dlab_patch_t)==11u,"LAB patch wire size");
+_Static_assert(sizeof(ud_patch_t)==21u,"layer patch wire size");
+_Static_assert(sizeof(ud_layer_t)==31u,"layer wire size");
+_Static_assert(sizeof(ud_pad_t)==64u,"pad wire size");
+_Static_assert(sizeof(ud_kit_t)==UD_KIT_PAYLOAD,"kit wire size");
+static uint32_t ud_crc(const uint8_t *p,uint32_t n)
+{
+    uint32_t crc=~0u;
+    for(uint32_t i=0;i<n;++i){crc^=p[i];for(uint32_t j=0;j<8;++j)crc=(crc>>1)^(0xedb88320u&(0u-(crc&1u)));}
+    return ~crc;
+}
+static uint32_t ud_le32(const uint8_t *p){return (uint32_t)p[0]|((uint32_t)p[1]<<8)|((uint32_t)p[2]<<16)|((uint32_t)p[3]<<24);}
+static void ud_put32(uint8_t *p,uint32_t n){for(uint32_t i=0;i<4;++i)p[i]=(uint8_t)(n>>(8*i));}
+static int ud_layer_valid(const ud_layer_t *l)
+{
+    if(l->enabled>1||l->level>127||l->pan<-64||l->pan>64||l->pitch<-24||l->pitch>24||
+       l->delay>100||l->curve>3||l->vmin<1||l->vmax>127||l->vmin>l->vmax)return 0;
+    if(l->model==ENGI_DRUM){
+        if(l->kind>=12||((l->patch.x.patch.mode>>2)&3u)>2||l->patch.x.hands>15)return 0;
+        for(uint32_t i=0;i<5;++i)if(l->patch.x.patch.a[i]>127||l->patch.x.patch.b[i]>127)return 0;
+        for(uint32_t i=0;i<7;++i)if(((const uint8_t *)&l->patch.x)[sizeof(dx_lane_t)+i]>127)return 0;
+    }else if(l->model==ENGI_DRUMLAB){
+        if(l->kind>=DLAB_KIND_COUNT||l->patch.lab.kind!=l->kind)return 0;
+        for(uint32_t i=1;i<sizeof(dlab_patch_t);++i)if(((const uint8_t *)&l->patch.lab)[i]>127)return 0;
+    }else if(l->model==ENGI_DRUMAC||l->model==ENGI_DRUMIND){
+        if(l->kind>=12)return 0;
+        for(uint32_t i=0;i<8;++i)if(l->patch.noise.patch[i]>127||l->patch.noise.origin[i]>127)return 0;
+    }else return 0;
+    return 1;
+}
+static void ud_kit_save(const ud_machine_t *d,uint8_t *out)
+{
+    memcpy(out,"UDK1",4);ud_put32(out+4,UD_KIT_PAYLOAD);
+    memcpy(out+12,&d->kit,UD_KIT_PAYLOAD);ud_put32(out+8,ud_crc(out+12,UD_KIT_PAYLOAD));
+}
+static int ud_kit_load(ud_machine_t *d,const uint8_t *in,uint32_t n)
+{
+    if(n!=UD_KIT_WIRE||memcmp(in,"UDK1",4)||ud_le32(in+4)!=UD_KIT_PAYLOAD||ud_le32(in+8)!=ud_crc(in+12,UD_KIT_PAYLOAD))return 1;
+    /* Validate all records before changing any live state. All record
+     * fields are byte-sized; memcpy into a typed local avoids aliasing. */
+    for(uint32_t i=0;i<UD_PADS;++i){
+        ud_pad_t p;memcpy(&p,in+12+i*sizeof p,sizeof p);
+        if(p.note>127||p.enabled>1||!ud_layer_valid(&p.layer[0])||!ud_layer_valid(&p.layer[1]))return 2;
+    }
+    ud_panic(d);memcpy(&d->kit,in+12,UD_KIT_PAYLOAD);return 0;
+}

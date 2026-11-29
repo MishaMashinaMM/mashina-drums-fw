@@ -377,82 +377,13 @@ static uint32_t web_ud_pos=CTL;
 EXPORT void web_ud_init(void){ud_init(&web_ud);web_ud_pos=CTL;}
 EXPORT uint32_t web_ud_hit(uint32_t note,uint32_t vel){return ud_hit(&web_ud,note,vel);}
 EXPORT void web_ud_panic(void){ud_panic(&web_ud);web_ud_pos=CTL;}
-EXPORT uint32_t web_ud_set(uint32_t pad,uint32_t layer,uint32_t field,int32_t value)
-{
-    if(pad>=UD_PADS||layer>=UD_LAYERS)return 1;
-    ud_pad_t *p=&web_ud.kit.pad[pad];
-    ud_layer_t *l=&p->layer[layer];
-    switch(field){
-    case 0:p->note=(uint8_t)clamp(value,0,127);break;
-    case 1:l->enabled=value!=0;break;
-    case 2:
-        if(value!=ENGI_DRUM&&value!=ENGI_DRUMLAB&&value!=ENGI_DRUMAC&&value!=ENGI_DRUMIND)return 1;
-        ud_layer_init(l,(uint32_t)value,0);break;
-    case 3:
-        if(value<0||value>=(l->model==ENGI_DRUMLAB?DLAB_KIND_COUNT:12))return 1;
-        {ud_layer_t n;ud_layer_init(&n,l->model,(uint32_t)value);l->kind=n.kind;l->patch=n.patch;}break;
-    case 4:l->level=(uint8_t)clamp(value,0,127);break;
-    case 5:l->pan=(int8_t)clamp(value,-64,64);break;
-    case 6:l->pitch=(int8_t)clamp(value,-24,24);break;
-    case 7:l->delay=(uint8_t)clamp(value,0,100);break;
-    case 8:l->curve=(uint8_t)clamp(value,0,3);break;
-    case 9:l->vmin=(uint8_t)clamp(value,1,l->vmax);break;
-    case 10:l->vmax=(uint8_t)clamp(value,l->vmin,127);break;
-    case 11:p->enabled=value!=0;break;
-    default:{
-        if(field<16)return 1;
-        uint32_t i=field-16;
-        if(l->model==ENGI_DRUMLAB&&i<10)((uint8_t *)&l->patch.lab)[i+1]=(uint8_t)clamp(value,0,127);
-        else if((l->model==ENGI_DRUMAC||l->model==ENGI_DRUMIND)&&i<8)l->patch.noise.patch[i]=(uint8_t)clamp(value,0,127);
-        else if(l->model==ENGI_DRUM){
-            uint8_t *x=&l->patch.x.patch.mode;
-            if(i<7)((uint8_t *)&l->patch.x.morph)[i]=(uint8_t)clamp(value,0,127);
-            else if(i==7)l->patch.x.layer=clamp(value,0,255);
-            else if(i==8)l->patch.x.colour=clamp(value,0,255);
-            else if(i==9)l->patch.x.hands=clamp(value,0,15);
-            else if(i==10)*x=(*x&~3u)|clamp(value,0,3);
-            else if(i==11)*x=(*x&~12u)|(clamp(value,0,2)<<2);
-            else if(i==12)*x=(*x&~16u)|(clamp(value,0,1)<<4);
-            else if(i==13)*x=(*x&~96u)|(clamp(value,0,3)<<5);
-            else if(i==14)*x=(*x&~128u)|(clamp(value,0,1)<<7);
-            else if(i<20)l->patch.x.patch.a[i-15]=clamp(value,0,127);
-            else if(i<25)l->patch.x.patch.b[i-20]=clamp(value,0,127);
-            else if(i==25)l->patch.x.layer=(l->patch.x.layer&240u)|clamp(value,0,15);
-            else if(i==26)l->patch.x.layer=(l->patch.x.layer&15u)|(clamp(value,0,15)<<4);
-            else if(i==27)l->patch.x.colour=(l->patch.x.colour&240u)|clamp(value,0,15);
-            else if(i==28)l->patch.x.colour=(l->patch.x.colour&15u)|(clamp(value,0,15)<<4);
-            else return 1;
-        }else return 1;
-        break;
-    }}
-    return 0;
-}
-EXPORT int32_t web_ud_get(uint32_t pad,uint32_t layer,uint32_t field)
-{
-    if(pad>=UD_PADS||layer>=UD_LAYERS||field<16)return -1;
-    const ud_layer_t *l=&web_ud.kit.pad[pad].layer[layer];
-    uint32_t i=field-16;
-    if(l->model==ENGI_DRUMLAB&&i<10)return ((const uint8_t *)&l->patch.lab)[i+1];
-    if((l->model==ENGI_DRUMAC||l->model==ENGI_DRUMIND)&&i<8)return l->patch.noise.patch[i];
-    if(l->model!=ENGI_DRUM)return -1;
-    if(i<7)return ((const uint8_t *)&l->patch.x.morph)[i];
-    if(i==7)return l->patch.x.layer;
-    if(i==8)return l->patch.x.colour;
-    if(i==9)return l->patch.x.hands;
-    uint8_t mode=l->patch.x.patch.mode;
-    if(i==10)return mode&3u;
-    if(i==11)return (mode>>2)&3u;
-    if(i==12)return (mode>>4)&1u;
-    if(i==13)return (mode>>5)&3u;
-    if(i==14)return (mode>>7)&1u;
-    if(i<20)return l->patch.x.patch.a[i-15];
-    if(i<25)return l->patch.x.patch.b[i-20];
-    if(i==25)return l->patch.x.layer&15u;
-    if(i==26)return l->patch.x.layer>>4;
-    if(i==27)return l->patch.x.colour&15u;
-    if(i==28)return l->patch.x.colour>>4;
-    return -1;
-}
+EXPORT uint32_t web_ud_set(uint32_t pad,uint32_t layer,uint32_t field,int32_t value){return ud_set(&web_ud,pad,layer,field,value);}
+EXPORT int32_t web_ud_get(uint32_t pad,uint32_t layer,uint32_t field){return ud_get(&web_ud,pad,layer,field);}
+static uint8_t web_ud_wire[UD_KIT_WIRE];
+EXPORT uint8_t *web_ud_kit_buffer(void){return web_ud_wire;}
+EXPORT uint32_t web_ud_kit_size(void){return UD_KIT_WIRE;}
+EXPORT void web_ud_kit_save(void){ud_kit_save(&web_ud,web_ud_wire);}
+EXPORT uint32_t web_ud_kit_load(uint32_t n){uint32_t r=ud_kit_load(&web_ud,web_ud_wire,n);if(!r)web_ud_pos=CTL;return r;}
 EXPORT void web_ud_render(uint32_t n){
     if(n>1024)n=1024;
     for(uint32_t i=0;i<n;++i){

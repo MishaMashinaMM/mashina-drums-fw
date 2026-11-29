@@ -6,12 +6,14 @@
 </style>
 <h1>MASHINA DRUMS</h1><small>UNIFIED AUDIO PROTOTYPE · 16 PADS · 2 LAYERS · NO HARDWARE WRITES</small>
 <p><button id="start">START AUDIO</button> <button id="midi" disabled>CONNECT MIDI</button> <button id="panic" disabled>PANIC</button></p>
+<p><button id="save-kit" disabled>SAVE KIT</button> <button id="load-kit" disabled>LOAD KIT</button><input id="kit-file" type="file" accept=".json,application/json" hidden></p>
 <p id="status" role="status">Start audio to audition. MIDI input accepts Note On, any channel.</p>
 <label>Audition velocity <input id="velocity" type="range" min="1" max="127" value="100"><output id="velocityValue">100</output></label>
 <div class="pads" id="pads"></div>
 <label>Selected pad MIDI note <input id="note" type="number" min="0" max="127" value="36"></label>
+<label>Selected pad enabled <input id="pad-enabled" type="checkbox" checked></label>
 <div class="layers" id="layers"></div>
-<p><small>Temporary settings only. Full per-layer synthesis editing; no global FX, physical controls or kit storage yet. Twelve active voices plus four short fade tails. <a href="index.html">Legacy baseline emulator</a></small></p>
+<p><small>Complete kit JSON save/load is supported. Direct synthesis preview; no global FX, device UI or physical storage yet. Twelve active voices plus four short fade tails. <a href="index.html">Legacy baseline emulator</a></small></p>
 <script type="module">
 const $=id=>document.getElementById(id);
 const models=[10,15,19,20], names=["DRUM-X","DRUM-LAB","DRUM-AC","DRUM-IND"];
@@ -50,14 +52,14 @@ function paintPatch(m){
  });
 }
 const defaults=(model=10,kind=0,enabled=true)=>({enabled,model,kind,level:100,pan:0,pitch:0,delay:0,curve:0,vmin:1,vmax:127});
-const pads=Array.from({length:16},(_,i)=>({note:36+i,layers:[defaults(10,i%12),defaults(15,0,false)]}));
+const pads=Array.from({length:16},(_,i)=>({note:36+i,enabled:true,layers:[defaults(10,i%12),defaults(15,0,false)]}));
 function send(...args){if(ready)node.port.postMessage({type:"set",args});}
 function hit(i){if(ready)node.port.postMessage({type:"hit",note:pads[i].note,vel:+$("velocity").value});}
-function sync(i,j){const p=pads[i],l=p.layers[j];send(i,j,0,p.note);send(i,j,2,l.model);send(i,j,3,l.kind);send(i,j,1,+l.enabled);["level","pan","pitch","delay","curve","vmin","vmax"].forEach((k,f)=>send(i,j,4+f,l[k]));}
+function sync(i,j){const p=pads[i],l=p.layers[j];send(i,j,0,p.note);send(i,j,11,+p.enabled);send(i,j,2,l.model);send(i,j,3,l.kind);send(i,j,1,+l.enabled);["level","pan","pitch","delay","curve","vmin","vmax"].forEach((k,f)=>send(i,j,4+f,l[k]));}
 function control(section,label,el){const l=document.createElement("label");l.append(document.createTextNode(label),el);section.append(l);}
 function select(values,labels,value,fn){const el=document.createElement("select");values.forEach((v,i)=>el.add(new Option(labels[i],v)));el.value=value;el.onchange=()=>fn(+el.value);return el;}
 function redraw(){for(let i=0;i<16;i++){$("pads").children[i].classList.toggle("selected",i===selected);$("pads").children[i].textContent=(i+1)+" · "+pads[i].note;}
- const p=pads[selected];$("note").value=p.note;$("layers").replaceChildren();
+ const p=pads[selected];$("note").value=p.note;$("pad-enabled").checked=p.enabled;$("layers").replaceChildren();
  p.layers.forEach((l,j)=>{const s=document.createElement("section"),h=document.createElement("h2");h.textContent="LAYER "+(j?"B":"A");s.append(h);$("layers").append(s);
  const on=document.createElement("input");on.type="checkbox";on.checked=l.enabled;on.onchange=()=>{l.enabled=on.checked;send(selected,j,1,+l.enabled);};control(s,"Enabled",on);
  control(s,"Engine",select(models,names,l.model,v=>{l.model=v;l.kind=0;sync(selected,j);redraw();}));
@@ -73,9 +75,21 @@ function redraw(){for(let i=0;i<16;i++){$("pads").children[i].classList.toggle("
  });}
 for(let i=0;i<16;i++){const b=document.createElement("button");b.onpointerdown=e=>{e.preventDefault();selected=i;redraw();hit(i);};b.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();selected=i;redraw();hit(i);}};$("pads").append(b);}
 $("note").onchange=()=>{pads[selected].note=Math.max(0,Math.min(127,+$("note").value||0));send(selected,0,0,pads[selected].note);redraw();};
+$("pad-enabled").onchange=()=>{pads[selected].enabled=$("pad-enabled").checked;send(selected,0,11,+pads[selected].enabled);};
+$("save-kit").onclick=()=>node.port.postMessage({type:"save-kit"});
+$("load-kit").onclick=()=>$("kit-file").click();
+$("kit-file").onchange=async()=>{
+ const file=$("kit-file").files[0];$("kit-file").value="";if(!file)return;
+ try{if(file.size>20000)throw Error("Kit file too large");const kit=JSON.parse(await file.text());
+ if(kit.format!=="mashina-drums-kit-v1"||!Array.isArray(kit.data)||kit.data.length!==1036||!kit.data.every(x=>Number.isInteger(x)&&x>=0&&x<=255))throw Error("Invalid kit JSON");
+ node.port.postMessage({type:"load-kit",bytes:Uint8Array.from(kit.data)});
+ }catch(e){$("status").textContent=String(e);}
+};
+function saveKit(bytes){const blob=new Blob([JSON.stringify({format:"mashina-drums-kit-v1",data:Array.from(bytes)})],{type:"application/json"});
+ const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="mashina-drums-kit.json";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);$("status").textContent="Kit exported";}
 $("velocity").oninput=()=>$("velocityValue").textContent=$("velocity").value;
 $("panic").onclick=()=>node?.port.postMessage({type:"panic"});
-$("start").onclick=async()=>{try{$("start").disabled=true;ctx=new AudioContext({sampleRate:44100});if(ctx.sampleRate!==44100)throw Error("44.1 kHz audio context required");await ctx.resume();await ctx.audioWorklet.addModule("unified-worklet.js");node=new AudioWorkletNode(ctx,"unified-drums",{numberOfInputs:0,numberOfOutputs:1,outputChannelCount:[2]});node.port.onmessage=({data:m})=>{if(m.type==="ready"){ready=true;for(let i=0;i<16;i++)for(let j=0;j<2;j++)sync(i,j);$("status").textContent="Audio ready";$("midi").disabled=$("panic").disabled=false;redraw();}else if(m.type==="patch")paintPatch(m);else $("status").textContent=m.message;};node.connect(ctx.destination);const res=await fetch("felucca.wasm");if(!res.ok)throw Error("WASM fetch failed");const wasm=await res.arrayBuffer();node.port.postMessage({type:"init",wasm},[wasm]);}catch(e){$("status").textContent=String(e);$("start").disabled=false;}};
+$("start").onclick=async()=>{try{$("start").disabled=true;ctx=new AudioContext({sampleRate:44100});if(ctx.sampleRate!==44100)throw Error("44.1 kHz audio context required");await ctx.resume();await ctx.audioWorklet.addModule("unified-worklet.js");node=new AudioWorkletNode(ctx,"unified-drums",{numberOfInputs:0,numberOfOutputs:1,outputChannelCount:[2]});node.port.onmessage=({data:m})=>{if(m.type==="ready"){ready=true;for(let i=0;i<16;i++)for(let j=0;j<2;j++)sync(i,j);$("status").textContent="Audio ready";$("midi").disabled=$("panic").disabled=$("save-kit").disabled=$("load-kit").disabled=false;redraw();}else if(m.type==="patch")paintPatch(m);else if(m.type==="kit-saved")saveKit(m.bytes);else if(m.type==="kit-loaded"){pads.splice(0,pads.length,...m.pads);redraw();$("status").textContent="Kit loaded and verified";}else $("status").textContent=m.message;};node.connect(ctx.destination);const res=await fetch("felucca.wasm");if(!res.ok)throw Error("WASM fetch failed");const wasm=await res.arrayBuffer();node.port.postMessage({type:"init",wasm},[wasm]);}catch(e){$("status").textContent=String(e);$("start").disabled=false;}};
 $("midi").onclick=async()=>{try{const a=await navigator.requestMIDIAccess();function bind(){for(const i of a.inputs.values())i.onmidimessage=e=>{const [s,n,v]=e.data;if((s&240)===144&&v)node.port.postMessage({type:"hit",note:n,vel:v});else if((s&240)===176&&(n===120||n===123))node.port.postMessage({type:"panic"});};$("status").textContent=a.inputs.size+" MIDI input(s) connected";}bind();a.onstatechange=bind;}catch(e){$("status").textContent=String(e);}};
 redraw();
 </script></html>

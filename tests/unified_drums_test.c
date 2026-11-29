@@ -41,6 +41,21 @@ int main(void){
     for(uint32_t n=0;n<UD_FADE_BLOCKS;++n)ud_render(&d,l,r);
     bad+=check(!d.tail[0].active,"fade tail expires in six blocks");
     ud_panic(&d);bad+=check(!ud_render(&d,l,r),"panic also clears fade tails");
+    ud_init(&d);
+    ud_set(&d,0,1,2,ENGI_DRUMIND);ud_set(&d,0,1,5,32);ud_set(&d,0,1,16,91);
+    ud_set(&d,15,0,2,ENGI_DRUMLAB);ud_set(&d,15,0,3,DLAB_CRASH);
+    static uint8_t wire[UD_KIT_WIRE],original[UD_KIT_WIRE];
+    ud_kit_save(&d,wire);memcpy(original,wire,sizeof wire);
+    ud_init(&d);
+    bad+=check(!ud_kit_load(&d,wire,sizeof wire),"portable kit imports");
+    ud_kit_save(&d,wire);
+    bad+=check(!memcmp(original,wire,sizeof wire),"kit roundtrip byte exact");
+    wire[20]^=1;
+    bad+=check(ud_kit_load(&d,wire,sizeof wire)==1,"corrupt checksum rejected");
+    ud_kit_save(&d,wire);
+    bad+=check(!memcmp(original,wire,sizeof wire),"failed import leaves kit intact");
+    wire[12]=255;ud_put32(wire+8,ud_crc(wire+12,UD_KIT_PAYLOAD));
+    bad+=check(ud_kit_load(&d,wire,sizeof wire)==2,"valid CRC but invalid MIDI note rejected");
     printf("Prototype: %u pads, %u layer configurations, %u bytes kit, %u bytes machine\n",UD_PADS,UD_PADS*2,(unsigned)sizeof(ud_kit_t),(unsigned)sizeof(ud_machine_t));
     return !!bad;
 }
