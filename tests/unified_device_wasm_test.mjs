@@ -156,3 +156,29 @@ for(let t=0;t<4;t++)e.web_ud_track_rx(t,1);
 e.web_ud_device_midi(1,0x90,60,120);run(1);
 for(let t=0;t<4;t++)assert.equal(e.web_ud_track_busy(t),1,'shared MIDI channel layers tracks');
 console.log('PASS: four independent kits, separate MIDI routing and shared-channel layering');
+
+// Test the new SAVE panel modes without relying on direct library writes.
+const {instance:storage}=await WebAssembly.instantiate(readFileSync('build/emu/felucca.wasm'),{});
+const z=storage.exports;z._initialize();z.web_nor_erase();z.web_boot();
+function zrun(n=20){for(let i=0;i<n;i++)z.web_render(128);}
+function zbutton(n){z.web_buttons(1<<n);zrun();z.web_buttons(0);zrun();}
+function zknob(n,d){z.web_enc(n,d);zrun();}
+zrun(900);zbutton(7); // SAVE
+zknob(0,1); // SELECT: track kit
+for(let t=0;t<4;t++){
+ z.web_ud_track_set(t,0,0,12,50+t);
+ if(t){zknob(1,1);zknob(2,1);} // ALGO track, PRESET slot
+ zbutton(10);zrun(100);assert.equal(z.web_ud_device_store_status(),2,'panel kit save T'+(t+1));
+ assert.equal(z.web_ud_track_ref(t),t+1);
+}
+zknob(0,1); // SELECT: project section
+zbutton(10);zrun(100);assert.equal(z.web_ud_device_store_status(),2,'panel project save');
+for(let t=0;t<4;t++)z.web_ud_track_set(t,0,0,12,0);
+zbutton(11);zrun(100);assert.equal(z.web_ud_device_store_status(),3,'panel project recall');
+for(let t=0;t<4;t++){assert.equal(z.web_ud_track_get(t,0,0,12),50+t);assert.equal(z.web_ud_track_ref(t),t+1);}
+zknob(0,-2);zbutton(10);zrun(100);assert.equal(z.web_ud_device_store_status(),2);
+const image=new Uint8Array(z.memory.buffer,z.web_nor(),z.web_nor_size()).slice();
+const {instance:stored}=await WebAssembly.instantiate(readFileSync('build/emu/felucca.wasm'),{});
+const y=stored.exports;y._initialize();y.web_nor_erase();new Uint8Array(y.memory.buffer,y.web_nor(),y.web_nor_size()).set(image);y.web_boot();
+for(let t=0;t<4;t++){assert.equal(y.web_ud_track_get(t,0,0,12),50+t);assert.equal(y.web_ud_track_ref(t),t+1);}
+console.log('PASS: physical SAVE panel modes for four kit assignments, project capture/recall, and persistent associations');

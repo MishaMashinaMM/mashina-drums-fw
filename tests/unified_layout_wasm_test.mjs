@@ -62,7 +62,7 @@ assert.equal(incompatible.web_ud_library_read(0),3);
 console.log('PASS: compatible update preserves data; missing or incompatible markers reset all active owned records');
 // Interrupt each erase/commit in a legacy initialization. Restart from
 // actual partial NOR; current kit/settings reset, reserve untouched.
-for(let n=0;n<15;n++){
+for(let n=0;n<19;n++){
  const interrupted=await boot(legacy,n);
  const image=nor(interrupted).slice();
  const recovered=await boot(image);
@@ -73,4 +73,4 @@ for(let n=0;n<15;n++){
  assert.deepEqual(nor(recovered).slice(0xd2000,0xd6000),legacy.slice(0xd2000,0xd6000));
  assert.equal(recovered.web_ud_library_read(0),3);
 }
-console.log('PASS: interrupted initialization resumes safely at all fifteen injected write boundaries');
+console.log('PASS: interrupted initialization resumes safely at injected write boundaries');

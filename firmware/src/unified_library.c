@@ -158,7 +158,7 @@ static int udl_referenced(uint32_t slot,uint32_t *mask)
 {
     *mask=0;if(slot>=UDL_SLOTS)return UDL_INVALID;
     for(uint32_t h=0;h<2;++h){
-        int copy;uint32_t seq;int rc=udl_read_bank(h?UDL_PROJECT_BANK2:UDL_PROJECT_BANK_ID,&copy,&seq);
+        int copy;uint32_t seq;int rc=udl_read_bank(h?UDL_PROJ_BANK2:UDL_PROJECT_BANK_ID,&copy,&seq);
         if(rc)return -rc;
         for(uint32_t i=0;i<UDL_PROJ_HALF;++i){
             const uint8_t *r=st_buf+i*UDL_PROJ_REC;
@@ -188,7 +188,7 @@ static int udl_project_read(uint32_t project,uint32_t section,uint8_t *out)
 {
     if(project>=8||section>=4)return UDL_INVALID;
     uint32_t index=project*4+section;
-    int copy;uint32_t seq;int rc=udl_read_bank(index>=UDL_PROJ_HALF?UDL_PROJECT_BANK2:UDL_PROJECT_BANK_ID,&copy,&seq);
+    int copy;uint32_t seq;int rc=udl_read_bank(index>=UDL_PROJ_HALF?UDL_PROJ_BANK2:UDL_PROJECT_BANK_ID,&copy,&seq);
     if(rc)return -rc;
     const uint8_t *r=st_buf+(index%UDL_PROJ_HALF)*UDL_PROJ_REC;
     if(!udl_project_valid(r))return UDL_INVALID;

@@ -125,3 +125,21 @@ const broken4=await boot(bad);for(let t=0;t<4;t++){broken4.web_ud_track_set(t,0,
 assert.notEqual(broken4.web_ud_project_recall(5,2),OK);
 for(let t=0;t<4;t++){assert.equal(broken4.web_ud_track_get(t,0,0,12),90+t);assert.equal(broken4.web_ud_glo_state(3,t,0),12+t);}
 console.log('PASS: distinct four-track recall, T4 reference protection, project power-cut recovery and all-or-nothing invalid-kit recall');
+
+// Panel capture uses actual slot associations and refuses unsaved kit edits.
+const panel=await boot();
+for(let t=0;t<4;t++){
+ assert.equal(panel.web_ud_track_set(t,0,0,12,40+t),0);
+ assert.equal(panel.web_ud_capture_track(t,t,0),OK);
+ assert.equal(panel.web_ud_track_ref(t),t+1);
+}
+assert.equal(panel.web_ud_capture_project(0,0),OK);
+panel.web_ud_track_set(2,0,0,12,75);
+assert.equal(panel.web_ud_capture_project(0,1),10);
+assert.equal(panel.web_ud_capture_track(2,2,0),REFERENCED);
+assert.equal(panel.web_ud_capture_track(2,2,1),OK);
+assert.equal(panel.web_ud_capture_project(0,1),OK);
+assert.equal(panel.web_ud_project_recall(0,0),OK);
+assert.equal(panel.web_ud_track_get(2,0,0,12),75,'reference replacement propagates');
+for(let t=0;t<4;t++)assert.equal(panel.web_ud_track_ref(t),t+1);
+console.log('PASS: capture assigns kit references, refuses unsaved edits, and requires explicit referenced replacement');
