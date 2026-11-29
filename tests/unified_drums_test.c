@@ -34,6 +34,13 @@ int main(void){
     b->enabled=0;bad+=check(!ud_hit(&d,36,100),"disabled B");
     ud_init(&d);for(uint32_t p=0;p<UD_PADS;++p)ud_hit(&d,d.kit.pad[p].note,100);
     bad+=check(d.stolen==UD_PADS-UD_VOICES,"bounded voice pool");
+    ud_init(&d);for(uint32_t p=0;p<UD_VOICES;++p)ud_hit(&d,d.kit.pad[p].note,100);
+    ud_render(&d,l,r);
+    ud_hit(&d,d.kit.pad[12].note,100);
+    bad+=check(d.tail[0].active&&d.tail[0].fade==UD_FADE_BLOCKS,"stolen hit retains bounded fade tail");
+    for(uint32_t n=0;n<UD_FADE_BLOCKS;++n)ud_render(&d,l,r);
+    bad+=check(!d.tail[0].active,"fade tail expires in six blocks");
+    ud_panic(&d);bad+=check(!ud_render(&d,l,r),"panic also clears fade tails");
     printf("Prototype: %u pads, %u layer configurations, %u bytes kit, %u bytes machine\n",UD_PADS,UD_PADS*2,(unsigned)sizeof(ud_kit_t),(unsigned)sizeof(ud_machine_t));
     return !!bad;
 }

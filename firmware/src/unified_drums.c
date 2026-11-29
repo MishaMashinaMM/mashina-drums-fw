@@ -5,6 +5,8 @@
 #define UD_PADS 16u
 #define UD_LAYERS 2u
 #define UD_VOICES 12u
+#define UD_FADE_VOICES 4u
+#define UD_FADE_BLOCKS 6u
 typedef union {
     struct { dx_lane_t patch; uint8_t morph,tune,tone,decay,noise,fm,fold,layer,colour,hands; } x;
     dlab_patch_t lab;
@@ -27,12 +29,13 @@ typedef struct {
     drum_voice_state_t state;
     ud_layer_t cfg; /* sounding notes retain their own settings on edit */
     uint32_t age,wait;
-    uint8_t active,started,pad,layer,velocity;
+    uint8_t active,started,pad,layer,velocity,fade;
 } ud_voice_t;
 typedef struct {
     ud_kit_t kit;
     ud_voice_t voice[UD_VOICES];
-    uint32_t sequence,stolen;
+    ud_voice_t tail[UD_FADE_VOICES];
+    uint32_t sequence,stolen,hard_steals;
 } ud_machine_t;
 
 static void ud_layer_init(ud_layer_t *l,uint32_t model,uint32_t kind)
@@ -96,6 +99,29 @@ static void ud_start(ud_voice_t *v)
     default:v->active=0;break;
     }
 }
+/* Keep old sounding tails in a small fixed pool. Pending delayed notes
+ * are preferred for preservation; if all slots are pending, replace the
+ * oldest pending note. Never extend latency of the new strike. */
+static uint32_t ud_allocate(ud_machine_t *d)
+{
+    uint32_t old=0, sounding=UD_VOICES;
+    for(uint32_t k=0;k<UD_VOICES;++k){
+        if(!d->voice[k].active)return k;
+        if((int32_t)(d->voice[k].age-d->voice[old].age)<0)old=k;
+        if(d->voice[k].started&&(sounding==UD_VOICES||
+           (int32_t)(d->voice[k].age-d->voice[sounding].age)<0))sounding=k;
+    }
+    uint32_t slot=sounding==UD_VOICES?old:sounding;
+    if(d->voice[slot].started){
+        uint32_t i;
+        for(i=0;i<UD_FADE_VOICES;++i)if(!d->tail[i].active)break;
+        if(i<UD_FADE_VOICES){
+            d->tail[i]=d->voice[slot];d->tail[i].fade=UD_FADE_BLOCKS;
+        }else d->hard_steals++;
+    }
+    d->stolen++;
+    return slot;
+}
 static uint32_t ud_hit(ud_machine_t *d,uint32_t note,uint32_t velocity)
 {
     uint32_t n=0;
@@ -109,14 +135,7 @@ static uint32_t ud_hit(ud_machine_t *d,uint32_t note,uint32_t velocity)
             if(!((l->model==ENGI_DRUM&&l->kind<12)||
                 (l->model==ENGI_DRUMLAB&&l->kind<DLAB_KIND_COUNT)||
                 ((l->model==ENGI_DRUMAC||l->model==ENGI_DRUMIND)&&l->kind<12)))continue;
-            uint32_t slot=UD_VOICES,old=0;
-            for(uint32_t k=0;k<UD_VOICES;++k){
-                if(!d->voice[k].active){slot=k;break;}
-                if(d->voice[k].age<d->voice[old].age)old=k;
-            }
-            /* Prototype only: oldest hit is replaced when all slots are
-             * occupied. Fade-aware stealing is a later integration step. */
-            if(slot==UD_VOICES){slot=old;d->stolen++;}
+            uint32_t slot=ud_allocate(d);
             ud_voice_t *v=&d->voice[slot];memset(v,0,sizeof *v);
             v->cfg=*l;v->age=++d->sequence;v->pad=(uint8_t)p;v->layer=(uint8_t)j;
             uint32_t vel=velocity;
@@ -132,13 +151,13 @@ static uint32_t ud_hit(ud_machine_t *d,uint32_t note,uint32_t velocity)
     }
     return n;
 }
-static void ud_panic(ud_machine_t *d){memset(d->voice,0,sizeof d->voice);}
+static void ud_panic(ud_machine_t *d){memset(d->voice,0,sizeof d->voice);memset(d->tail,0,sizeof d->tail);}
 static uint32_t ud_render(ud_machine_t *d,int32_t *left,int32_t *right)
 {
     uint32_t count=0;
     memset(left,0,CTL*sizeof *left);memset(right,0,CTL*sizeof *right);
-    for(uint32_t k=0;k<UD_VOICES;++k){
-        ud_voice_t *v=&d->voice[k];const ud_layer_t *l=&v->cfg;
+    for(uint32_t k=0;k<UD_VOICES+UD_FADE_VOICES;++k){
+        ud_voice_t *v=k<UD_VOICES?&d->voice[k]:&d->tail[k-UD_VOICES];const ud_layer_t *l=&v->cfg;
         int32_t y[CTL]={0};
         if(!v->active)continue;
         if(!v->started){
@@ -179,9 +198,11 @@ static uint32_t ud_render(ud_machine_t *d,int32_t *left,int32_t *right)
         int32_t gain=level*level*v->velocity;
         for(uint32_t i=0;i<CTL;++i){
             int32_t x=(int32_t)(((int64_t)y[i]*gain)/(16129*127));
+            if(v->fade)x=x*(int32_t)(v->fade*CTL-i)/(int32_t)(UD_FADE_BLOCKS*CTL);
             left[i]+=x*(pan>0?64-pan:64)/64;
             right[i]+=x*(pan<0?64+pan:64)/64;
         }
+        if(v->fade&&!--v->fade)v->active=0;
     }
     return count;
 }

@@ -4,6 +4,7 @@ class Unified extends AudioWorkletProcessor {
   try{
    if(m.type==="init"){const {instance}=await WebAssembly.instantiate(m.wasm,{});this.ex=instance.exports;this.ex._initialize();this.ex.web_ud_init();this.port.postMessage({type:"ready"});}
    else if(this.ex){if(m.type==="set"){const rc=this.ex.web_ud_set(...m.args);if(rc)this.port.postMessage({type:"error",message:"Invalid parameter"});}
+   else if(m.type==="get"){const values=m.fields.map(f=>this.ex.web_ud_get(m.pad,m.layer,f));this.port.postMessage({type:"patch",pad:m.pad,layer:m.layer,token:m.token,fields:m.fields,values});}
    else if(m.type==="hit")this.ex.web_ud_hit(m.note,m.vel);
    else if(m.type==="panic")this.ex.web_ud_panic();}
   }catch(e){this.port.postMessage({type:"error",message:String(e)});}

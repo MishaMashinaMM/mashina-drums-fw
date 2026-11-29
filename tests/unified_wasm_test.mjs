@@ -14,4 +14,18 @@ let right=0;for(let i=0;i<20;i++)right+=block()[1];assert.ok(right>0);
 e.web_ud_panic();assert.deepEqual(block(),[0,0]);
 assert.ok(e.web_ud_set(16,0,1,1));assert.ok(e.web_ud_set(0,1,3,99));
 assert.ok(readFileSync('build/emu/unified.html','utf8').includes('unified-worklet.js'));
+// Every exposed control round-trips on each layer without changing its sibling.
+e.web_ud_init();
+for (const [model,fields] of [[10,[16,17,18,19,20,21,22,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44]],[15,[16,17,18,19,20,21,22,23,24,25]],[19,[16,17,18,19,20,21,22,23]],[20,[16,17,18,19,20,21,22,23]]]) {
+  for(const j of [0,1])assert.equal(e.web_ud_set(0,j,2,model),0);
+  for(const f of fields){
+    const other=e.web_ud_get(0,1,f),old=e.web_ud_get(0,0,f);
+    assert.ok(old>=0);const v=old===0?1:0;
+    assert.equal(e.web_ud_set(0,0,f,v),0);
+    assert.equal(e.web_ud_get(0,0,f),v);
+    assert.equal(e.web_ud_get(0,1,f),other);
+  }
+}
+assert.equal(e.web_ud_get(16,0,16),-1);
+console.log('PASS: independent model synthesis control readback for both layers');
 console.log('PASS: unified WASM stereo audition, layer delay, panic, validated controls and packaged page');
