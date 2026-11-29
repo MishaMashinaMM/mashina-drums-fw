@@ -35,4 +35,11 @@ e.web_ud_device_set(0,0,12,0);
 new Uint8Array(e.memory.buffer,e.web_ud_kit_buffer(),bytes.length).set(bytes);
 assert.equal(e.web_ud_device_kit_load(bytes.length),0);assert.equal(e.web_ud_device_get(0,0,12),100);
 console.log('PASS: independent per-layer effect buses and integrated kit restore');
+e.web_ud_device_panic();run(8);e.web_ud_device_cores(2);
+for(let p=0;p<6;p++){e.web_ud_device_set(p,0,2,[10,15,19,20][p%4]);e.web_ud_device_set(p,0,3,0);e.web_ud_device_set(p,1,1,0);e.web_ud_device_midi(1,0x90,36+p,110);}
+let split=0;for(let i=0;i<5;i++){block();split|=e.web_ud_device_core_mask();}
+assert.ok(split,'integrated mixer schedules active synthesis on simulated second core');
+assert.ok(e.web_ud_device_busy()>0);
+e.web_ud_device_cores(1);run(3);assert.equal(e.web_ud_device_core_mask(),0);
+console.log('PASS: integrated simulated dual-core synthesis and one-core fallback');
 console.log('PASS: unified device mixer, MIDI note/release, USB/TRS/BLE1/BLE2 isolation, panic and FX sends');

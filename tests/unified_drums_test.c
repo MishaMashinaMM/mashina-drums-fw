@@ -71,6 +71,26 @@ int main(void){
     for(uint32_t i=0;i<16;++i){const ud_pad_t *p=&d.kit.pad[i];uint8_t *o=oldwire+12+i*64;o[0]=p->note;o[1]=p->enabled;memcpy(o+2,&p->layer[0],31);memcpy(o+33,&p->layer[1],31);}
     ud_put32(oldwire+8,ud_crc(oldwire+12,1024));
     bad+=check(!ud_kit_load(&d,oldwire,sizeof oldwire)&&ud_get(&d,0,0,12)==0&&ud_get(&d,0,0,15)==0,"UDK1 migration preserves kit and defaults FX off");
+    /* Mixed models, two layers, delay and all FX. Partitioned rendering
+     * must be bit-identical to rendering the entire pool in one call. */
+    static ud_machine_t split;
+    int32_t ll[CTL],rr[CTL],cc[CTL],dd[CTL],rv[CTL],l1[CTL],r1[CTL],c1[CTL],d1[CTL],r2[CTL];
+    ud_init(&d);
+    for(uint32_t p=0;p<6;++p)for(uint32_t j=0;j<2;++j){
+        ud_layer_init(&d.kit.pad[p].layer[j],models[(p+j)%4],p);
+        for(uint32_t f=12;f<=15;++f)ud_set(&d,p,j,f,(p*17+j*33+f)%101);
+        ud_set(&d,p,j,7,j?3:0);ud_set(&d,p,j,5,(int32_t)p*20-50);
+    }
+    for(uint32_t p=0;p<6;++p)ud_hit(&d,36+p,105);
+    split=d;int parity=1,shared=0;
+    for(uint32_t block=0;block<150;++block){
+        uint32_t mask=ud_split_mask(&split,4);if(mask&&mask!=0xffff)shared=1;
+        ud_render_fx(&d,l,r,c,de,re);
+        ud_render_range(&split,ll,rr,cc,dd,rv,0xffffu&~mask);
+        ud_render_range(&split,l1,r1,c1,d1,r2,mask);
+        for(uint32_t i=0;i<CTL;++i)if(l[i]!=ll[i]+l1[i]||r[i]!=rr[i]+r1[i]||c[i]!=cc[i]+c1[i]||de[i]!=dd[i]+d1[i]||re[i]!=rv[i]+r2[i])parity=0;
+    }
+    bad+=check(shared&&parity&&!memcmp(&d,&split,sizeof d),"mixed dual-core partition is bit-exact for dry and all FX buses");
     printf("Prototype: %u pads, %u layer configurations, %u bytes kit, %u bytes machine\n",UD_PADS,UD_PADS*2,(unsigned)sizeof(ud_kit_t),(unsigned)sizeof(ud_machine_t));
     return !!bad;
 }

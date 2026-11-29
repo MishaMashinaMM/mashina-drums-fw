@@ -270,6 +270,36 @@ static uint32_t ud_render_fx(ud_machine_t *d,int32_t *l,int32_t *r,int32_t *c,in
 static uint32_t ud_render(ud_machine_t *d,int32_t *l,int32_t *r)
 {return ud_render_fx(d,l,r,0,0,0);}
 
+/* Greedy workload split, largest estimated kernels first. The buses
+ * have a core-1 head start in the estimate, so that core need not take
+ * half the voices while running expensive shared effects. Voices waiting
+ * for a delayed onset stay on core 0 until their next block is due. */
+static uint32_t ud_split_mask(const ud_machine_t *d,uint32_t fx_cost)
+{
+    uint32_t weights[UD_VOICES+UD_FADE_VOICES],mask=0,c0=0,c1=fx_cost;
+    for(uint32_t k=0;k<UD_VOICES+UD_FADE_VOICES;++k){
+        const ud_voice_t *v=k<UD_VOICES?&d->voice[k]:&d->tail[k-UD_VOICES];
+        weights[k]=(!v->active||(!v->started&&v->wait))?0:
+            (v->cfg.model==ENGI_DRUMAC?4u:v->cfg.model==ENGI_DRUMIND?3u:2u)
+            +(v->cfg.fx[3]!=0);
+    }
+    for(;;){
+        uint32_t best=UD_VOICES+UD_FADE_VOICES,w=0;
+        for(uint32_t k=0;k<UD_VOICES+UD_FADE_VOICES;++k)if(weights[k]>w){w=weights[k];best=k;}
+        if(!w)break;
+        weights[best]=0;
+        if(c1<c0){mask|=1u<<best;c1+=w;}else c0+=w;
+    }
+    return mask;
+}
+static void ud_drop_mask(ud_machine_t *d,uint32_t mask)
+{
+    for(uint32_t k=0;k<UD_VOICES+UD_FADE_VOICES;++k)if(mask&(1u<<k)){
+        ud_voice_t *v=k<UD_VOICES?&d->voice[k]:&d->tail[k-UD_VOICES];
+        v->active=0;
+    }
+}
+
 /* Shared edit interface, usable by either the browser or device UI. */
 static uint32_t ud_set(ud_machine_t *d,uint32_t pad,uint32_t layer,uint32_t field,int32_t value)
 {

@@ -2234,6 +2234,10 @@ static volatile int8_t mc_cur = -1;                      /* the part core 1 is i
 static uint8_t mc_mask_last;                             /* the parts core 1 had the last block (MENU > ABOUT, tests) */
 static uint32_t mc_jobs;                                 /* (0.6.72) blocks core 1 rendered parts in (console status) */
 static void mix_part_m(track_t *t, uint32_t n);         /* (below) */
+#if FELUCCA_UNIFIED_DRUMS
+#define MC_UD 0x40u
+static uint32_t ud_mc_mask,ud_mc_last;
+#endif
 #define MC_FX 0x80u                                       /* (0.6.75) mc_job: the buses too */
 static void fx_run(uint32_t n);                          /* (below) */
 static __attribute__((noinline)) void mc_job(uint32_t a)  /* core 1: the buses (MC_FX), the parts of mask a & 0x3F, a >> 8
@@ -2244,11 +2248,16 @@ static __attribute__((noinline)) void mc_job(uint32_t a)  /* core 1: the buses (
         fx_run(n);
     for (i = 0; i < n; i++)
         c1_mix.l[i] = c1_mix.r[i] = c1_mix.c[i] = c1_mix.d[i] = c1_mix.rv[i] = c1_mix.sl[i] = c1_mix.sr[i] = 0;
+#if FELUCCA_UNIFIED_DRUMS
+    if(a&MC_UD)
+        ud_render_range(&ud_device,c1_mix.l,c1_mix.r,c1_mix.c,c1_mix.d,c1_mix.rv,ud_mc_mask);
+#else
     for (i = 0; i < NPART; i++)
         if ((a >> i) & 1u) {
             mc_cur = (int8_t)i;
             mix_part_m(&trk[i], n);
         }
+#endif
     mc_cur = -1;
     prf_blk[PRF_C1] = PRF_T() - t0;                      /* (0.9.14) PROFILE: core 1 busy */
 }
@@ -2502,6 +2511,10 @@ static __attribute__((noinline)) void mix_block(int32_t *out, uint32_t n)   /* (
 {
     uint32_t i, c1m = 0, c1j = 0, t0 = MC_TICKS(), t1;
     int perf;
+#if FELUCCA_UNIFIED_DRUMS
+    uint32_t c1u=0;
+    ud_mc_last=0;
+#endif
     int32_t mg = fx_usb_fixed ? MASTER_FULL : (int32_t)song.master_q12;   /* (USB LEVEL FIXED: MASTER after) */
     for (i = 0; i < n; i++)
         send_c[i] = send_d[i] = send_r[i] = mix_l[i] = mix_r[i] = sl_l[i] = sl_r[i] = 0;
@@ -2531,13 +2544,21 @@ static __attribute__((noinline)) void mix_block(int32_t *out, uint32_t n)   /* (
     }
 #endif
     if (!mc_off && mc_live()) {                         /* (0.6.71) core 1 at its parts meanwhile; (0.6.75) and the buses */
-        c1m = FELUCCA_UNIFIED_DRUMS ? 0 : mc_split(mc_fx_tk + 4u * MC_VW);
+#if FELUCCA_UNIFIED_DRUMS
+        c1u=ud_split_mask(&ud_device,prf.rest_ph<6u?4u:0u);
+        ud_mc_mask=c1u;
+        if((c1u||prf.rest_ph<6u)&&mc_run(mc_job,(c1u?MC_UD:0u)|MC_FX|n<<8))
+            c1j=1;
+        else c1u=0;
+#else
+        c1m = mc_split(mc_fx_tk + 4u * MC_VW);
         if ((c1m || prf.rest_ph < 6u) &&               /* (0.9.16: no parts for it and the buses at rest: no job, the
                                                          * buses' check here, no handshake to wait on) */
             mc_run(mc_job, c1m | MC_FX | n << 8))
             c1j = 1;
         else
             c1m = 0;
+#endif
     }
     t1 = MC_TICKS();
     prf_blk[PRF_SEQ] = t1 - t0;                          /* (0.9.14) PROFILE: the sequencer and the block's set-up */
@@ -2548,7 +2569,7 @@ static __attribute__((noinline)) void mix_block(int32_t *out, uint32_t n)   /* (
      * Distortion is already applied within the layer, before mixing. */
     {
         uint32_t start=MC_TICKS();
-        ud_render_fx(&ud_device,mix_l,mix_r,send_c,send_d,send_r);
+        ud_render_range(&ud_device,mix_l,mix_r,send_c,send_d,send_r,0xffffu&~c1u);
         prf_blk[PRF_T1]=MC_TICKS()-start;
     }
 #else
@@ -2561,11 +2582,21 @@ static __attribute__((noinline)) void mix_block(int32_t *out, uint32_t n)   /* (
         i = (uint32_t)mc_wait();
         prf_blk[PRF_WAIT] = MC_TICKS() - t0;             /* (core 0 idle: core 1 still at its parts or the buses) */
         if (!i) {
+#if FELUCCA_UNIFIED_DRUMS
+            if(c1u)mc_join(n);
+            ud_mc_last=c1u;
+#else
             if (c1m)
                 mc_join(n);
+#endif
             mc_jobs++;
         } else {
             mc_lost();                                  /* (its parts' block and the buses' dropped; one core from here) */
+#if FELUCCA_UNIFIED_DRUMS
+            /* The failed core is held. Its partially updated voices cannot
+             * safely be resumed; preserve core 0's independent voices. */
+            ud_drop_mask(&ud_device,c1u);
+#endif
             for (i = 0; i < n; i++)
                 fx_wet[i] = fx_sl[i] = fx_sr[i] = 0;
         }

@@ -396,6 +396,8 @@ EXPORT void web_ud_render(uint32_t n){
 #if FELUCCA_UNIFIED_DRUMS
 /* Test hooks run inside the single audio-worklet thread; no hardware writes. */
 EXPORT uint32_t web_ud_device_busy(void){return ud_busy(&ud_device);}
+EXPORT void web_ud_device_cores(uint32_t n){mc_host=(n==2);mc_host_v12=(n==2);mc_off=0;}
+EXPORT uint32_t web_ud_device_core_mask(void){return ud_mc_last;}
 EXPORT uint32_t web_ud_device_source(uint32_t source){
     uint32_t n=0;for(uint32_t i=0;i<UD_VOICES;++i)n+=ud_device.voice[i].active&&ud_device.voice[i].source==source;return n;
 }
