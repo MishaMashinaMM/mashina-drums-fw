@@ -8,9 +8,9 @@ const nor=()=>new Uint8Array(e.memory.buffer,e.web_nor(),e.web_nor_size());
 let now=0,link=1;
 function exchange(a){new Uint8Array(e.memory.buffer,e.web_ud_wire_in(),a.length).set(a);let n=e.web_ud_wire_call(a.length,++now,link);return new Uint8Array(e.memory.buffer,e.web_ud_wire_out(),n).slice();}
 const c=new DrumLibraryProtocol(exchange);const cap=await c.connect();assert.equal(cap.user,32);assert.equal(cap.library,32);assert.equal(cap.ready,true);
-const old=await c.read(KIND.CURRENT,0);assert.equal(old.data.length,1164);
+const old=await c.read(KIND.CURRENT,0);assert.equal(old.data.length,4792);
 const empty=await c.read(KIND.KIT,0);assert.ok(empty.data.every(x=>x===0));
-const kit=new Uint8Array(1184);kit[0]=1;kit.set(new TextEncoder().encode('WIRE TEST'),4);kit.set(old.data,20);
+const kit=new Uint8Array(1184);kit[0]=1;kit.set(new TextEncoder().encode('WIRE TEST'),4);kit.set(old.data.subarray(0,1164),20);
 let result=await c.write(KIND.KIT,0,kit,empty.crc);assert.deepEqual(result.data,kit);
 const project=new Uint8Array(152);project[0]=1;project.set(new TextEncoder().encode('P1:A'),8);
 const blankProject=await c.read(KIND.PROJECT,0);await c.write(KIND.PROJECT,0,project,blankProject.crc);
@@ -43,7 +43,7 @@ new Uint8Array(e.memory.buffer,e.web_ud_library_entry(),1184).set(alternate);
 assert.equal(e.web_ud_library_write(0,1),0);
 pre=nor().slice();assert.equal(exchange([5,...p14(t),0x59])[1],RC.STALE);assert.deepEqual(nor(),pre);
 console.log('PASS: stale prepare/commit, missing/out-of-order chunks, timeout and USB reset invalidate staged writes');
-// Current kit update affects runtime only and verifies exact data.
+// Current performance update affects runtime only and verifies exact data.
 e.web_ud_device_set(0,0,12,71);e.web_ud_device_set(0,0,45,16);e.web_ud_device_set(0,0,46,7);const next=await c.read(KIND.CURRENT,0);
 e.web_ud_device_set(0,0,12,0);e.web_ud_device_set(0,0,45,0);e.web_ud_device_set(0,0,46,0);const prior=await c.read(KIND.CURRENT,0);pre=nor().slice();
 await c.write(KIND.CURRENT,0,next.data,prior.crc);
@@ -54,4 +54,4 @@ e.web_ud_device_set(0,0,12,42);
 const part=exchange([2,...p14(token),0,0,112]);assert.equal(part[1],0);
 assert.deepEqual(Array.from(part.slice(7)),pack7(next.data.subarray(0,112)));
 assert.equal(exchange([6,...p14(token)])[1],0);
-console.log('PASS: atomic current-kit snapshot, verified RAM restore without flash writes');
+console.log('PASS: atomic complete-performance snapshot, verified RAM restore without flash writes');

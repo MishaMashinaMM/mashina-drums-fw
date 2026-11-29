@@ -82,12 +82,8 @@ static int uds_validate(void)
     for(uint32_t i=2;i<5;++i)if((int8_t)p[i]<-15||(int8_t)p[i]>15)return 0;
     return 1;
 }
-static void ud_store_load(void)
+static void uds_apply(void)
 {
-    uds_head_t h;
-    if(!flash_ok||!ud_layout_ready){ud_store_status=UDS_ERROR;return;}
-    if(uds_current(&h)<0){ud_store_status=uds_erased(0)&&uds_erased(1)?UDS_EMPTY:UDS_ERROR;return;}
-    if(!uds_validate()){ud_store_status=UDS_ERROR;return;}
     uint32_t f=irq_save();ud_panic(&ud_device);
     for(uint32_t t=0;t<UD_TRACKS;++t){
         const uint8_t *p=ud_store_wire+t*(UD_KIT_WIRE+UDS_META);
@@ -98,7 +94,15 @@ static void ud_store_load(void)
     const uint8_t *p=ud_store_wire+UDS_BYTES-8;
     sys_load=p[0];global_eq_on=p[1];
     for(uint32_t i=0;i<3;++i)global_eq_gain[i]=(int8_t)p[2+i];
-    irq_restore(f);ud_store_status=UDS_LOADED;
+    irq_restore(f);
+}
+static void ud_store_load(void)
+{
+    uds_head_t h;
+    if(!flash_ok||!ud_layout_ready){ud_store_status=UDS_ERROR;return;}
+    if(uds_current(&h)<0){ud_store_status=uds_erased(0)&&uds_erased(1)?UDS_EMPTY:UDS_ERROR;return;}
+    if(!uds_validate()){ud_store_status=UDS_ERROR;return;}
+    uds_apply();ud_store_status=UDS_LOADED;
 }
 static void ud_store_save(void)
 {

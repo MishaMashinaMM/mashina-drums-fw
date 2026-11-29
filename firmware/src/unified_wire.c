@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * MASHINA DRUMS protocol, SysEx F0 7D 46 4C 6E <args> F7.
  * One bounded session, sequential upload, CRC32 and compare-before-write.
- * Current kit writes affect RAM only; persistent slot/project writes are
+ * Current performance writes affect RAM only; persistent slot/project writes are
  * quiet-only. No raw flash, settings or pairing access.
  */
 #if FELUCCA_UNIFIED_DRUMS && FELUCCA_FLASH
@@ -12,7 +12,8 @@
 enum { UDW_CAP,UDW_READ,UDW_GET,UDW_PREPARE,UDW_PUT,UDW_COMMIT,UDW_ABORT };
 enum { UDW_CURRENT,UDW_KIT,UDW_PROJECT };
 enum { UDW_STALE=7,UDW_SESSION=8,UDW_CRC=9 };
-static uint8_t udw_data[UDL_REC] __attribute__((section(".pool"),aligned(4)));
+static uint8_t udw_data[UDS_BYTES] __attribute__((section(".pool"),aligned(4)));
+static uint8_t udw_verify[UDS_BYTES] __attribute__((section(".pool"),aligned(4)));
 static struct {
     uint32_t deadline,expected,desired,link;
     uint16_t token,seq,len,pos;
@@ -25,7 +26,7 @@ static void udw_p14(uint8_t *p,uint32_t n){p[0]=n&127u;p[1]=(n>>7)&127u;}
 static void udw_p32(uint8_t *p,uint32_t n){for(uint32_t i=0;i<5;i++){p[i]=n&127u;n>>=7;}}
 static uint32_t udw_size(uint32_t kind,uint32_t id)
 {
-    if(kind==UDW_CURRENT&&!id)return UD_KIT_WIRE;
+    if(kind==UDW_CURRENT&&!id)return UDS_BYTES;
     if(kind==UDW_KIT&&id<UDL_SLOTS)return UDL_REC;
     if(kind==UDW_PROJECT&&id<UDL_PROJ_COUNT)return UDL_PROJ_REC;
     return 0;
@@ -55,8 +56,8 @@ static int udw_read_record(uint32_t kind,uint32_t id,uint8_t *out)
 {
     if(!udw_size(kind,id))return UDL_INVALID;
     if(kind==UDW_CURRENT){
-        uint32_t f=irq_save();ud_kit_pack(&ud_device.kit,out);irq_restore(f);
-        ud_kit_finish(out);return UDL_OK;
+        uint32_t f=irq_save();uds_pack();irq_restore(f);
+        memcpy(out,ud_store_wire,UDS_BYTES);return UDL_OK;
     }
     if(!flash_ok||!ud_layout_ready)return UDL_LOCKED;
     int rc=kind==UDW_KIT?udl_slot_read(id,out):udl_project_read(id/4,id%4,out);
@@ -80,7 +81,7 @@ static uint32_t udw_reply(const uint8_t *a,uint32_t n,uint8_t *out,uint32_t now,
         out[1]=UDL_OK;out[2]='D';out[3]='R';out[4]=3;
         out[5]=UDL_USER;out[6]=UDL_LIBRARY;out[7]=8;out[8]=4;
         out[9]=UDW_CHUNK;out[10]=flash_ok&&ud_layout_ready;
-        udw_p14(out+11,UDL_REC);udw_p14(out+13,UD_KIT_WIRE);udw_p14(out+15,UDL_PROJ_REC);
+        udw_p14(out+11,UDL_REC);udw_p14(out+13,UDS_BYTES);udw_p14(out+15,UDL_PROJ_REC);
         return 17;
     }
     if(op==UDW_READ){
@@ -97,10 +98,10 @@ static uint32_t udw_reply(const uint8_t *a,uint32_t n,uint8_t *out,uint32_t now,
         /* [op,kind,id,allow-reference-replace,expected CRC5,new CRC5] */
         if(n!=14||!udw_size(a[1],a[2])||a[3]>1||a[8]>15||a[13]>15)return 2;
         if(a[1]!=UDW_CURRENT&&!udl_write_enabled()){out[1]=UDL_LOCKED;return 2;}
-        int rc=udw_read_record(a[1],a[2],udl_entry);out[1]=(uint8_t)rc;
+        int rc=udw_read_record(a[1],a[2],udw_verify);out[1]=(uint8_t)rc;
         if(rc)return 2;
         uint32_t len=udw_size(a[1],a[2]),expected=udw_u32(a+4);
-        if(ud_crc(udl_entry,len)!=expected){out[1]=UDW_STALE;return 2;}
+        if(ud_crc(udw_verify,len)!=expected){out[1]=UDW_STALE;return 2;}
         uint32_t token=udw_open(2,a[1],a[2],now,link);
         udw.expected=expected;udw.desired=udw_u32(a+9);udw.allow=a[3];
         udw_p14(out+2,token);udw_p14(out+4,len);return 6;
@@ -126,19 +127,20 @@ static uint32_t udw_reply(const uint8_t *a,uint32_t n,uint8_t *out,uint32_t now,
         /* Every commit attempt consumes the session. No blind retries. */
         udw.mode=0;
         if(udw.pos!=len||ud_crc(udw_data,len)!=udw.desired){out[1]=UDW_CRC;return 2;}
-        rc=udw_read_record(kind,id,udl_entry);if(rc){out[1]=(uint8_t)rc;return 2;}
-        if(ud_crc(udl_entry,len)!=udw.expected){out[1]=UDW_STALE;return 2;}
+        rc=udw_read_record(kind,id,udw_verify);if(rc){out[1]=(uint8_t)rc;return 2;}
+        if(ud_crc(udw_verify,len)!=udw.expected){out[1]=UDW_STALE;return 2;}
         if(kind==UDW_CURRENT){
-            if(ud_kit_decode(&ud_store_stage,udw_data,len))rc=UDL_INVALID;
-            else{uint32_t f=irq_save();ud_device.kit=ud_store_stage;irq_restore(f);rc=UDL_OK;}
+            memcpy(ud_store_wire,udw_data,UDS_BYTES);
+            if(!uds_validate())rc=UDL_INVALID;
+            else{uds_apply();rc=UDL_OK;}
         }else if(kind==UDW_KIT)rc=udl_slot_write(id,udw_data,allow);
         else rc=udl_project_write(id/4,id%4,udw_data);
         if(!rc){
-            rc=udw_read_record(kind,id,udl_entry);
-            if(!rc&&memcmp(udl_entry,udw_data,len))rc=UDL_IO;
+            rc=udw_read_record(kind,id,udw_verify);
+            if(!rc&&memcmp(udw_verify,udw_data,len))rc=UDL_IO;
         }
         out[1]=(uint8_t)rc;if(rc)return 2;
-        udw_p32(out+2,ud_crc(udl_entry,len));return 7;
+        udw_p32(out+2,ud_crc(udw_verify,len));return 7;
     }
     return 2;
 }
