@@ -71,8 +71,7 @@ static int32_t fm6_bank_slot(int32_t s)
 /* SLOT value s can load: a factory slot, OWN, or a bank slot with a voice */
 static int fm6_slot_ok(int32_t s)
 {
-    int32_t k = fm6_bank_slot(s);
-    return k < 0 ? s >= 0 && s <= (int32_t)FM6_OWN : (int)((fm6_bank_used >> k) & 1u);
+    (void)s; return 0;
 }
 /* (JIANT 0.6.8, "certain syx sounds glitchy and noisy") a voice's output above the level every voice is made for
  * (VOICE_FS, dsp.c: the bus at 2^26) takes the track's trim down so it sits there: DX7 voices with several carriers
@@ -177,13 +176,7 @@ static void fm6_pack(const uint8_t *v, uint8_t *b)
 /* track tr's patch = v (155 bytes, sanitized). Main loop: the ISR takes it at its next block */
 static void fm6_set_patch(uint32_t tr, const uint8_t *v)
 {
-    uint8_t s[FP_SIZE + 1u];
-    tr %= NTRK;
-    memcpy(s, v, FP_SIZE);
-    fm6_sanitize(s);                                /* not in place: fm6_sync must never copy an unsanitized byte */
-    memcpy(fm6_patch[tr], s, FP_SIZE + 1u);
-    RING_PUBLISH();
-    fm6_pgen[tr]++;
+    (void)tr; (void)v;
 }
 
 /* SLOT value s < FM6_NFACTORY: that factory patch into track tr; a bank slot: its voice (0 = loaded; 1 = the bank
@@ -236,62 +229,26 @@ static void fm6_neutral(uint32_t tr)
 
 static void fm6_adopt(uint32_t tr)
 {
-    track_t *t = &trk[tr % NTRK];
-    int32_t s = t->p[P_E7];
-    tr %= NTRK;
-    fm6_own_ok &= (uint8_t)~(1u << tr);
-    if (t->eng_req == ENGI_FM6) {
-        uint8_t v[FP_SIZE + 1u];
-        uint32_t k, f = s >= 0 && s < (int32_t)FM6_NFACTORY ? (uint32_t)s : 0u;
-        for (k = 0; k < FM6_NFACTORY; k++) {
-            fm6_unpack(FM6_FACTORY[(f + k) % FM6_NFACTORY], v);
-            if (!memcmp(v, fm6_patch[tr], FP_SIZE))
-                break;
-        }
-        s = k < FM6_NFACTORY ? (int32_t)((f + k) % FM6_NFACTORY) : (int32_t)FM6_OWN;
-        t->p[P_E7] = (int16_t)s;
-    }
-    fm6_slot[tr] = (uint8_t)s;
+    (void)tr;
 }
 
 /* a factory sound load put a SLOT value in (a preset, an engine change): its patch (OWN: the patch stays) */
 static void fm6_track_loaded(const track_t *t)
 {
-    uint32_t tr = (uint32_t)(t - trk);
-    if (tr < NTRK && t->eng_req == ENGI_FM6) {
-        fm6_own_ok &= (uint8_t)~(1u << tr);
-        if (t->p[P_E7] >= 0 && t->p[P_E7] < (int32_t)FM6_NFACTORY)
-            fm6_load_slot(tr, (uint32_t)t->p[P_E7]);
-        else
-            fm6_adopt(tr);
-    }
+    (void)t;
 }
 
 /* (0.6.46) INIT SOUND / NEW PROJECT: track t the init voice (OP1 alone at 99, the rates at 99: a plain sine) as its
  * own patch (SLOT OWN), nothing kept aside */
 static void fm6_init_voice(track_t *t)
 {
-    uint8_t v[FP_SIZE + 1u];
-    uint32_t tr = (uint32_t)(t - trk);
-    if (tr >= NTRK || t->eng_req != ENGI_FM6)
-        return;
-    fm6_unpack(FM6_INIT, v);
-    fm6_set_patch(tr, v);
-    fm6_own_ok &= (uint8_t)~(1u << tr);
-    fm6_slot[tr] = FM6_OWN;
-    t->p[P_E7] = FM6_OWN;
+    (void)t;
 }
 
 /* power-on: every track the init voice (what a project stores for the tracks that never played FM6) */
 static void fm6_init(void)
 {
-    uint8_t v[FP_SIZE + 1u];
-    uint32_t tr;
-    fm6_unpack(FM6_INIT, v);
-    for (tr = 0; tr < NTRK; tr++) {
-        fm6_set_patch(tr, v);
-        fm6_slot[tr] = 0xFFu;
-    }
+    /* No melodic patch runtime in MASHINA DRUMS. */
 }
 
 /* main loop: SLOT turned (a knob, the editor, MIDI, motion) -> that factory patch or bank voice; from OWN the own
@@ -299,33 +256,7 @@ static void fm6_init(void)
  * MIDI CC) is refused: SLOT goes back to what it was, nothing loads */
 static void fm6_poll(void)
 {
-    uint32_t tr, bit;
-    for (tr = 0; tr < NTRK; tr++) {
-        int32_t s = trk[tr].p[P_E7];
-        if (trk[tr].eng_req != ENGI_FM6 || s == fm6_slot[tr])
-            continue;
-        bit = 1u << tr;
-        if (s < 0 || (s >= (int32_t)FM6_NFACTORY && fm6_bank_slot(s) < 0)) {   /* OWN */
-            if (fm6_own_ok & bit) {
-                uint8_t v[FP_SIZE + 1u];
-                fm6_unpack(fm6_own[tr], v);
-                fm6_set_patch(tr, v);
-            }
-            fm6_own_ok &= (uint8_t)~bit;
-            fm6_slot[tr] = FM6_OWN;
-            if (s != FM6_OWN)
-                trk[tr].p[P_E7] = FM6_OWN;
-            continue;
-        }
-        if (fm6_slot[tr] == FM6_OWN && !(fm6_own_ok & bit) && fm6_slot_ok(s)) {
-            fm6_pack(fm6_patch[tr], fm6_own[tr]);
-            fm6_own_ok |= (uint8_t)bit;
-        }
-        if (fm6_load_slot(tr, (uint32_t)s))                  /* a bank slot without a voice: SLOT back */
-            trk[tr].p[P_E7] = (int16_t)(fm6_slot[tr] <= FM6_OWN + FM6_NBANK ? fm6_slot[tr] : FM6_OWN);
-        else if (fm6_bank_slot(s) >= 0)
-            fm6_neutral(tr);                                 /* (a bank voice: as its file has it) */
-    }
+    /* Retired. */
 }
 
 /* -------------------------------------------------------------- macros --- */

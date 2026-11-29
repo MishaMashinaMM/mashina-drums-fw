@@ -257,13 +257,6 @@ static int library_sound_load(uint32_t slot)
             if (!param_kept(i)) t->p[i] = v[i];
         t->preset = 0;
         fm1_irq_on();
-        if (r->engine == ENGI_FM6) {
-            uint8_t pk[FM6_PACKED], values[FP_SIZE + 1u];
-            upf_pk_get(library_record + sizeof(up_rec_t), pk);
-            fm6_unpack(pk, values);
-            fm6_set_patch((uint32_t)(t - trk), values);
-            fm6_adopt((uint32_t)(t - trk));
-        }
         if (upd_engine(r->engine))
             upd_track_load_data(t, r, library_record + sizeof(up_rec_t),
                                 library_record[LIB_ENTRY - 1u] == UPD_FMT);

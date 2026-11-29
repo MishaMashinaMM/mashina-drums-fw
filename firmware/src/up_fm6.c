@@ -181,18 +181,10 @@ static uint32_t upf_migrate(const fm6_bank_t *b)
 static void upf_boot(void)                       /* up_boot, after the user preset banks */
 {
 #if FELUCCA_FLASH
-    st_hdr_t h;
     if (flash_ok && st_load(OBJ_UPFM6, &upf, sizeof upf) == (int)sizeof upf && upf_valid(&upf))
         return;
-    upf_empty();
-    if (flash_ok && st_current(OBJ_FM6BANK, &h) >= 0 && h.len == sizeof(fm6_bank_t) &&
-        fm6_bank_valid((const fm6_bank_t *)st_buf)) {
-        upf_migrate((const fm6_bank_t *)st_buf);   /* (st_buf holds the bank until upf_save) */
-        upf_save();
-    }
-#else
-    upf_empty();
 #endif
+    upf_empty(); /* Retain the drum sidecar store, never migrate melodic patches. */
 }
 
 /* up_load: track t (its values just loaded from slot k) gets the record's patch; without one, as before 1.0.3:

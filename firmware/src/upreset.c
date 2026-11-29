@@ -272,8 +272,7 @@ static void up_boot(void)                      /* persist_boot: the banks from f
     for (b = 0; b < UP_SLOTS / UP_PER_BANK; b++)
         up_bank_check(b, flash_ok ? st_load(OBJ_UPRESET0 + b, &up_bank[b], sizeof up_bank[b]) : -1);
 #endif
-    upf_boot();                                  /* (after the banks: it may move the retired FM6 bank's patches) */
-    fvb_boot();                                  /* FM6's voice bank: a staged one finished, its voices */
+    upf_boot(); /* shared USER drum companion storage; no FM6 voice-bank boot */
 #ifdef FELUCCA_FAVORITES
     for (uint32_t k = 0; k < UP_SLOTS; k++)
         if (!up_used(k)) favorite_set(NENGINES, k, 0);
@@ -404,8 +403,7 @@ static int up_store(uint32_t k, const char *name)
     {
         int rc = up_put(k, &r);                         /* the record first, then its FM6 patch (up_fm6.c) */
         if (rc == 0 || rc == 3) {
-            int u = r.engine == ENGI_FM6 ? upf_store(k, (uint32_t)(TSEL - trk)) :
-                    upd_engine(r.engine) ? upd_store(k, TSEL) : 0;
+            int u = upd_engine(r.engine) ? upd_store(k, TSEL) : 0;
             if (u == 2) rc = 2;
         }
 #if defined(FELUCCA_PROJECT_REFS) && FELUCCA_PROJECT_REFS
@@ -464,7 +462,6 @@ static int up_load(uint32_t k)
                 t->p[i] = v[i];
         t->preset = 0;
         fm1_irq_on();
-        upf_track_load(t, k);                           /* FM6: the preset's own patch (up_fm6.c) */
         upd_track_load(t, k);                          /* DRUM-AC/IND/LAB: restore independent full kit */
         if (eng_gone(r->engine))                        /* a retired engine (core.h): ANALOG's first preset */
             set_engine_of(t, ENGI_PHYS_TO);

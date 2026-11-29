@@ -2152,7 +2152,7 @@ static void project_capture(project_t *p)
         p->t[i].engine = trk[i].eng_req;
         p->t[i].preset = trk[i].preset;
         memcpy(p->t[i].step, trk[i].step, sizeof trk[i].step);
-        fm6_pack(fm6_patch[i], p->fm6[i]);
+        memcpy(p->fm6[i], FM6_INIT, FM6_PACKED); /* reserved legacy field */
     }
     p->rx_on = 1u;
     for (i = 0; i < 6u; i++) p->rx[i] = (uint8_t)midi_rx_channel(i);
@@ -2464,12 +2464,6 @@ static void sound_put(project_t *p, uint32_t k)
     for (i = 0; i < P_COUNT; i++)
         if (!param_kept(i))
             t->p[i] = (int16_t)param_fit(param_desc_of(e, i), s->p[i]);
-    {
-        uint8_t v[FP_SIZE + 1u];
-        fm6_unpack(p->fm6[k % NTRK], v);
-        fm6_set_patch(k % NTRK, v);
-        fm6_adopt(k % NTRK);
-    }
     if (e == ENGI_DRUM) {
         memcpy(dx_kit, dx_kit_ok(p->dx) ? p->dx : DX_KIT_DEF, sizeof dx_kit);
         memcpy(dx_kit12, p->dx12, sizeof dx_kit12);
@@ -2732,12 +2726,6 @@ static int project_restore_runtime(const project_t *input)
         t->preset = (uint8_t)(ENGINES[e]->npresets ? (s->preset >= PROJ_DEF_KEEP ? 0u : s->preset) % ENGINES[e]->npresets : 0u);
         memcpy(t->step, s->step, sizeof t->step);
         proj_steps(t->step, e);
-        {   /* the project's own FM6 patch, never reloaded from SLOT: F n if it is that factory patch, else OWN */
-            uint8_t v[FP_SIZE + 1u];
-            fm6_unpack(p->fm6[k], v);
-            fm6_set_patch(k, v);
-            fm6_adopt(k);
-        }
     }
     for (k = 0; k < NTRK; k++) {                       /* Stage 20B: independent DRUM-LAB patches */
         uint32_t lane;
@@ -3501,7 +3489,6 @@ static uint32_t autosave_sig(void)
         h = as_mix(h, &t->eng_req, 1);
         h = as_mix(h, &t->preset, 1);
         h = as_mix(h, t->step, sizeof t->step);
-        h = as_mix(h, fm6_patch[i], sizeof fm6_patch[i]);
     }
     for (i = 0; i < G_COUNT; i++)
         if (i != G_SLOT && i != G_LOAD && i != G_SAVE) {

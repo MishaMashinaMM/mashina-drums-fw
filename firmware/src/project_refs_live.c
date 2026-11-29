@@ -28,8 +28,6 @@ static uint32_t mpr_current_sound_hash(const track_t *t)
             int16_t v=motion_base_value(t,i);
             h=mpr_hash_bytes(h,&v,sizeof v);
         }
-    if(t->eng_req==ENGI_FM6)
-        h=mpr_hash_bytes(h,fm6_patch[k],sizeof fm6_patch[k]);
     if(t->eng_req==ENGI_DRUM){
         h=mpr_hash_bytes(h,dx_kit,sizeof dx_kit);
         h=mpr_hash_bytes(h,dx_kit12,sizeof dx_kit12);
