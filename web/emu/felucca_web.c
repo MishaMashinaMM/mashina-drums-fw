@@ -629,36 +629,20 @@ EXPORT const char *web_gen_last(void) { return ""; }
 EXPORT uint32_t web_gen_count(void) { return 0u; }
 EXPORT const char *web_gen_name(uint32_t i) { (void)i; return ""; }
 
-/* for the test and the bench (web/emu/emu_test.mjs), a heavy song straight into the tracks (as hostsim's
- * renders set them): T1 FM6 PAD, T2 TRIO (its first preset; PHYS, retired in TONIC, was here), T3 VOICE CHOIR AAH (GRAIN, retired in JIANT, was here), 4-note chords on all 16
- * steps, held; T4 DRUM, kick snare and hats. PLAY is the page's (or the test's) to press */
+/* Live-only stress fixture: all six tracks use percussion engines. */
 EXPORT void web_test_heavy(void)
 {
-    static const uint8_t ENG[3][2] = {{12, 4}, {6, 0}, {5, 0}};   /* (JIANT: VOICE CHOIR where GRAIN was) */
-    static const uint8_t CH[4][4] = {{48, 55, 60, 64}, {45, 52, 57, 60}, {41, 48, 53, 57}, {43, 50, 55, 59}};
-    uint32_t p, i;
-    for (p = 0; p < 3u; p++) {
+    static const uint8_t ENG[NTRK] = {ENGI_DRUM, ENGI_DRUMLAB, ENGI_DRUMAC, ENGI_DRUMIND, ENGI_DRUMLAB, ENGI_DRUMAC};
+    uint32_t p;
+    for (p = 0; p < NTRK; p++) {
         track_t *t = &trk[p];
-        host_preset(t, ENG[p][0], ENG[p][1]);
-        t->p[P_VOICE] = V_POLY;
-        t->p[P_SUS] = 127;
-        for (i = 0; i < 16u; i++) {
-            uint8_t n[4], k;
-            for (k = 0; k < 4u; k++)
-                n[k] = (uint8_t)(CH[i / 4u][k] + 12u * p);
-            put_step(t, i, 4, n, ST_NOTE, 0);
-        }
-    }
-    host_drums(&trk[3]);
-    for (i = 0; i < 16u; i++) {
-        uint8_t n[4];
-        uint32_t k = 0;
-        if (i % 4u == 0u)
-            n[k++] = 36;
-        if (i == 4u || i == 12u)
-            n[k++] = 38;
-        n[k++] = i % 2u ? 42 : 46;
-        put_step(&trk[3], i, k, n, ST_NOTE, 0);
+        set_engine_of(t, ENG[p]);
+        t->engine = t->eng_req;
+        t->xf_on = 0;
+        t->p[P_MUTE] = 0;
+        trk_note_on(t, 36, 110);
+        trk_note_on(t, 38, 110);
+        trk_note_on(t, 42, 100);
     }
     ui.force = 1;
 }
@@ -677,8 +661,9 @@ EXPORT uint32_t web_drum_pad_note(uint32_t lane)
     if (ti >= NPART || lane >= 12u) return 255u;
     if (trk[ti].eng_req == ENGI_DRUM)
         return drum_midi_custom[ti] ? drum_midi_note[ti][lane] : DRUM_NOTE12[lane];
-    if (trk[ti].eng_req == ENGI_DRUMLAB)
-        return drumlab_midi_custom[ti] ? drumlab_midi_note[ti][lane] : 36u + lane;
+    if (trk[ti].eng_req == ENGI_DRUMLAB || trk[ti].eng_req == ENGI_DRUMIND || trk[ti].eng_req == ENGI_DRUMAC)
+        return drumlab_midi_custom[ti] ? drumlab_midi_note[ti][lane] :
+               (trk[ti].eng_req == ENGI_DRUMAC ? AC_NOTES[lane] : 36u + lane);
     return 255u;
 }
 EXPORT uint32_t web_drum_selected_track(void) { return song.sel; }
