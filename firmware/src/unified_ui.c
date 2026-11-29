@@ -156,6 +156,70 @@ static void udg_activity_draw(int full)
         udg_activity[i]=active;
     }
 }
+/* Shared GLO meter palette: orange signal, white readout, visible track. */
+#define UDG_METER_BG RGB(52,52,52)
+#define UDG_METER_FG RGB(255,153,0)
+#define UDG_CARD_BG RGB(30,30,30)
+static void udg_round(uint32_t x,uint32_t y,uint32_t w,uint32_t h,uint16_t color)
+{
+    /* Four-pixel stepped radius, identical on LCD and web framebuffer. */
+    lcd_fill(x+3,y,w-6,1,color);
+    lcd_fill(x+1,y+1,w-2,2,color);
+    lcd_fill(x,y+3,w,h-6,color);
+    lcd_fill(x+1,y+h-3,w-2,2,color);
+    lcd_fill(x+3,y+h-1,w-6,1,color);
+}
+static void udg_icon_rect(uint32_t x,uint32_t y,uint32_t w,uint32_t h)
+{
+    for(uint32_t j=0;j<h;++j)for(uint32_t i=0;i<w;++i)
+        cv_pset(x+i,y+j,UDG_METER_FG);
+}
+static void udg_sys_card(uint32_t k,const char *label)
+{
+    uint32_t x=4+k*78;
+    udg_round(x,42,76,136,RGB(67,67,67));
+    udg_round(x+1,43,74,134,UDG_CARD_BG);
+    udg_round(x+18,54,40,40,RGB(48,48,48));
+    cv_begin(32,32,RGB(48,48,48));
+    if(k==0){ /* LOAD: three outline slider controls */
+        for(uint32_t i=0;i<3;++i){
+            uint32_t a=6+i*10,b=6+(i==1?14:i==2?7:0);
+            udg_icon_rect(a,4,2,24);
+            udg_icon_rect(a-3,b,8,2);
+            udg_icon_rect(a-3,b+2,2,5);
+            udg_icon_rect(a+3,b+2,2,5);
+            udg_icon_rect(a-3,b+7,8,2);
+        }
+    }else if(k==1){ /* CPU: chip outline and pins */
+        udg_icon_rect(8,8,16,2);udg_icon_rect(8,22,16,2);
+        udg_icon_rect(8,10,2,12);udg_icon_rect(22,10,2,12);
+        for(uint32_t i=0;i<3;++i){
+            uint32_t a=10+i*5;
+            udg_icon_rect(a,3,2,5);udg_icon_rect(a,24,2,5);
+            udg_icon_rect(3,a,5,2);udg_icon_rect(24,a,5,2);
+        }
+        udg_icon_rect(13,13,6,2);udg_icon_rect(13,17,6,2);
+    }else{ /* POLY: three overlapping voice/wave traces */
+        for(uint32_t i=0;i<3;++i){
+            uint32_t y=5+i*9;
+            udg_icon_rect(3,y+3,5,2);udg_icon_rect(8,y,2,5);
+            udg_icon_rect(10,y,4,2);udg_icon_rect(14,y,2,7);
+            udg_icon_rect(16,y+5,5,2);udg_icon_rect(21,y+2,2,5);
+            udg_icon_rect(23,y+2,6,2);
+        }
+    }
+    cv_blit(x+22,58);
+    udg_text(x+2,105,72,&AF_S,label,T_TEXT,UDG_CARD_BG);
+}
+static void udg_sys_values(void)
+{
+    char b[32];
+    udg_text(6,134,72,&AF_M,N_LOAD[udg_load],T_TEXT,UDG_CARD_BG);
+    fmt_int(b,song.cpu_q8*100u/256u);str_cpy(b+str_len(b),"%",2);
+    udg_text(84,134,72,&AF_M,b,T_TEXT,UDG_CARD_BG);
+    fmt_int(b,ud_busy(&ud_device));str_cpy(b+str_len(b),"/",2);fmt_int(b+str_len(b),voice_cap());
+    udg_text(162,134,72,&AF_M,b,T_TEXT,UDG_CARD_BG);
+}
 static void udg_draw(void)
 {
     uint32_t full=ud_ui_dirty||ui.force;ud_ui_dirty=0;ui.force=0;
@@ -196,10 +260,7 @@ static void udg_draw(void)
     if(!full&&udg_page==UDG_MIX){udg_activity_draw(0);return;}
     if(!full&&udg_page!=UDG_SYS)return;
     if(!full&&udg_page==UDG_SYS){
-        fmt_int(b,song.cpu_q8*100u/256u);str_cpy(b+str_len(b),"%",2);
-        udg_text(60,83,60,&AF_M,b,T_VALUE,0);
-        fmt_int(b,ud_busy(&ud_device));str_cpy(b+str_len(b),"/",2);fmt_int(b+str_len(b),voice_cap());
-        udg_text(120,83,60,&AF_M,b,T_VALUE,0);return;
+        udg_sys_values();return;
     }
     lcd_fill(0,0,240,240,0);
     if(udg_page==UDG_MIX||udg_page==UDG_TUNE){
@@ -237,23 +298,23 @@ static void udg_draw(void)
              * K1..K4 bank; numbers above and exact percentages below. */
             for(uint32_t i=0;i<16;++i){
                 uint32_t x=2+i*15,active=i/4==udg_group,h=t->pad[i]*112u/100u;
-                uint16_t ink=active?T_ACCENT:T_TEXT;
+                uint16_t ink=active?UDG_METER_FG:T_TEXT;
                 fmt_int(b,i+1);udg_text(x,32,14,&AF_S,b,ink,0);
-                lcd_fill(x+2,54,10,112,RGB(35,35,35));
-                if(h)lcd_fill(x+2,166-h,10,h,active?T_ACCENT:T_DIM);
-                if(active){lcd_fill(x,51,14,1,T_ACCENT);lcd_fill(x,168,14,1,T_ACCENT);}
+                lcd_fill(x+2,54,10,112,UDG_METER_BG);
+                if(h)lcd_fill(x+2,166-h,10,h,UDG_METER_FG);
+                if(active){lcd_fill(x,51,14,1,UDG_METER_FG);lcd_fill(x,168,14,1,UDG_METER_FG);}
             }
             for(uint32_t k=0;k<4;++k){
                 uint32_t p=udg_group*4+k;fmt_int(b,t->pad[p]);str_cpy(b+str_len(b),"%",2);
-                udg_text(k*60,184,60,&AF_M,b,T_VALUE,0);
+                udg_text(k*60,184,60,&AF_M,b,T_TEXT,0);
             }
         }else if(udg_page==UDG_SEND){
             static const char *const n[]={"DIST","CHOR","DLY","REV"};
             for(uint32_t k=0;k<4;++k){
                 uint32_t x=k*60,h=t->fx[k]*112u/100u;
                 udg_text(x,34,60,&AF_S,n[k],T_TEXT,0);
-                fmt_int(b,t->fx[k]);str_cpy(b+str_len(b),"%",2);udg_text(x,56,60,&AF_M,b,T_VALUE,0);
-                lcd_fill(x+12,86,36,112,RGB(35,35,35));if(h)lcd_fill(x+12,198-h,36,h,T_ACCENT);
+                fmt_int(b,t->fx[k]);str_cpy(b+str_len(b),"%",2);udg_text(x,56,60,&AF_M,b,T_TEXT,0);
+                lcd_fill(x+12,86,36,112,UDG_METER_BG);if(h)lcd_fill(x+12,198-h,36,h,UDG_METER_FG);
             }
         }else if(udg_page==UDG_EQ){
             static const char *const n[]={"LOW","MID","HIGH"};
@@ -261,16 +322,14 @@ static void udg_draw(void)
             for(uint32_t k=0;k<3;++k){
                 uint32_t x=k*80;int32_t v=global_eq_gain[k],h=(v<0?-v:v)*56/15;
                 udg_text(x,33,80,&AF_M,n[k],T_TEXT,0);
-                udg_num(b,v,1);str_cpy(b+str_len(b),"dB",3);udg_text(x,56,80,&AF_M,b,T_VALUE,0);
-                lcd_fill(x+16,85,48,112,RGB(35,35,35));
-                if(h)lcd_fill(x+16,v>0?141-h:141,48,h,global_eq_on?T_ACCENT:T_DIM);
+                udg_num(b,v,1);str_cpy(b+str_len(b),"dB",3);udg_text(x,56,80,&AF_M,b,T_TEXT,0);
+                lcd_fill(x+16,85,48,112,UDG_METER_BG);
+                if(h)lcd_fill(x+16,v>0?141-h:141,48,h,global_eq_on?UDG_METER_FG:RGB(128,82,24));
                 lcd_fill(x+10,140,60,1,T_TEXT);
             }
         }else if(udg_page==UDG_SYS){
-            udg_text(0,45,60,&AF_S,"LOAD",T_TEXT,0);udg_text(60,45,60,&AF_S,"CPU",T_TEXT,0);udg_text(120,45,60,&AF_S,"POLY",T_TEXT,0);
-            udg_text(0,83,60,&AF_M,N_LOAD[udg_load],T_VALUE,0);
-            fmt_int(b,song.cpu_q8*100u/256u);str_cpy(b+str_len(b),"%",2);udg_text(60,83,60,&AF_M,b,T_VALUE,0);
-            fmt_int(b,ud_busy(&ud_device));str_cpy(b+str_len(b),"/",2);fmt_int(b+str_len(b),voice_cap());udg_text(120,83,60,&AF_M,b,T_VALUE,0);
+            udg_sys_card(0,"LOAD");udg_sys_card(1,"CPU");udg_sys_card(2,"POLY");
+            udg_sys_values();
         }
     }
     udg_footer();
