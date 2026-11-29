@@ -30,7 +30,7 @@
     "macroTitle": "Live MIDI control",
     "macro": "32 MIDI CC macros, MIDI Learn and live commands for adjusting and varying sounds from an external controller.",
     "mixTitle": "Mixer, EQ and performance interface",
-    "mix": "Six-track live mixer, shared three-band EQ, streamlined orange-and-gray controls and a quick panic function.",
+    "mix": "Six-track live mixer, shared three-band EQ, streamlined red-orange-and-gray controls and a quick panic function.",
     "safetyTitle": "Before flashing",
     "safety": "Installing from another firmware or incompatible older MASHINA version clears saved sounds, projects and settings automatically. Save anything you want to keep first. Compatible updates retain data.",
     "readManual": "Read the MASHINA user manual",

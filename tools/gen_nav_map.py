@@ -64,7 +64,7 @@ def parse():
 
 # ------------------------------------------------------------------------------------------- the words ---
 K = ['#8A6CFF', '#FFD23C', '#5874FF', '#FF4B4B']       # COLORS skin, JIANT palette: KNOB 1..4 (gen_ui_palettes KNOBS)
-ORANGE, VIOLET = '#FF7A00', '#B870FF'
+ORANGE, VIOLET = '#f2420c', '#B870FF'
 TXT, MID, DIM, FAINT = '#F4F1EA', '#A39D99', '#6A6470', '#2B2833'
 CARD, RAISE, BG = '#0A090E', '#131218', '#000000'
 
@@ -305,7 +305,7 @@ def signature(sv, ox, oy, sc):
     src = (R / 'firmware/src/ui_signature.h').read_text()
     nums = [int(x) for x in re.findall(r'\b\d+\b', src.split('{', 1)[1])]
     pts = [(nums[i], nums[i + 1]) for i in range(0, len(nums) - 1, 2)]
-    heat = ['#00D2FF', '#5A3CFF', '#B432E6', '#F02832', '#FF7A00', '#FFD700']
+    heat = ['#00D2FF', '#5A3CFF', '#B432E6', '#F02832', '#f2420c', '#FFD700']
     n = len(pts)
     for i in range(n - 1):
         if pts[i + 1][1] & 128: continue
@@ -459,7 +459,7 @@ def build(lang, keys):
     hue = [K[0], K[1], K[2], K[3], ORANGE, '#FFD700', '#F02832']
     for i in range(60):                                 # the heat rule (gen_readme_hero.py's)
         t = i / 59 * 4; k = min(3, int(t))
-        sv.rrect(M + i * (W - 2 * M) / 60, y, (W - 2 * M) / 60 + .5, 3, 0, fill=mix(['#5A3CFF', '#B432E6', '#F02832', '#FF7A00', '#FFD700'][k], ['#5A3CFF', '#B432E6', '#F02832', '#FF7A00', '#FFD700'][k + 1], t - k))
+        sv.rrect(M + i * (W - 2 * M) / 60, y, (W - 2 * M) / 60 + .5, 3, 0, fill=mix(['#5A3CFF', '#B432E6', '#F02832', '#f2420c', '#FFD700'][k], ['#5A3CFF', '#B432E6', '#F02832', '#f2420c', '#FFD700'][k + 1], t - k))
     y += 26
     # ---- the sections, row by row
     for row in ROWS:
