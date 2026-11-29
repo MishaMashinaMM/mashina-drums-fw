@@ -1,56 +1,126 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * Current kit: previously unassigned DA000/DB000 A/B sectors.
- * Existing hardware write gate and header-last transaction remain in force.
- * Never automatically erase foreign or unknown data.
+ * Complete current performance: two redundant 8 KiB banks at CC000/D0000
+ * (A=CC000..CDFFF, B=CE000..CFFFF). Header committed last.
+ * The portable individual kit format is unchanged.
  */
 #if FELUCCA_UNIFIED_DRUMS
 static uint8_t ud_store_req,ud_store_status;
 enum { UDS_IDLE,UDS_WAIT,UDS_SAVED,UDS_LOADED,UDS_EMPTY,UDS_ERROR,UDS_FOREIGN };
 static void ud_store_request(uint32_t op){ud_store_req=(uint8_t)op;ud_store_status=UDS_WAIT;}
 #if FELUCCA_FLASH
-static uint8_t ud_store_wire[UD_KIT_WIRE];
+#define UDS_BASE 0xCC000u
+#define UDS_BANK 0x2000u
+#define UDS_META 32u
+#define UDS_BYTES (UD_TRACKS*(UD_KIT_WIRE+UDS_META)+8u)
+#define UDS_MAGIC 0x31504655u
+_Static_assert(UDS_BYTES+256u<=UDS_BANK,"performance fits two sectors");
+typedef struct {uint32_t magic,seq,len,crc,hcrc;} uds_head_t;
+static uint8_t ud_store_wire[UDS_BYTES] __attribute__((aligned(4)));
 static ud_kit_t ud_store_stage;
-static int ud_store_erased(uint32_t copy)
+static uint32_t uds_addr(uint32_t c){return UDS_BASE+c*UDS_BANK;}
+static int uds_erased(uint32_t c)
 {
     uint8_t b[128];
-    for(uint32_t off=0;off<ST_SECTOR;off+=sizeof b){
-        if(st_read(st_sector(OBJ_UD_KIT,copy)+off,b,sizeof b))return 0;
-        for(uint32_t i=0;i<sizeof b;++i)if(b[i]!=255)return 0;
+    for(uint32_t o=0;o<UDS_BANK;o+=sizeof b){
+        if(st_read(uds_addr(c)+o,b,sizeof b))return 0;
+        for(uint32_t k=0;k<sizeof b;++k)if(b[k]!=255)return 0;
     }
     return 1;
 }
-static int ud_store_owned(uint32_t copy)
+static int uds_valid(uint32_t c,uds_head_t *h)
 {
-    st_hdr_t h;uint8_t magic[4];
-    if(!st_head(OBJ_UD_KIT,copy,&h))return 1;
-    if(st_read(st_sector(OBJ_UD_KIT,copy)+ST_PAYLOAD_OFF,magic,4))return 0;
-    return !memcmp(magic,"UDK1",4)||!memcmp(magic,"UDK2",4)||!memcmp(magic,"UDK3",4);
+    if(st_read(uds_addr(c),h,sizeof *h)||h->magic!=UDS_MAGIC||h->len!=UDS_BYTES||
+       h->hcrc!=st_crc32(h,sizeof *h-4u))return 0;
+    return !st_read(uds_addr(c)+256u,ud_store_wire,UDS_BYTES)&&st_crc32(ud_store_wire,UDS_BYTES)==h->crc;
+}
+static int uds_current(uds_head_t *h)
+{
+    uds_head_t a,b;int va=uds_valid(0,&a),vb=uds_valid(1,&b);
+    if(!va&&!vb)return -1;
+    int c=vb&&(!va||(b.seq!=a.seq&&b.seq-a.seq<0x80000000u))?1:0;
+    return uds_valid(c,h)?c:-1;
+}
+static void uds_meta_pack(const udg_track_t *r,uint8_t *p)
+{
+    memset(p,0,UDS_META);
+    p[0]=r->rx;p[1]=r->level;p[2]=r->delay;
+    p[3]=(uint8_t)r->pan;p[4]=(uint8_t)r->trn;p[5]=(uint8_t)r->fine;
+    memcpy(p+6,r->fx,4);memcpy(p+10,r->pad,16);
+}
+static int uds_meta_valid(const uint8_t *p)
+{
+    if(p[0]>16||p[1]>127||p[2]>50||(int8_t)p[3]<-64||(int8_t)p[3]>64||
+       (int8_t)p[4]<-36||(int8_t)p[4]>36||(int8_t)p[5]<-50||(int8_t)p[5]>50)return 0;
+    for(uint32_t i=6;i<26;++i)if(p[i]>100)return 0;
+    for(uint32_t i=26;i<UDS_META;++i)if(p[i])return 0;
+    return 1;
+}
+static void uds_meta_load(udg_track_t *r,const uint8_t *p)
+{
+    r->rx=p[0];r->level=p[1];r->delay=p[2];r->pan=(int8_t)p[3];r->trn=(int8_t)p[4];r->fine=(int8_t)p[5];
+    memcpy(r->fx,p+6,4);memcpy(r->pad,p+10,16);
+}
+static void uds_pack(void)
+{
+    for(uint32_t t=0;t<UD_TRACKS;++t){
+        uint8_t *p=ud_store_wire+t*(UD_KIT_WIRE+UDS_META);
+        ud_kit_pack(ud_track_kit(&ud_device,t),p);ud_kit_finish(p);
+        uds_meta_pack(&ud_device.tracks[t],p+UD_KIT_WIRE);
+    }
+    uint8_t *p=ud_store_wire+UDS_BYTES-8;
+    memset(p,0,8);p[0]=sys_load;p[1]=global_eq_on;
+    for(uint32_t i=0;i<3;++i)p[2+i]=(uint8_t)global_eq_gain[i];
+}
+static int uds_validate(void)
+{
+    for(uint32_t t=0;t<UD_TRACKS;++t){
+        const uint8_t *p=ud_store_wire+t*(UD_KIT_WIRE+UDS_META);
+        if(ud_kit_decode(&ud_store_stage,p,UD_KIT_WIRE)||!uds_meta_valid(p+UD_KIT_WIRE))return 0;
+    }
+    const uint8_t *p=ud_store_wire+UDS_BYTES-8;
+    if(p[0]>LOAD_ECO||p[1]>1||p[5]||p[6]||p[7])return 0;
+    for(uint32_t i=2;i<5;++i)if((int8_t)p[i]<-15||(int8_t)p[i]>15)return 0;
+    return 1;
 }
 static void ud_store_load(void)
 {
-    int n=flash_ok?st_load(OBJ_UD_KIT,ud_store_wire,sizeof ud_store_wire):-1;
-    if(n<0){ud_store_status=UDS_EMPTY;return;}
-    if(ud_kit_decode(&ud_store_stage,ud_store_wire,(uint32_t)n)){ud_store_status=UDS_ERROR;return;}
-    uint32_t f=irq_save();ud_panic(&ud_device);ud_device.kit=ud_store_stage;irq_restore(f);
-    ud_store_status=UDS_LOADED;
+    uds_head_t h;
+    if(!flash_ok||!ud_layout_ready){ud_store_status=UDS_ERROR;return;}
+    if(uds_current(&h)<0){ud_store_status=uds_erased(0)&&uds_erased(1)?UDS_EMPTY:UDS_ERROR;return;}
+    if(!uds_validate()){ud_store_status=UDS_ERROR;return;}
+    uint32_t f=irq_save();ud_panic(&ud_device);
+    for(uint32_t t=0;t<UD_TRACKS;++t){
+        const uint8_t *p=ud_store_wire+t*(UD_KIT_WIRE+UDS_META);
+        /* All records already validated. Decode direct, no second RAM copy. */
+        ud_kit_decode(ud_track_kit(&ud_device,t),p,UD_KIT_WIRE);
+        uds_meta_load(&ud_device.tracks[t],p+UD_KIT_WIRE);
+    }
+    const uint8_t *p=ud_store_wire+UDS_BYTES-8;
+    sys_load=p[0];global_eq_on=p[1];
+    for(uint32_t i=0;i<3;++i)global_eq_gain[i]=(int8_t)p[2+i];
+    irq_restore(f);ud_store_status=UDS_LOADED;
 }
 static void ud_store_save(void)
 {
-    if(!flash_ok){ud_store_status=UDS_ERROR;return;}
-    st_hdr_t h;
-    int cur=st_current(OBJ_UD_KIT,&h),to=cur==0?1:0;
-    for(uint32_t copy=0;copy<2;++copy){
-        if((int)copy!=cur&&!ud_store_erased(copy)&&!ud_store_owned(copy)){
-            ud_store_status=UDS_FOREIGN;return;
-        }
+    if(!flash_ok||!ud_layout_ready){ud_store_status=UDS_ERROR;return;}
+    uds_head_t h;int cur=uds_current(&h);uint32_t to=cur==0?1u:0u;
+    if(cur<0&&!uds_erased(0)&&!uds_erased(1)){ud_store_status=UDS_FOREIGN;return;}
+    if(cur<0&&!uds_erased(0))to=1;
+    uint32_t first;
+    if(st_read(uds_addr(to),&first,4)||(first!=0xffffffffu&&first!=UDS_MAGIC)){ud_store_status=UDS_FOREIGN;return;}
+    uint32_t f=irq_save();uds_pack();irq_restore(f);
+    uds_head_t next={UDS_MAGIC,cur<0?1u:h.seq+1u,UDS_BYTES,st_crc32(ud_store_wire,UDS_BYTES),0};
+    next.hcrc=st_crc32(&next,sizeof next-4u);
+    uint32_t base=uds_addr(to);udl_io=3;
+    int rc=st_erase(base);if(!rc)rc=st_erase(base+ST_SECTOR);
+    for(uint32_t o=0;!rc&&o<UDS_BYTES;o+=256u){
+        uint32_t n=UDS_BYTES-o>256u?256u:UDS_BYTES-o;
+        rc=st_prog(base+256u+o,ud_store_wire+o,n);
     }
-    if(cur<0&&!ud_store_erased(0)&&ud_store_erased(1))to=1;
-    uint32_t f=irq_save();ud_kit_pack(&ud_device.kit,ud_store_wire);irq_restore(f);
-    ud_kit_finish(ud_store_wire);
-    if(cur>=0&&h.len==UD_KIT_WIRE&&!memcmp(st_buf,ud_store_wire,UD_KIT_WIRE)){
-        ud_store_status=UDS_SAVED;return;
-    }
-    ud_store_status=st_save_to(OBJ_UD_KIT,ud_store_wire,UD_KIT_WIRE,to)?UDS_ERROR:UDS_SAVED;
+    if(!rc)rc=st_prog(base,&next,sizeof next);
+    udl_io=0;
+    uds_head_t verify;
+    ud_store_status=!rc&&uds_valid(to,&verify)&&!memcmp(&next,&verify,sizeof next)?UDS_SAVED:UDS_ERROR;
 }
 static void ud_store_boot(void){ud_store_load();}
 static void ud_store_poll(void)

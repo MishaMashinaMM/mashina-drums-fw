@@ -84,12 +84,13 @@ button(10); // PLAY
 run(100);
 assert.equal(e.web_ud_device_store_status(),2,'saved via panel');
 const nor=new Uint8Array(e.memory.buffer,e.web_nor(),e.web_nor_size());
-const first=nor.slice(0xda000,0xdc000);
+const first=nor.slice(0xcc000,0xd0000);
 assert.ok(first.some(v=>v!==255));
+e.web_ud_track_set(3,5,0,4,77);e.web_ud_track_rx(3,9);
 e.web_ud_device_set(2,1,12,64);e.web_ud_device_store(1);run(100);
 assert.equal(e.web_ud_device_store_status(),2);
-assert.ok(nor.slice(0xda000,0xdb000).some(v=>v!==255));
-assert.ok(nor.slice(0xdb000,0xdc000).some(v=>v!==255));
+assert.ok(nor.slice(0xcc000,0xce000).some(v=>v!==255));
+assert.ok(nor.slice(0xce000,0xd0000).some(v=>v!==255));
 e.web_ud_device_set(2,1,12,0);
 button(11); // REC on save page = load
 run(100);
@@ -101,8 +102,10 @@ const {instance:boot}=await WebAssembly.instantiate(readFileSync('build/emu/felu
 const b=boot.exports;b._initialize();b.web_nor_erase();
 new Uint8Array(b.memory.buffer,b.web_nor(),b.web_nor_size()).set(flash);
 b.web_boot();assert.equal(b.web_ud_device_get(2,1,12),64);
+assert.equal(b.web_ud_track_get(3,5,0,4),77);
+assert.equal(b.web_ud_glo_state(3,3,0),9);
 // Corrupt newest B payload: A remains readable.
-flash[0xdb000+256+20]^=1;
+flash[0xce000+256+20]^=1;
 const {instance:recover}=await WebAssembly.instantiate(readFileSync('build/emu/felucca.wasm'),{});
 const c=recover.exports;c._initialize();c.web_nor_erase();
 new Uint8Array(c.memory.buffer,c.web_nor(),c.web_nor_size()).set(flash);

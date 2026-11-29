@@ -61,7 +61,7 @@ static void ud_ui_change(uint32_t f,int32_t delta)
     if(f==2)ud_ui_sub=0;
     ud_ui_dirty=1;
 }
-/* Four-track runtime controls; legacy storage still addresses T1. */
+/* Four-track runtime controls; complete current performance storage. */
 enum { UDG_MIX,UDG_PADS,UDG_TUNE,UDG_SEND,UDG_EQ,UDG_SYS,UDG_BT,UDG_COUNT };
 static uint8_t udg_page,udg_group;
 #define udg_load (LOAD_ECO-sys_load)
@@ -437,9 +437,9 @@ static void ud_ui_draw(void)
     draw_text_line(0,51,240,&AF_M,ud_ui_sounds[model][l->kind],white,black,1);
     const ud_ui_control_t *fields=ud_ui_fields(&count);
     if(ud_ui_page==UDUI_SAVE){
-        static const char *const states[]={"READY","WAITING FOR SILENCE","SAVED","LOADED","NO SAVED KIT","STORAGE ERROR","FOREIGN DATA - BLOCKED"};
-        draw_text_line(0,91,240,&AF_M,"PLAY: SAVE T1 KIT",white,black,1);
-        draw_text_line(0,126,240,&AF_M,"REC: LOAD T1 KIT",white,black,1);
+        static const char *const states[]={"READY","WAITING FOR SILENCE","SAVED","LOADED","NO SAVED PERFORMANCE","STORAGE ERROR","FOREIGN DATA - BLOCKED"};
+        draw_text_line(0,91,240,&AF_M,"PLAY: SAVE ALL",white,black,1);
+        draw_text_line(0,126,240,&AF_M,"REC: LOAD ALL",white,black,1);
         draw_text_line(0,174,240,&AF_S,states[status<7?status:0],orange,black,1);
     }else for(uint32_t k=0;k<4;++k){
         uint32_t i=k+(ud_ui_page==UDUI_EDIT?4u*ud_ui_sub:0),x=(k%2)*120,y=78+(k/2)*64;
