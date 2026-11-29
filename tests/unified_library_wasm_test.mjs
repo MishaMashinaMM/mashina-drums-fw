@@ -26,36 +26,36 @@ function kit(e,slot,fx){
 function ref(e,slot,s){
  const r=project(e);r.fill(0);r[0]=1;r[1]=slot;name(r,s);
 }
-assert.equal(e.web_ud_library_slots(),80);
+assert.equal(e.web_ud_library_slots(),64);
 assert.equal(e.web_ud_library_user_slots(),32);
 assert.equal(e.web_ud_library_entry_size(),1184);
 const before=nor(e).slice();
-for(let i=0;i<80;i++)assert.equal(e.web_ud_library_read(i),EMPTY);
+for(let i=0;i<64;i++)assert.equal(e.web_ud_library_read(i),EMPTY);
 for(let p=0;p<8;p++)for(let s=0;s<4;s++)assert.equal(e.web_ud_project_read(p,s),EMPTY);
 const saved=[];
-for(let i=0;i<80;i++){
+for(let i=0;i<64;i++){
  saved[i]=kit(e,i,i);
  assert.equal(e.web_ud_library_write(i,0),OK,'save '+i);
 }
-for(let i=0;i<80;i++){
+for(let i=0;i<64;i++){
  assert.equal(e.web_ud_library_read(i),OK);
  assert.deepEqual(entry(e),saved[i],'bank neighbors preserved '+i);
 }
-assert.equal(e.web_ud_library_read(80),INVALID);
+assert.equal(e.web_ud_library_read(64),INVALID);
 for(let p=0;p<8;p++)for(let s=0;s<4;s++){
- const slot=p*4+s;
+ const slot=p*4+s+(p>=4?32:0);
  ref(e,slot,'P'+(p+1)+':'+String.fromCharCode(65+s));
  assert.equal(e.web_ud_project_write(p,s),OK);
 }
 for(let p=0;p<8;p++)for(let s=0;s<4;s++){
  assert.equal(e.web_ud_project_read(p,s),OK);
- assert.equal(project(e)[1],p*4+s);
+ assert.equal(project(e)[1],p*4+s+(p>=4?32:0));
  assert.equal(e.web_ud_project_recall(p,s),OK);
- assert.equal(e.web_ud_device_get(0,0,12),p*4+s);
+ assert.equal(e.web_ud_device_get(0,0,12),p*4+s+(p>=4?32:0));
 }
-console.log('PASS: all 80 named complete kits, all eight projects A-D, independent records and recall');
+console.log('PASS: all 64 named complete kits, all eight projects A-D, independent records and recall');
 assert.equal(e.web_ud_library_refs(0),1);
-assert.equal(e.web_ud_library_refs(31)>>>0,0x80000000);
+assert.equal(e.web_ud_library_refs(63)>>>0,0x80000000);
 const replacement=kit(e,0,97),pre=nor(e).slice();
 assert.equal(e.web_ud_library_write(0,0),REFERENCED);
 assert.deepEqual(nor(e),pre,'blocked overwrite performs no writes');
@@ -65,20 +65,20 @@ assert.equal(e.web_ud_device_get(0,0,12),97);
 entry(e).fill(0);
 assert.equal(e.web_ud_library_write(0,1),REFERENCED,'cannot delete referenced kit');
 assert.equal(e.web_ud_library_read(0),OK);assert.deepEqual(entry(e),replacement);
-entry(e).fill(0);assert.equal(e.web_ud_library_write(79,0),OK);
-ref(e,79,'EMPTY TARGET');assert.equal(e.web_ud_project_write(0,0),EMPTY);
+entry(e).fill(0);assert.equal(e.web_ud_library_write(61,0),OK);
+ref(e,61,'EMPTY TARGET');assert.equal(e.web_ud_project_write(0,0),EMPTY);
 project(e).fill(0);assert.equal(e.web_ud_project_write(0,0),OK);
 entry(e).fill(0);assert.equal(e.web_ud_library_write(0,0),OK);
 assert.equal(e.web_ud_library_read(0),EMPTY);
 assert.equal(e.web_ud_project_read(0,0),EMPTY);
 console.log('PASS: protected references, explicitly authorized replacement propagates, deletion requires unreference, empty target rejected');
 assert.deepEqual(nor(e).slice(0,0xa0000),before.slice(0,0xa0000));
-assert.deepEqual(nor(e).slice(0xd6000,0xd8000),before.slice(0xd6000,0xd8000),'reserved bank untouched');
+assert.deepEqual(nor(e).slice(0xcc000,0xd8000),before.slice(0xcc000,0xd8000),'reserved bank untouched');
 assert.deepEqual(nor(e).slice(0xda000),before.slice(0xda000),'current kit, settings and remaining flash untouched');
 const flash=nor(e).slice();
 const cold=await boot(flash);
-assert.equal(cold.web_ud_library_read(78),OK);assert.deepEqual(entry(cold),saved[78]);
-assert.equal(cold.web_ud_project_recall(7,3),OK);assert.equal(cold.web_ud_device_get(0,0,12),31);
+assert.equal(cold.web_ud_library_read(62),OK);assert.deepEqual(entry(cold),saved[62]);
+assert.equal(cold.web_ud_project_recall(7,3),OK);assert.equal(cold.web_ud_device_get(0,0,12),63);
 console.log('PASS: cold-boot storage persistence and exact flash reservation');
 // Isolate a bank with two commits. A remains valid when newer B is torn.
 const f=await boot();

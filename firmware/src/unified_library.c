@@ -4,17 +4,18 @@
  * writes require a separate approved layout initialization (not implemented).
  * No legacy project/preset conversion, and no changes to panel UI.
  *
- * A0000..D5FFF: 27 A/B banks, 3 complete kit records per bank, 80 addressable
- * slots (32 USER, 48 LIBRARY), one unused record in final bank.
- * D6000..D7FFF: reserved for expansion, never touched.
+ * A0000..CBFFF: 22 A/B banks, 3 complete kit records per bank, 64 addressable
+ * slots (32 USER, 32 LIBRARY), two unused records in final bank.
+ * CC000..D7FFF: 48 KiB reserved for expansion, never touched.
  * D8000..D9FFF: one A/B bank of 32 project-section references.
  * DA000..DBFFF: existing current-kit store; untouched.
  */
 #if FELUCCA_UNIFIED_DRUMS && FELUCCA_FLASH
 #define UDL_BASE 0xA0000u
-#define UDL_BANKS 27u
+#define UDL_BANKS 22u
+#define UDL_PROJECT_BANK_ID 27u /* stable project-bank ID, independent of kit count */
 #define UDL_USER 32u
-#define UDL_LIBRARY 48u
+#define UDL_LIBRARY 32u
 #define UDL_SLOTS (UDL_USER+UDL_LIBRARY)
 #define UDL_PER_BANK 3u
 #define UDL_REC 1184u
@@ -27,7 +28,7 @@
 #define UDL_MAGIC 0x314C4455u /* UDL1 */
 #define UDP_MAGIC 0x31504455u /* UDP1 */
 #define UDL_VERSION 1u
-_Static_assert(UDL_BASE+UDL_BANKS*2u*ST_SECTOR==0xD6000u,"kit reservation");
+_Static_assert(UDL_BASE+UDL_BANKS*2u*ST_SECTOR==0xCC000u,"kit reservation");
 _Static_assert(UDL_PROJ_BASE+2u*ST_SECTOR==0xDA000u,"project reservation");
 _Static_assert(UDL_SLOTS<=UDL_PER_BANK*UDL_BANKS,"kit count");
 _Static_assert(UDL_BANK_BYTES<=ST_PAYLOAD_MAX&&UDL_PROJ_BYTES<=ST_PAYLOAD_MAX,"bank payload size");
@@ -42,10 +43,10 @@ static uint8_t udl_project[UDL_PROJ_REC];
 static uint8_t udl_refs[UDL_PROJ_BYTES];
 static uint32_t udl_address(uint32_t bank,uint32_t copy)
 {
-    return bank==UDL_BANKS?UDL_PROJ_BASE+copy*ST_SECTOR:UDL_BASE+(bank*2u+copy)*ST_SECTOR;
+    return bank==UDL_PROJECT_BANK_ID?UDL_PROJ_BASE+copy*ST_SECTOR:UDL_BASE+(bank*2u+copy)*ST_SECTOR;
 }
-static uint32_t udl_size(uint32_t bank){return bank==UDL_BANKS?UDL_PROJ_BYTES:UDL_BANK_BYTES;}
-static uint32_t udl_magic(uint32_t bank){return bank==UDL_BANKS?UDP_MAGIC:UDL_MAGIC;}
+static uint32_t udl_size(uint32_t bank){return bank==UDL_PROJECT_BANK_ID?UDL_PROJ_BYTES:UDL_BANK_BYTES;}
+static uint32_t udl_magic(uint32_t bank){return bank==UDL_PROJECT_BANK_ID?UDP_MAGIC:UDL_MAGIC;}
 static int udl_header(uint32_t bank,uint32_t copy,udl_head_t *h)
 {
     if(st_read(udl_address(bank,copy),h,sizeof *h))return 0;
@@ -155,14 +156,15 @@ static int udl_project_valid(const uint8_t *r)
 }
 static int udl_read_refs(void)
 {
-    int copy;uint32_t seq;int rc=udl_read_bank(UDL_BANKS,&copy,&seq);
+    int copy;uint32_t seq;int rc=udl_read_bank(UDL_PROJECT_BANK_ID,&copy,&seq);
     if(rc)return -rc;
     for(uint32_t i=0;i<UDL_PROJ_COUNT;++i)if(!udl_project_valid(st_buf+i*UDL_PROJ_REC))return UDL_INVALID;
     memcpy(udl_refs,st_buf,sizeof udl_refs);return UDL_OK;
 }
 static int udl_referenced(uint32_t slot,uint32_t *mask)
 {
-    *mask=0;int rc=udl_read_refs();if(rc)return rc;
+    *mask=0;if(slot>=UDL_SLOTS)return UDL_INVALID;
+    int rc=udl_read_refs();if(rc)return rc;
     for(uint32_t i=0;i<UDL_PROJ_COUNT;++i){
         const uint8_t *r=udl_refs+i*UDL_PROJ_REC;
         if(r[0]&&r[1]==slot)*mask|=1u<<i;
@@ -174,7 +176,7 @@ static int udl_referenced(uint32_t slot,uint32_t *mask)
  * permit deleting one while a project still references it. */
 static int udl_slot_write(uint32_t slot,const uint8_t *in,uint32_t allow_replace)
 {
-    if(slot>=UDL_SLOTS||!udl_record_valid(in))return UDL_INVALID;
+    if(slot>=UDL_SLOTS||allow_replace>1u||!udl_record_valid(in))return UDL_INVALID;
     if(!udl_write_enabled())return UDL_LOCKED;
     uint32_t refs;int rc=udl_referenced(slot,&refs);if(rc)return rc;
     if(refs&&(!allow_replace||!in[0]))return UDL_REFERENCED;
@@ -197,11 +199,11 @@ static int udl_project_write(uint32_t project,uint32_t section,const uint8_t *in
     if(project>=8||section>=4||!udl_project_valid(in))return UDL_INVALID;
     if(!udl_write_enabled())return UDL_LOCKED;
     if(in[0]){int rc=udl_slot_read(in[1],udl_entry);if(rc)return rc;}
-    int copy;uint32_t seq;int rc=udl_read_bank(UDL_BANKS,&copy,&seq);if(rc)return -rc;
+    int copy;uint32_t seq;int rc=udl_read_bank(UDL_PROJECT_BANK_ID,&copy,&seq);if(rc)return -rc;
     for(uint32_t i=0;i<UDL_PROJ_COUNT;++i)if(!udl_project_valid(st_buf+i*UDL_PROJ_REC))return UDL_INVALID;
     uint8_t *r=st_buf+(project*4+section)*UDL_PROJ_REC;
     if(!memcmp(r,in,UDL_PROJ_REC))return UDL_OK;
-    memcpy(r,in,UDL_PROJ_REC);return udl_write_bank(UDL_BANKS,copy,seq);
+    memcpy(r,in,UDL_PROJ_REC);return udl_write_bank(UDL_PROJECT_BANK_ID,copy,seq);
 }
 static int udl_recall(uint32_t slot)
 {
