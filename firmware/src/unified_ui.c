@@ -53,6 +53,8 @@ static void ud_ui_change(uint32_t f,int32_t delta)
 {
     int32_t old=ud_get(&ud_device,ud_ui_pad,ud_ui_layer,f),v=old+delta;
     if(f==2)v=ud_ui_models[clamp((int32_t)ud_ui_model()+delta,0,3)];
+    if(f==1||f==11)v=clamp(v,0,1);
+    if(f==3)v=clamp(v,0,ud_ui_model()==1?9:11);
     uint32_t lock=irq_save();ud_set(&ud_device,ud_ui_pad,ud_ui_layer,f,v);irq_restore(lock);
     if(f==2)ud_ui_sub=0;
     ud_ui_dirty=1;
@@ -62,6 +64,7 @@ static int ud_ui_input(uint32_t pressed)
 #define UDP(b) (pressed&(1u<<panel.btn[b]))
     if((fm1_in.buttons&(1u<<panel.btn[B_GLO]))&&UDP(B_OCTDN)){panic_all_req=1;ud_ui_dirty=1;return 1;}
     if(UDP(B_GLO)&&ud_ui_active){ud_ui_active=0;ui.force=1;return 0;}
+    if(!ud_ui_active&&!UDP(B_HOME))return 0;
     if(UDP(B_HOME)||UDP(B_EDIT)||UDP(B_FX)||UDP(B_ENV)||UDP(B_LFO)||UDP(B_SAVE)){
         uint32_t was=ud_ui_active;ud_ui_active=1;
         if(UDP(B_HOME))ud_ui_page=UDUI_MAP;
