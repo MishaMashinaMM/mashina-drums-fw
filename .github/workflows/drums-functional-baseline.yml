@@ -86,6 +86,8 @@ jobs:
         run: |
           python3 -m pip install Pillow==12.3.0 numpy==2.3.5 fonttools==4.61.1 Markdown==3.9
           python3 -c "import sys; sys.path.insert(0,'tools'); import build; build.generate()"
+      - name: Fetch pinned BLE sources for emulator
+        run: sh tools/fetch_ble_experiment.sh
       - name: Build isolated drum baseline emulator
         env:
           MASHINA_EMU_REFS: '1'
