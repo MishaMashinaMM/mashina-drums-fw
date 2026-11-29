@@ -106,6 +106,22 @@ jobs:
             cc -O1 -w -DFELUCCA_NO_SEQUENCER=1 -DMASHINA_HOST_TEST=1 -Ibuild/gen -Ifirmware/src -o build/host/drums/$test tests/$test.c -lm
             build/host/drums/$test
           done
+      - name: Compare rendered percussion audio against previous verified revision
+        run: |
+          git fetch --depth=1 origin 19e5989753e3ba5c7051ffd8d55b69751669ace0
+          mkdir -p build/parity-reference
+          git archive FETCH_HEAD | tar -x -C build/parity-reference
+          cp tests/drum_voice_parity_test.c build/parity-reference/tests/
+          cc -O1 -w -DFELUCCA_NO_SEQUENCER=1 -DMASHINA_HOST_TEST=1 -Ibuild/gen -Ifirmware/src -o build/host/drums/parity-current tests/drum_voice_parity_test.c -lm
+          cc -O1 -w -DFELUCCA_NO_SEQUENCER=1 -DMASHINA_HOST_TEST=1 -Ibuild/gen -Ibuild/parity-reference/firmware/src -o build/host/drums/parity-reference build/parity-reference/tests/drum_voice_parity_test.c -lm
+          build/host/drums/parity-reference > build/parity-reference.txt
+          build/host/drums/parity-current > build/parity-current.txt
+          cat build/parity-current.txt
+          diff -u build/parity-reference.txt build/parity-current.txt
+      - name: Verify shared voice storage isolation and engine switch
+        run: |
+          cc -O1 -w -DFELUCCA_NO_SEQUENCER=1 -DMASHINA_HOST_TEST=1 -Ibuild/gen -Ifirmware/src -o build/host/drums/voice-state tests/drum_voice_state_test.c -lm
+          build/host/drums/voice-state
       - uses: actions/upload-artifact@v4
         with:
           name: mashina-drums-baseline-emulator

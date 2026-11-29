@@ -17,8 +17,8 @@ static uint32_t hit_note(track_t *t, uint32_t note, uint32_t kind)
     for (uint32_t i = 0; i < NVOICE; i++)
         if (t->v[i].active && t->v[i].age > before &&
             (kind == 255u || (t->engine == ENGI_DRUMAC ?
-             ac_state[t-trk][i].kind : t->engine == ENGI_DRUMIND ?
-             ind_state[t-trk][i].kind : t->engine == ENGI_DRUM ?
+             drum_voice_state[t-trk][i].ac.voice.kind : t->engine == ENGI_DRUMIND ?
+             drum_voice_state[t-trk][i].ind.kind : t->engine == ENGI_DRUM ?
              (uint32_t)t->v[i].s[0] : drumlab_lane(t->v[i].note)) == kind))
             hits++;
     trk_note_off(t, note);

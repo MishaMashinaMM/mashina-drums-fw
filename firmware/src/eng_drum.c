@@ -32,17 +32,8 @@
  * State: 8 lanes per part (drum_kit: each lane's hit; .bss since JIANT 0.6.53). */
 #include "drumx_voice.c"
 
-typedef struct {
-    dx_voice_t x;                /* the hit */
-    uint8_t owner;               /* the voice playing the lane: index + 1, 0 = none */
-    int8_t st;                   /* its semitones from the lane's pitch (the GM map) */
-    uint8_t mg;                  /* its group mute's fade: DXG_FADE (sounding) .. 0 (muted, silent) */
-    uint8_t age;                 /* blocks since the hit (255: and more): PUNCH's shape */
-    int8_t rm, rt;               /* (0.5.1) X-MOD RAND: this hit's MORPH offset, its tune (1/16 semitones) */
-    int16_t bc, bd, bs;          /* (0.6.82) a step's BEND on the hit: now, where to, a block's step (1/16 semitones) */
-    uint8_t dm, fl, fv;          /* (0.8.5) its TOUCH 0..3 (DXO_*: SHORT GHOST FLAM, 0 as the kit has it); FLAM: blocks
-                                  * to the hit itself (0 none), its velocity */
-} drum_lane_t;
+#include "drum_voice_types.h"
+
 /* (JIANT 0.5.1) X-MOD (EDIT > X-MOD on a DRUM track): the kit's own modulator, saved with the kit (project.c, in its
  * reserved bytes): RATE (OFF, 4BAR 2BAR 1BAR 1/2 1/4 1/8 1/16 1/32: a tempo-synced LFO), DPTH (how far it moves
  * MORPH, +-64), SHPE (SINE TRI SAW RAMP S&H), RAND (each hit its own MORPH, up to +-64, and tune, up to +-1
@@ -56,7 +47,6 @@ static drum_lane_t drum_kit[NPART][DV_NLANE];   /* (0.6.53: in .bss, was .pool: 
 static drum_lane_t drum_kit12[NPART][4];        /* hit state for the four MIDI-only lanes (B2 S2 O2 T2) */
 /* Each free voice can carry an independent hit tail for the same pad.
  * 0 = OVERLAP (default), 1 = RESTART (legacy one-voice-per-pad). */
-static drum_lane_t drum_overlap_voice[NPART][NVOICE];
 static uint8_t drum_retrigger[NPART][DV_NLANE12];
 /* Shared across DRUM-X and DRUM-LAB; zero is the backward-compatible default:
  * linear velocity, no velocity-to-timbre, no extra choke, OVERLAP. */
@@ -312,7 +302,7 @@ static drum_lane_t *drum_lane_of(track_t *t, const voice_t *v)
     if (lane >= DV_NLANE12)
         return 0;
     if (drum_overlaps(t, lane)) {
-        drum_lane_t *L = &drum_overlap_voice[t - trk][i];
+        drum_lane_t *L = &drum_voice_state[t - trk][i].dx;
         return L->owner == i + 1u ? L : 0;
     }
     if (lane < DV_NLANE) {
@@ -336,7 +326,7 @@ static void drum_choke_open_hat(track_t *t)
     drum_lane_t *K = drum_kit_of(t);
     if (K) dx_choke(&K[DV_HATO].x);
     for (uint32_t j = 0; j < NVOICE; j++) {
-        drum_lane_t *L = &drum_overlap_voice[t - trk][j];
+        drum_lane_t *L = &drum_voice_state[t - trk][j].dx;
         if (L->owner == j + 1u && t->v[j].active && t->v[j].s[0] == DV_HATO)
             dx_choke(&L->x);
     }
@@ -344,6 +334,7 @@ static void drum_choke_open_hat(track_t *t)
 
 static void drum_note_on(track_t *t, voice_t *v)
 {
+    drum_state_prepare((uint32_t)(t - trk), ENGI_DRUM);
     uint32_t i = (uint32_t)(v - t->v), lane;
     drum_lane_t *K, *K12, *L;
     if (i >= NVOICE)
@@ -357,7 +348,7 @@ static void drum_note_on(track_t *t, voice_t *v)
     {
         uint32_t old_lane = (uint32_t)v->s[0];
         if (drum_overlaps(t, old_lane)) {
-            L = &drum_overlap_voice[t - trk][i];
+            L = &drum_voice_state[t - trk][i].dx;
         } else if (old_lane < DV_NLANE) {
             L = &K[old_lane];
         } else if (old_lane < DV_NLANE12) {
@@ -370,7 +361,7 @@ static void drum_note_on(track_t *t, voice_t *v)
     }
     /* claim the new lane */
     if (drum_overlaps(t, lane)) {
-        L = &drum_overlap_voice[t - trk][i];
+        L = &drum_voice_state[t - trk][i].dx;
     } else if (lane < DV_NLANE) {
         L = &K[lane];
     } else if (lane < DV_NLANE12) {

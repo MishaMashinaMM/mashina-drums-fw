@@ -30,20 +30,8 @@ typedef struct {
     uint8_t mode;
     uint8_t a[DXP_N], b[DXP_N];                          /* 0..127 */
 } dx_lane_t;
-typedef struct {                                         /* a hit */
-    uint32_t ph, ph2, inc;                               /* the phases; the last block's end increment */
-    int32_t ea, en, ep;                                  /* amplitude, noise (Q30), pitch (Q15) envelopes */
-    int32_t ic1, ic2, rng;                               /* the noise filter's state, the noise */
-    int32_t mo;                                          /* WARP: the modulator's last output (its feedback) */
-    uint32_t ph3;                                        /* (JIANT 0.4) the SINE pitch modulation's phase */
-    int32_t lp;                                          /* (JIANT 0.5) the output's one-pole low-pass state */
-    int32_t hl;                                          /* (0.6.17) the last half-rate sample (dx_run's upsampling) */
-    int32_t b1, b2;                                      /* (0.6.36) TONE's band-pass state */
-    uint32_t ph4;                                        /* (0.6.49) LAYER's oscillator phase */
-    uint8_t live, trig, choke;
-    uint16_t hpos, hsum, hseed;                          /* (0.7.9) CLAP's HANDS: half-rate samples since the hit, the
-                                                          * hands come in so far (Q12, over the hit's own), this hit's dice */
-} dx_voice_t;
+#include "drum_voice_types.h"
+
 
 /* the oscillator's modulator ratios (Q12), by wave */
 static const uint16_t DX_RATIO[4] = {4096, 4096, 6021, 11305};

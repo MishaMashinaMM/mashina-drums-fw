@@ -4,6 +4,7 @@
 /* Engine table (order = PRESETS browsing order and the engine numbers of the editor protocol), the
  * factory patterns (SEQ > PATTERNS) and the parts' sounds at power-on. */
 #include "dsp.c"
+#include "drum_voice_state.h"
 /* Transitional compatibility descriptors: no melodic synthesis callbacks. */
 static void retired_note_on(track_t *t, voice_t *v) {(void)t;(void)v;}
 static void retired_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const vmod_t *m) {(void)t;(void)v;(void)out;(void)n;(void)m;}

@@ -6,7 +6,6 @@
  */
 #include "drumlab_voice.c"
 
-static dlab_voice_t drumlab_state[NPART][NVOICE];
 /* Stage 20B work-in-progress: one independent 11-parameter patch for each
  * chromatic note C2..B2, per track. RAM-only until project serialization and
  * the per-lane editor are added. Never share DRUM-X's kit storage. */
@@ -177,26 +176,27 @@ static int drumlab_type_set(track_t *t, uint32_t lane, uint32_t kind)
 
 static void drumlab_note_on(track_t *t, voice_t *v)
 {
+    drum_state_prepare((uint32_t)(t - trk), ENGI_DRUMLAB);
     dlab_patch_t *patch = drumlab_patch_of(t, v->note);
     dlab_patch_t sounding;
     uint32_t slot = drumlab_slot(t, v), lane = drumlab_lane(v->note);
     if (slot >= NVOICE || !patch) return;
     sounding = *patch;
     drumlab_global_patch((uint32_t)(t - trk), &sounding);
-    dlab_trigger(&drumlab_state[t - trk][slot], &sounding,
+    dlab_trigger(&drum_voice_state[t - trk][slot].lab, &sounding,
                  0x13579BDFu ^ ((uint32_t)v->note << 16) ^ (uint32_t)v->age);
-    drumlab_state[t - trk][slot].perf_timbre = (int8_t)clamp(
+    drum_voice_state[t - trk][slot].lab.perf_timbre = (int8_t)clamp(
         (((int32_t)v->vel - 64) * drum_perf_sound[t - trk][lane]) / 127, -64, 63);
     if (drum_pad_pitch[t - trk][lane]) {
         int32_t note = 24 + (int32_t)sounding.pitch * 60 / 127 + drum_pad_pitch[t - trk][lane];
-        drumlab_state[t - trk][slot].base_inc = pitch_inc((uint32_t)clamp(note, 0, 127) * 16u);
+        drum_voice_state[t - trk][slot].lab.base_inc = pitch_inc((uint32_t)clamp(note, 0, 127) * 16u);
     }
 }
 
 static int32_t drumlab_amp(track_t *t, voice_t *v, int32_t adsr)
 {
     uint32_t slot = drumlab_slot(t, v);
-    if (slot >= NVOICE || !drumlab_state[t - trk][slot].active) {
+    if (slot >= NVOICE || !drum_voice_state[t - trk][slot].lab.active) {
         v->active = v->gate = 0;
         v->stage = 0;
         v->env = 0;
@@ -214,7 +214,7 @@ static void drumlab_render(track_t *t, voice_t *v, int32_t *out,
     dlab_patch_t *patch = drumlab_patch_of(t, v->note);
     uint32_t i, slot = drumlab_slot(t, v);
     if (slot >= NVOICE || !patch) return;
-    dlab_voice_t *state = &drumlab_state[t - trk][slot];
+    dlab_voice_t *state = &drum_voice_state[t - trk][slot].lab;
     dlab_patch_t perf_patch;
     if (state->perf_timbre) {
         perf_patch = *patch;

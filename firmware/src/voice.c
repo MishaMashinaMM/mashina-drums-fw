@@ -1112,6 +1112,7 @@ static void engine_block(track_t *t)
         }
         any = t->engine != eng_idx(t->eng_req);
         t->engine = eng_idx(t->eng_req);
+        if (any) drum_state_prepare((uint32_t)(t - trk), t->engine);
         t->xf_on = 0;
         t->nmono = 0;
         t->mono_note = 0;
