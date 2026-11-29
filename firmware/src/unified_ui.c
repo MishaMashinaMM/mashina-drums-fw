@@ -71,6 +71,10 @@ static udg_track_t udg_tracks[4]={UDG_INIT(10),UDG_INIT(1),UDG_INIT(2),UDG_INIT(
 static const char *const udg_names[]={"BUTTLER-1","ZIZEK-1","KRIPKE-1","BADIOU-1"};
 static const char *const udg_pages[]={"MIXER","PAD MIXER","TUNING","SENDS","EQ","SYSTEM","BLUETOOTH"};
 static uint8_t udg_seen[16],udg_activity[4];
+#if defined(FELUCCA_WEB) && FELUCCA_WEB
+/* Visual-only scan list on the browser; no assertion of real radio links. */
+static uint8_t udg_bt_on,udg_bt_scan,udg_bt_pick,udg_bt_links;
+#endif
 static uint32_t udg_last[16];
 static void udg_enter(void)
 {
@@ -111,6 +115,11 @@ static void udg_input(void)
         case UDG_BT:
 #if defined(MASHINA_BLE_EXPERIMENT) && MASHINA_BLE_EXPERIMENT
             ble_page_knob(k,d);
+#elif defined(FELUCCA_WEB) && FELUCCA_WEB
+            if(k==0){udg_bt_on=d>0;if(!udg_bt_on)udg_bt_scan=udg_bt_links=0;}
+            if(udg_bt_on&&k==1)udg_bt_scan=d>0;
+            if(udg_bt_on&&k==2)udg_bt_pick=clamp((int32_t)udg_bt_pick+d,0,1);
+            if(udg_bt_on&&k==3){if(d>0)udg_bt_links|=1u<<udg_bt_pick;else udg_bt_links&=~(1u<<udg_bt_pick);}
 #endif
             break;
         }
@@ -155,8 +164,33 @@ static void udg_draw(void)
 #if defined(MASHINA_BLE_EXPERIMENT) && MASHINA_BLE_EXPERIMENT
         if(full)ui.force=1;
         ble_page_draw();
-        udg_footer();
+        if(full){lcd_fill(208,222,32,18,0);udg_text(208,223,32,&AF_S,"7/7",T_VALUE,0);}
         return;
+#elif defined(FELUCCA_WEB) && FELUCCA_WEB
+        if(!full)return;
+        lcd_fill(0,0,240,240,0);
+        draw_text_line(4,2,72,&AF_S,"K1 RADIO",T_TEXT,0,0);
+        draw_text_line(77,2,38,&AF_M,udg_bt_on?"ON":"OFF",T_VALUE,0,2);
+        draw_text_line(124,2,72,&AF_S,"K2 SCAN",T_TEXT,0,0);
+        draw_text_line(197,2,39,&AF_M,udg_bt_scan?"ON":"OFF",T_VALUE,0,2);
+        lcd_fill(0,24,240,1,RGB(58,58,58));
+        draw_text_line(4,29,90,&AF_S,"STATUS",T_TEXT,0,0);
+        draw_text_line(96,29,140,&AF_M,udg_bt_on?(udg_bt_scan?"SCANNING":"READY"):"RADIO OFF",T_VALUE,0,2);
+        draw_text_line(4,48,232,&AF_M,"MAX 2 MIDI DEVICES",T_TEXT,0,0);
+        lcd_fill(0,74,240,18,RGB(58,58,58));
+        draw_text_line(4,76,29,&AF_S,"NO.",T_TEXT,RGB(58,58,58),0);
+        draw_text_line(34,76,140,&AF_S,"MIDI DEVICE",T_TEXT,RGB(58,58,58),0);
+        draw_text_line(177,76,59,&AF_S,"STATUS",T_TEXT,RGB(58,58,58),2);
+        for(uint32_t i=0;i<4;++i){
+            uint32_t y=92+i*24,show=udg_bt_on&&(udg_bt_scan||udg_bt_links)&&i<2;
+            uint16_t bg=show&&i==udg_bt_pick?T_VALUE:(i&1?RGB(23,23,23):RGB(36,36,36)),ink=show&&i==udg_bt_pick?T_INK:T_TEXT;
+            lcd_fill(0,y,240,24,bg);
+            if(show){fmt_int(b,i+1);draw_text_line(4,y+3,27,&AF_M,b,ink,bg,0);draw_text_line(34,y+3,136,&AF_M,i?"SMC PAD":"JP-1",ink,bg,0);draw_text_line(170,y+5,66,&AF_S,udg_bt_links&(1u<<i)?"LINKED":"FOUND",ink,bg,2);}
+            else if(!i)draw_text_line(34,y+3,200,&AF_M,udg_bt_on?"NO DEVICES FOUND":"RADIO OFF",ink,bg,0);
+        }
+        draw_text_line(4,189,232,&AF_S,"K3 SELECT DEVICE",T_TEXT,0,0);
+        draw_text_line(4,205,232,&AF_S,"K4 CONNECT > / DROP <",T_TEXT,0,0);
+        udg_footer();return;
 #endif
     }
     if(!full&&udg_page==UDG_MIX){udg_activity_draw(0);return;}

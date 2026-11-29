@@ -422,6 +422,17 @@ EXPORT void web_ud_render(uint32_t n){
 }
 #if FELUCCA_UNIFIED_DRUMS
 /* Test hooks run inside the single audio-worklet thread; no hardware writes. */
+EXPORT uint32_t web_ud_glo_state(uint32_t field,uint32_t track,uint32_t pad){
+    if(field==0)return udg_page;
+    if(field==1)return udg_track;
+    if(field==2)return udg_group;
+    if(track>=4)return 0;
+    if(field==3)return udg_tracks[track].rx;
+    if(field==4)return udg_tracks[track].level;
+    if(field==5&&pad<16)return udg_tracks[track].pad[pad];
+    if(field==6)return udg_activity[track];
+    return 0;
+}
 EXPORT uint32_t web_ud_device_busy(void){return ud_busy(&ud_device);}
 EXPORT uint32_t web_ud_device_hit_pad(uint32_t pad,uint32_t vel){ud_budget(&ud_device,voice_cap(),load_tight);return ud_hit_pad(&ud_device,pad,vel);}
 EXPORT uint32_t web_ud_library_slots(void){return UDL_SLOTS;}

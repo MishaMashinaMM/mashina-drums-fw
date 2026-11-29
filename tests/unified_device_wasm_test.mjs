@@ -47,7 +47,23 @@ console.log('PASS: unified device mixer, MIDI note/release, USB/TRS/BLE1/BLE2 is
 // Panel input and persistent current-kit storage on actual emulated NOR.
 e.web_ud_device_panic();run(100);
 function button(n){e.web_buttons(1<<n);run(20);e.web_buttons(0);run(20);}
+// GLO visual preview uses real panel encoders, not DOM overlays.
+button(5); // GLO
+assert.equal(e.web_ud_glo_state(0,0,0),0);
+e.web_enc(2,1);run(20);assert.equal(e.web_ud_glo_state(1,0,0),1);
+e.web_enc(4,-20);run(20);assert.equal(e.web_ud_glo_state(4,1,0),80);
+assert.equal(e.web_ud_glo_state(4,0,0),100);
+e.web_enc(0,1);run(20);assert.equal(e.web_ud_glo_state(0,0,0),1);
+e.web_enc(1,2);run(20);assert.equal(e.web_ud_glo_state(2,0,0),2);
+e.web_enc(3,-30);run(20);assert.equal(e.web_ud_glo_state(5,1,8),70);
+assert.equal(e.web_ud_glo_state(5,1,0),100);
+const screen=()=>new Uint16Array(e.memory.buffer,e.web_screen(),240*240).slice();
+let last=screen();
+for(let page=2;page<=6;page++){e.web_enc(0,1);run(20);assert.equal(e.web_ud_glo_state(0,0,0),page);assert.notDeepEqual(screen(),last);last=screen();}
 button(6); // HOME / PAD MAP
+button(5);assert.equal(e.web_ud_glo_state(0,0,0),6,'GLO remembers page');
+button(6); // HOME / PAD MAP
+console.log('PASS: seven GLO preview pages, four track selectors and sixteen-pad bank editing');
 e.web_enc(0,2);run(20); // SELECT pad 3
 e.web_enc(1,1);run(20); // ALGO layer B
 button(0); // FX
