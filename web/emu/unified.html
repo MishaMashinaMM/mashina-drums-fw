@@ -17,8 +17,8 @@ const $=id=>document.getElementById(id);
 const models=[10,15,19,20], names=["DRUM-X","DRUM-LAB","DRUM-AC","DRUM-IND"];
 const kinds=[
 ["Kick","Snare","Clap","Closed hat","Open hat","Tom","Rim","Bell","Kick 2","Snare 2","Open hat 2","Tom 2"],
-["Kick","Snare","Heavy snare","Clap","Closed hat","Open hat","Rim","Cowbell","Tom","Ride","Crash","Noise tom"],
-["Kick","Snare","Crash","Closed hat","Open hat","Floor tom","Low tom","High tom","Ride bell","Clap","Ride splash","Tom 4"],
+["Kick","Snare","Heavy snare","Clap","Closed hat","Open hat","Tom","Metal","Crash","Noise tom"],
+["Kick","Snare","Crash","Closed hat","Open hat","Floor tom","Low tom","Mid tom","High tom","Clap","Ride bell","Ride splash"],
 ["Clang","Anvil","Metal","Scrape","Whistle","Screech","Buzz","Lightning","Engine","Whoosh","Motor","Explosion"]];
 let ctx,node,ready=false,selected=0;
 const defaults=(model=10,kind=0,enabled=true)=>({enabled,model,kind,level:100,pan:0,pitch:0,delay:0,curve:0,vmin:1,vmax:127});

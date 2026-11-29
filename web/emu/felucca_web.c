@@ -402,7 +402,7 @@ EXPORT uint32_t web_ud_set(uint32_t pad,uint32_t layer,uint32_t field,int32_t va
     default:
         if(field<16)return 1;
         uint32_t i=field-16;
-        if(l->model==ENGI_DRUMLAB&&i<10)(&l->patch.lab.pitch)[i]=(uint8_t)clamp(value,0,127);
+        if(l->model==ENGI_DRUMLAB&&i<10)((uint8_t *)&l->patch.lab)[i+1]=(uint8_t)clamp(value,0,127);
         else if((l->model==ENGI_DRUMAC||l->model==ENGI_DRUMIND)&&i<8)l->patch.noise.patch[i]=(uint8_t)clamp(value,0,127);
         else if(l->model==ENGI_DRUM&&i<10){
             switch(i){
