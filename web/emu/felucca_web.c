@@ -187,6 +187,9 @@ static int st_read(uint32_t off, void *dst, uint32_t n)
 }
 static int st_erase(uint32_t off)
 {
+#if FELUCCA_UNIFIED_DRUMS
+    if(off>=0xA0000u&&off<0xDA000u&&!udl_io)return -8;
+#endif
     if (off >= sizeof nor || 4096u > sizeof nor - off)
         return -8;
     memset(nor + (off & ~4095u), 0xFF, 4096);
@@ -197,6 +200,9 @@ static int st_prog(uint32_t off, const void *src, uint32_t n)       /* NOR: a wr
 {
     const uint8_t *s = src;
     uint32_t i;
+#if FELUCCA_UNIFIED_DRUMS
+    if(off>=0xA0000u&&off<0xDA000u&&!udl_io)return -8;
+#endif
     if (off >= sizeof nor || n > sizeof nor - off)
         return -8;
     for (i = 0; i < n; i++)
@@ -236,6 +242,7 @@ static int lib_host_prog(uint32_t off,const void *p,uint32_t n)
 #include "../../firmware/src/project.c"
 #if FELUCCA_UNIFIED_DRUMS
 #include "../../firmware/src/unified_store.c"
+#include "../../firmware/src/unified_library.c"
 #endif
 
 /* ------------------------------------------------- main.c and its HAL --- */
@@ -403,6 +410,19 @@ EXPORT void web_ud_render(uint32_t n){
 #if FELUCCA_UNIFIED_DRUMS
 /* Test hooks run inside the single audio-worklet thread; no hardware writes. */
 EXPORT uint32_t web_ud_device_busy(void){return ud_busy(&ud_device);}
+EXPORT uint32_t web_ud_library_slots(void){return UDL_SLOTS;}
+EXPORT uint32_t web_ud_library_user_slots(void){return UDL_USER;}
+EXPORT uint8_t *web_ud_library_entry(void){return udl_entry;}
+EXPORT uint32_t web_ud_library_entry_size(void){return UDL_REC;}
+EXPORT uint32_t web_ud_library_read(uint32_t slot){return udl_slot_read(slot,udl_entry);}
+EXPORT uint32_t web_ud_library_write(uint32_t slot,uint32_t allow){return udl_slot_write(slot,udl_entry,allow);}
+EXPORT uint32_t web_ud_library_recall(uint32_t slot){return udl_recall(slot);}
+EXPORT uint8_t *web_ud_project_entry(void){return udl_project;}
+EXPORT uint32_t web_ud_project_read(uint32_t p,uint32_t s){return udl_project_read(p,s,udl_project);}
+EXPORT uint32_t web_ud_project_write(uint32_t p,uint32_t s){return udl_project_write(p,s,udl_project);}
+EXPORT uint32_t web_ud_project_recall(uint32_t p,uint32_t s){return udl_project_recall(p,s);}
+EXPORT uint32_t web_ud_library_refs(uint32_t slot){uint32_t mask=0;return udl_referenced(slot,&mask)?0:mask;}
+
 EXPORT void web_ud_device_store(uint32_t op){ud_store_request(op);}
 EXPORT uint32_t web_ud_device_store_status(void){return ud_store_status;}
 EXPORT void web_ud_device_cores(uint32_t n){mc_host=(n==2);mc_host_v12=(n==2);mc_off=0;}

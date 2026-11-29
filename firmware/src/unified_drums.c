@@ -4,6 +4,9 @@
  * Experimental independent-pad synthesis core. No flash layout or MIDI/UI
  * integration yet. All synthesis kernels are the existing drum models.
  */
+#if FELUCCA_UNIFIED_DRUMS
+static uint8_t udl_io; /* new library transaction ownership gate */
+#endif
 #define UD_PADS 16u
 #define UD_LAYERS 2u
 #define UD_FADE_VOICES 4u

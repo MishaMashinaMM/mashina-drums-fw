@@ -181,6 +181,8 @@ jobs:
         run: sh web/emu/build.sh
       - name: Integrated audio ISR, input transport and FX routing test
         run: node tests/unified_device_wasm_test.mjs
+      - name: Complete-kit library and 32 project-section flash transactions
+        run: node tests/unified_library_wasm_test.mjs
       - uses: actions/upload-artifact@v4
         with:
           name: mashina-drums-device-integration

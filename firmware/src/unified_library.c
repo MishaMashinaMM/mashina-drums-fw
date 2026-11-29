@@ -1,0 +1,220 @@
+/* SPDX-License-Identifier: GPL-3.0-only
+ * MASHINA DRUMS complete-kit library, independent of legacy MPS2/LIB1.
+ * Experimental backend: the emulator owns its simulated sectors; physical
+ * writes require a separate approved layout initialization (not implemented).
+ * No legacy project/preset conversion, and no changes to panel UI.
+ *
+ * A0000..D5FFF: 27 A/B banks, 3 complete kit records per bank, 80 addressable
+ * slots (32 USER, 48 LIBRARY), one unused record in final bank.
+ * D6000..D7FFF: reserved for expansion, never touched.
+ * D8000..D9FFF: one A/B bank of 32 project-section references.
+ * DA000..DBFFF: existing current-kit store; untouched.
+ */
+#if FELUCCA_UNIFIED_DRUMS && FELUCCA_FLASH
+#define UDL_BASE 0xA0000u
+#define UDL_BANKS 27u
+#define UDL_USER 32u
+#define UDL_LIBRARY 48u
+#define UDL_SLOTS (UDL_USER+UDL_LIBRARY)
+#define UDL_PER_BANK 3u
+#define UDL_REC 1184u
+#define UDL_BANK_BYTES (UDL_PER_BANK*UDL_REC)
+#define UDL_PROJ_BASE 0xD8000u
+#define UDL_PROJ_COUNT 32u
+#define UDL_PROJ_REC 32u
+#define UDL_PROJ_BYTES (UDL_PROJ_COUNT*UDL_PROJ_REC)
+#define UDL_NAME 16u
+#define UDL_MAGIC 0x314C4455u /* UDL1 */
+#define UDP_MAGIC 0x31504455u /* UDP1 */
+#define UDL_VERSION 1u
+_Static_assert(UDL_BASE+UDL_BANKS*2u*ST_SECTOR==0xD6000u,"kit reservation");
+_Static_assert(UDL_PROJ_BASE+2u*ST_SECTOR==0xDA000u,"project reservation");
+_Static_assert(UDL_SLOTS<=UDL_PER_BANK*UDL_BANKS,"kit count");
+_Static_assert(UDL_BANK_BYTES<=ST_PAYLOAD_MAX&&UDL_PROJ_BYTES<=ST_PAYLOAD_MAX,"bank payload size");
+_Static_assert(20u+UD_KIT_WIRE==UDL_REC,"kit record size");
+enum { UDL_OK, UDL_INVALID, UDL_IO, UDL_EMPTY, UDL_REFERENCED, UDL_FOREIGN, UDL_LOCKED };
+typedef struct {uint32_t magic,version,bank,seq,len,crc,header_crc;} udl_head_t;
+_Static_assert(sizeof(udl_head_t)==28u,"commit header size");
+/* One operation at a time, on main loop. Reuse existing flash scratch.
+ * Never use st_buf as source to st_save_to (which rereads a sector). */
+static uint8_t udl_entry[UDL_REC] __attribute__((section(".pool"),aligned(4)));
+static uint8_t udl_project[UDL_PROJ_REC];
+static uint8_t udl_refs[UDL_PROJ_BYTES];
+static uint32_t udl_address(uint32_t bank,uint32_t copy)
+{
+    return bank==UDL_BANKS?UDL_PROJ_BASE+copy*ST_SECTOR:UDL_BASE+(bank*2u+copy)*ST_SECTOR;
+}
+static uint32_t udl_size(uint32_t bank){return bank==UDL_BANKS?UDL_PROJ_BYTES:UDL_BANK_BYTES;}
+static uint32_t udl_magic(uint32_t bank){return bank==UDL_BANKS?UDP_MAGIC:UDL_MAGIC;}
+static int udl_header(uint32_t bank,uint32_t copy,udl_head_t *h)
+{
+    if(st_read(udl_address(bank,copy),h,sizeof *h))return 0;
+    return h->magic==udl_magic(bank)&&h->version==UDL_VERSION&&h->bank==bank&&
+           h->len==udl_size(bank)&&h->header_crc==st_crc32(h,sizeof *h-4u);
+}
+static int udl_valid(uint32_t bank,uint32_t copy,udl_head_t *h)
+{
+    return udl_header(bank,copy,h)&&
+           !st_read(udl_address(bank,copy)+ST_PAYLOAD_OFF,st_buf,h->len)&&st_crc32(st_buf,h->len)==h->crc;
+}
+static int udl_blank(uint32_t bank,uint32_t copy)
+{
+    uint8_t b[256];
+    for(uint32_t off=0;off<ST_SECTOR;off+=sizeof b){
+        if(st_read(udl_address(bank,copy)+off,b,sizeof b))return 0;
+        for(uint32_t k=0;k<sizeof b;++k)if(b[k]!=255)return 0;
+    }
+    return 1;
+}
+/* 0 = bank loaded (or initialized in RAM as empty); negative error.
+ * Re-read winning payload after checking both copies. A damaged latest
+ * copy never masks an older complete CRC-valid one. */
+static int udl_read_bank(uint32_t bank,int *current,uint32_t *seq)
+{
+    udl_head_t a,b;
+    int va=udl_valid(bank,0,&a),vb=udl_valid(bank,1,&b);
+    if(!va&&!vb){
+        if(!udl_blank(bank,0)||!udl_blank(bank,1))return -UDL_FOREIGN;
+        memset(st_buf,0,udl_size(bank));*current=-1;*seq=0;return 0;
+    }
+    *current=vb&&(!va||(b.seq!=a.seq&&b.seq-a.seq<0x80000000u))?1:0;
+    udl_head_t h;
+    if(!udl_valid(bank,(uint32_t)*current,&h))return -UDL_IO;
+    *seq=h.seq;return 0;
+}
+/* Layout ownership is intentionally NOT inferred from blank sectors on
+ * hardware. Enable only after a future explicit format/upgrade path.
+ * The emulator exercises exactly the same transaction code. */
+static int udl_write_enabled(void)
+{
+#if defined(FELUCCA_WEB) && FELUCCA_WEB
+    return flash_ok;
+#else
+    return 0;
+#endif
+}
+static int udl_write_bank(uint32_t bank,int current,uint32_t seq)
+{
+    if(!udl_write_enabled())return UDL_LOCKED;
+    uint32_t next=current==0?1u:0u,addr=udl_address(bank,next),len=udl_size(bank);
+    /* On first use udl_read_bank requires both copies completely blank.
+     * After a valid commit the bank has an owner, but refuse a foreign
+     * non-erased header. A torn payload with erased header is recoverable. */
+    uint32_t first;
+    if(st_read(addr,&first,sizeof first))return UDL_IO;
+    if(first!=0xffffffffu&&first!=udl_magic(bank))return UDL_FOREIGN;
+    udl_head_t h={udl_magic(bank),UDL_VERSION,bank,seq+1u,len,st_crc32(st_buf,len),0};
+    h.header_crc=st_crc32(&h,sizeof h-4u);
+    udl_io=1;
+    int rc=st_erase(addr);
+    if(!rc)for(uint32_t off=0;off<len;off+=256u){
+        uint32_t n=len-off>256u?256u:len-off;
+        if((rc=st_prog(addr+ST_PAYLOAD_OFF+off,st_buf+off,n)))break;
+    }
+    if(!rc)rc=st_prog(addr,&h,sizeof h);
+    udl_io=0;
+    if(rc)return UDL_IO;
+    udl_head_t verify;
+    return udl_valid(bank,next,&verify)&&!memcmp(&h,&verify,sizeof h)?UDL_OK:UDL_IO;
+}
+static int udl_name_valid(const uint8_t *s)
+{
+    int nonempty=0,ended=0;
+    for(uint32_t i=0;i<UDL_NAME;++i){
+        uint8_t c=s[i];if(!c){ended=1;continue;}
+        if(ended||c<32||c>126)return 0;
+        nonempty|=c!=' ';
+    }
+    return nonempty;
+}
+static int udl_record_valid(const uint8_t *r)
+{
+    if(!r[0]){for(uint32_t i=1;i<UDL_REC;++i)if(r[i])return 0;return 1;}
+    if(r[0]!=1||r[1]||r[2]||r[3]||!udl_name_valid(r+4))return 0;
+    return !ud_kit_decode(&ud_store_stage,r+20,UD_KIT_WIRE);
+}
+static int udl_slot_read(uint32_t slot,uint8_t *out)
+{
+    if(slot>=UDL_SLOTS)return UDL_INVALID;
+    int copy;uint32_t seq;
+    int rc=udl_read_bank(slot/UDL_PER_BANK,&copy,&seq);
+    if(rc)return -rc;
+    const uint8_t *r=st_buf+(slot%UDL_PER_BANK)*UDL_REC;
+    if(!udl_record_valid(r))return UDL_INVALID;
+    memcpy(out,r,UDL_REC);
+    return r[0]?UDL_OK:UDL_EMPTY;
+}
+/* Project A-D reference record: used, kit slot (0-based), reserved,
+ * 16-byte printable name, zeroed extension (future section parameters). */
+static int udl_project_valid(const uint8_t *r)
+{
+    if(!r[0]){for(uint32_t i=1;i<UDL_PROJ_REC;++i)if(r[i])return 0;return 1;}
+    if(r[0]!=1||r[1]>=UDL_SLOTS||r[2]||r[3]||!udl_name_valid(r+4))return 0;
+    for(uint32_t i=20;i<UDL_PROJ_REC;++i)if(r[i])return 0;
+    return 1;
+}
+static int udl_read_refs(void)
+{
+    int copy;uint32_t seq;int rc=udl_read_bank(UDL_BANKS,&copy,&seq);
+    if(rc)return -rc;
+    for(uint32_t i=0;i<UDL_PROJ_COUNT;++i)if(!udl_project_valid(st_buf+i*UDL_PROJ_REC))return UDL_INVALID;
+    memcpy(udl_refs,st_buf,sizeof udl_refs);return UDL_OK;
+}
+static int udl_referenced(uint32_t slot,uint32_t *mask)
+{
+    *mask=0;int rc=udl_read_refs();if(rc)return rc;
+    for(uint32_t i=0;i<UDL_PROJ_COUNT;++i){
+        const uint8_t *r=udl_refs+i*UDL_PROJ_REC;
+        if(r[0]&&r[1]==slot)*mask|=1u<<i;
+    }
+    return UDL_OK;
+}
+/* Write/replace or clear a kit. All references are protected by default.
+ * Caller must explicitly authorize replacement of a referenced kit; never
+ * permit deleting one while a project still references it. */
+static int udl_slot_write(uint32_t slot,const uint8_t *in,uint32_t allow_replace)
+{
+    if(slot>=UDL_SLOTS||!udl_record_valid(in))return UDL_INVALID;
+    if(!udl_write_enabled())return UDL_LOCKED;
+    uint32_t refs;int rc=udl_referenced(slot,&refs);if(rc)return rc;
+    if(refs&&(!allow_replace||!in[0]))return UDL_REFERENCED;
+    uint32_t bank=slot/UDL_PER_BANK,seq;int copy;
+    rc=udl_read_bank(bank,&copy,&seq);if(rc)return -rc;
+    uint8_t *r=st_buf+(slot%UDL_PER_BANK)*UDL_REC;
+    if(!memcmp(r,in,UDL_REC))return UDL_OK;
+    memcpy(r,in,UDL_REC);
+    return udl_write_bank(bank,copy,seq);
+}
+static int udl_project_read(uint32_t project,uint32_t section,uint8_t *out)
+{
+    if(project>=8||section>=4)return UDL_INVALID;
+    int rc=udl_read_refs();if(rc)return rc;
+    const uint8_t *r=udl_refs+(project*4+section)*UDL_PROJ_REC;
+    memcpy(out,r,UDL_PROJ_REC);return r[0]?UDL_OK:UDL_EMPTY;
+}
+static int udl_project_write(uint32_t project,uint32_t section,const uint8_t *in)
+{
+    if(project>=8||section>=4||!udl_project_valid(in))return UDL_INVALID;
+    if(!udl_write_enabled())return UDL_LOCKED;
+    if(in[0]){int rc=udl_slot_read(in[1],udl_entry);if(rc)return rc;}
+    int copy;uint32_t seq;int rc=udl_read_bank(UDL_BANKS,&copy,&seq);if(rc)return -rc;
+    for(uint32_t i=0;i<UDL_PROJ_COUNT;++i)if(!udl_project_valid(st_buf+i*UDL_PROJ_REC))return UDL_INVALID;
+    uint8_t *r=st_buf+(project*4+section)*UDL_PROJ_REC;
+    if(!memcmp(r,in,UDL_PROJ_REC))return UDL_OK;
+    memcpy(r,in,UDL_PROJ_REC);return udl_write_bank(UDL_BANKS,copy,seq);
+}
+static int udl_recall(uint32_t slot)
+{
+    int rc=udl_slot_read(slot,udl_entry);if(rc)return rc;
+    /* Decode before locking the audio IRQ. Preserve sounding snapshots:
+     * new hits use recalled settings; existing tails finish normally. */
+    if(ud_kit_decode(&ud_store_stage,udl_entry+20,UD_KIT_WIRE))return UDL_INVALID;
+    uint32_t f=irq_save();ud_device.kit=ud_store_stage;irq_restore(f);
+    return UDL_OK;
+}
+static int udl_project_recall(uint32_t project,uint32_t section)
+{
+    int rc=udl_project_read(project,section,udl_project);
+    return rc?rc:udl_recall(udl_project[1]);
+}
+#endif

@@ -1,0 +1,102 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+const wasm=readFileSync('build/emu/felucca.wasm');
+const OK=0,INVALID=1,EMPTY=3,REFERENCED=4,FOREIGN=5;
+async function boot(flash){
+ const {instance}=await WebAssembly.instantiate(wasm,{}), e=instance.exports;
+ e._initialize();e.web_nor_erase();
+ if(flash)new Uint8Array(e.memory.buffer,e.web_nor(),e.web_nor_size()).set(flash);
+ e.web_boot();return e;
+}
+const e=await boot();
+const nor=e=>new Uint8Array(e.memory.buffer,e.web_nor(),e.web_nor_size());
+const entry=e=>new Uint8Array(e.memory.buffer,e.web_ud_library_entry(),e.web_ud_library_entry_size());
+const project=e=>new Uint8Array(e.memory.buffer,e.web_ud_project_entry(),32);
+const name=(r,s)=>r.set(new TextEncoder().encode(s),4);
+function kit(e,slot,fx){
+ e.web_ud_device_set(0,0,12,fx);
+ e.web_ud_device_set(0,1,1,1);
+ e.web_ud_device_set(0,1,5,slot%65-32);
+ e.web_ud_device_kit_save();
+ const wire=new Uint8Array(e.memory.buffer,e.web_ud_kit_buffer(),e.web_ud_kit_size());
+ const r=entry(e);r.fill(0);r[0]=1;name(r,"KIT "+(slot+1));r.set(wire,20);
+ return r.slice();
+}
+function ref(e,slot,s){
+ const r=project(e);r.fill(0);r[0]=1;r[1]=slot;name(r,s);
+}
+assert.equal(e.web_ud_library_slots(),80);
+assert.equal(e.web_ud_library_user_slots(),32);
+assert.equal(e.web_ud_library_entry_size(),1184);
+const before=nor(e).slice();
+for(let i=0;i<80;i++)assert.equal(e.web_ud_library_read(i),EMPTY);
+for(let p=0;p<8;p++)for(let s=0;s<4;s++)assert.equal(e.web_ud_project_read(p,s),EMPTY);
+const saved=[];
+for(let i=0;i<80;i++){
+ saved[i]=kit(e,i,i);
+ assert.equal(e.web_ud_library_write(i,0),OK,'save '+i);
+}
+for(let i=0;i<80;i++){
+ assert.equal(e.web_ud_library_read(i),OK);
+ assert.deepEqual(entry(e),saved[i],'bank neighbors preserved '+i);
+}
+assert.equal(e.web_ud_library_read(80),INVALID);
+for(let p=0;p<8;p++)for(let s=0;s<4;s++){
+ const slot=p*4+s;
+ ref(e,slot,'P'+(p+1)+':'+String.fromCharCode(65+s));
+ assert.equal(e.web_ud_project_write(p,s),OK);
+}
+for(let p=0;p<8;p++)for(let s=0;s<4;s++){
+ assert.equal(e.web_ud_project_read(p,s),OK);
+ assert.equal(project(e)[1],p*4+s);
+ assert.equal(e.web_ud_project_recall(p,s),OK);
+ assert.equal(e.web_ud_device_get(0,0,12),p*4+s);
+}
+console.log('PASS: all 80 named complete kits, all eight projects A-D, independent records and recall');
+assert.equal(e.web_ud_library_refs(0),1);
+assert.equal(e.web_ud_library_refs(31)>>>0,0x80000000);
+const replacement=kit(e,0,97),pre=nor(e).slice();
+assert.equal(e.web_ud_library_write(0,0),REFERENCED);
+assert.deepEqual(nor(e),pre,'blocked overwrite performs no writes');
+assert.equal(e.web_ud_library_write(0,1),OK);
+assert.equal(e.web_ud_project_recall(0,0),OK);
+assert.equal(e.web_ud_device_get(0,0,12),97);
+entry(e).fill(0);
+assert.equal(e.web_ud_library_write(0,1),REFERENCED,'cannot delete referenced kit');
+assert.equal(e.web_ud_library_read(0),OK);assert.deepEqual(entry(e),replacement);
+entry(e).fill(0);assert.equal(e.web_ud_library_write(79,0),OK);
+ref(e,79,'EMPTY TARGET');assert.equal(e.web_ud_project_write(0,0),EMPTY);
+project(e).fill(0);assert.equal(e.web_ud_project_write(0,0),OK);
+entry(e).fill(0);assert.equal(e.web_ud_library_write(0,0),OK);
+assert.equal(e.web_ud_library_read(0),EMPTY);
+assert.equal(e.web_ud_project_read(0,0),EMPTY);
+console.log('PASS: protected references, explicitly authorized replacement propagates, deletion requires unreference, empty target rejected');
+assert.deepEqual(nor(e).slice(0,0xa0000),before.slice(0,0xa0000));
+assert.deepEqual(nor(e).slice(0xd6000,0xd8000),before.slice(0xd6000,0xd8000),'reserved bank untouched');
+assert.deepEqual(nor(e).slice(0xda000),before.slice(0xda000),'current kit, settings and remaining flash untouched');
+const flash=nor(e).slice();
+const cold=await boot(flash);
+assert.equal(cold.web_ud_library_read(78),OK);assert.deepEqual(entry(cold),saved[78]);
+assert.equal(cold.web_ud_project_recall(7,3),OK);assert.equal(cold.web_ud_device_get(0,0,12),31);
+console.log('PASS: cold-boot storage persistence and exact flash reservation');
+// Isolate a bank with two commits. A remains valid when newer B is torn.
+const f=await boot();
+const old=kit(f,0,11);assert.equal(f.web_ud_library_write(0,0),OK);
+kit(f,0,22);assert.equal(f.web_ud_library_write(0,0),OK);
+const broken=nor(f).slice();
+broken[0xa1000+256+99]^=1;
+const recovered=await boot(broken);
+assert.equal(recovered.web_ud_library_read(0),OK);assert.deepEqual(entry(recovered),old);
+kit(recovered,0,33);assert.equal(recovered.web_ud_library_write(0,0),OK);
+assert.equal(recovered.web_ud_library_recall(0),OK);assert.equal(recovered.web_ud_device_get(0,0,12),33);
+// First use must not erase unknown or partially written sectors.
+const foreign=await boot();nor(foreign)[0xa0000+1024]=0x77;
+kit(foreign,0,44);
+const snap=nor(foreign).slice();
+assert.equal(foreign.web_ud_library_write(0,0),FOREIGN);
+assert.deepEqual(nor(foreign),snap);
+const invalid=await boot();kit(invalid,0,55);entry(invalid)[100]^=1;
+const inv=nor(invalid).slice();
+assert.equal(invalid.web_ud_library_write(0,0),INVALID);assert.deepEqual(nor(invalid),inv);
+console.log('PASS: A/B fallback, recoverable damaged newest copy, foreign and invalid records blocked without writes');

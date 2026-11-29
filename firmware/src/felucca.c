@@ -200,6 +200,7 @@
 #include "project.c"
 #if FELUCCA_UNIFIED_DRUMS
 #include "unified_store.c"
+#include "unified_library.c"
 #endif
 #if FELUCCA_OTA
 #include "ota.c"
