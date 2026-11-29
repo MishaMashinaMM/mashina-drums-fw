@@ -114,6 +114,7 @@ static int udl_write_bank(uint32_t bank,int current,uint32_t seq)
     }
     if(!rc)rc=st_prog(addr,&h,sizeof h);
     udl_io=0;
+    ud_ui_meta_invalidate();
     if(rc)return UDL_IO;
     udl_head_t verify;
     return udl_valid(bank,next,&verify)&&!memcmp(&h,&verify,sizeof h)?UDL_OK:UDL_IO;
@@ -250,6 +251,7 @@ static int udl_capture_project(uint32_t project,uint32_t section)
         udl_project[8]='P';udl_project[9]='1'+project;udl_project[10]=':';udl_project[11]='A'+section;
     }
     udl_project[0]=1;
+    if(ud_store_name[0]){memset(udl_project+8,0,16);memcpy(udl_project+8,ud_store_name,16);}
     for(uint32_t t=0;t<UD_TRACKS;++t){
         uint32_t ref=ud_device.kit_ref[t];
         if(!ref||ref>UDL_SLOTS){ud_store_bad_track=t+1;return UDL_EMPTY;}
@@ -276,10 +278,26 @@ static int udl_capture_track(uint32_t track,uint32_t slot,uint32_t allow)
         udl_entry[9]='0';udl_entry[10]='0'+(slot+1)/10;udl_entry[11]='0'+(slot+1)%10;
     }
     udl_entry[0]=1;
+    if(ud_store_name[0]){memset(udl_entry+4,0,16);memcpy(udl_entry+4,ud_store_name,16);}
     memcpy(udl_entry+20,ud_store_wire,UD_KIT_WIRE);
     rc=udl_slot_write(slot,udl_entry,allow);
     if(!rc)ud_device.kit_ref[track]=slot+1;
     return rc;
+}
+static void udl_ui_meta_poll(void){
+    if(ud_ui_meta_scan>=24||!ud_layout_ready||ud_ui_page!=UDUI_SAVE||ud_store_req)return;
+    uint32_t i=ud_ui_meta_scan++,bank=i<22?i:i==22?UDL_PROJECT_BANK_ID:UDL_PROJ_BANK2,seq;int copy;
+    int rc=udl_read_bank(bank,&copy,&seq);
+    if(i<22)for(uint32_t j=0;j<3&&i*3+j<64;++j){
+        uint32_t k=i*3+j;const uint8_t *p=st_buf+j*UDL_REC;
+        ud_ui_kit_used[k]=!rc&&p[0]==1&&udl_record_valid(p);
+        memset(ud_ui_kit_names[k],0,17);if(ud_ui_kit_used[k])memcpy(ud_ui_kit_names[k],p+4,16);
+    }else for(uint32_t j=0;j<16;++j){
+        uint32_t k=(i-22)*16+j;const uint8_t *p=st_buf+j*UDL_PROJ_REC;
+        ud_ui_proj_used[k]=!rc&&p[0]==1&&udl_project_valid(p);
+        memset(ud_ui_proj_names[k],0,17);if(ud_ui_proj_used[k])memcpy(ud_ui_proj_names[k],p+8,16);
+    }
+    ud_ui_dirty=1;
 }
 static int udl_panel_op(uint32_t op)
 {
@@ -287,6 +305,15 @@ static int udl_panel_op(uint32_t op)
     if(op==4)return udl_recall_track(ud_store_track,ud_store_slot);
     if(op==5)return udl_capture_project(ud_store_project,ud_store_section);
     if(op==6)return udl_project_recall(ud_store_project,ud_store_section);
+    if(op==7){if(ud_store_slot>=UDL_USER)return UDL_INVALID;memset(udl_entry,0,UDL_REC);int rc=udl_slot_write(ud_store_slot,udl_entry,0);if(!rc)for(uint32_t t=0;t<UD_TRACKS;++t)if(ud_device.kit_ref[t]==ud_store_slot+1)ud_device.kit_ref[t]=0;return rc;}
+    if(op==8){memset(udl_project,0,UDL_PROJ_REC);return udl_project_write(ud_store_project,ud_store_section,udl_project);}
+    if(op==9){
+        /* Clear all four sections with one atomic bank transaction. */
+        uint32_t index=ud_store_project*4,bank=index>=UDL_PROJ_HALF?UDL_PROJ_BANK2:UDL_PROJECT_BANK_ID,seq;int copy;
+        if(ud_store_project>=8)return UDL_INVALID;
+        int rc=udl_read_bank(bank,&copy,&seq);if(rc)return -rc;
+        memset(st_buf+(index%UDL_PROJ_HALF)*UDL_PROJ_REC,0,4*UDL_PROJ_REC);return udl_write_bank(bank,copy,seq);
+    }
     return UDL_INVALID;
 }
 #endif

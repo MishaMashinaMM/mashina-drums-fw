@@ -8,7 +8,13 @@ static void irq_restore(uint32_t f);
 static void ud_store_request(uint32_t op);
 static uint8_t ud_store_status,ud_store_bad_track;
 static uint8_t ud_store_track,ud_store_slot,ud_store_project,ud_store_section,ud_store_allow;
-static uint8_t ud_ui_save_mode,ud_ui_slot,ud_ui_project,ud_ui_section,ud_ui_allow;
+enum { UDSV_USER, UDSV_PRESETS, UDSV_SECTIONS, UDSV_PROJECTS, UDSV_TOOLS, UDSV_COUNT };
+static uint8_t ud_ui_save_mode,ud_ui_slot,ud_ui_browse,ud_ui_project,ud_ui_section,ud_ui_allow,ud_ui_save_action=4;
+static uint8_t ud_ui_kit_used[64],ud_ui_proj_used[32],ud_ui_meta_scan=24;
+static char ud_ui_kit_names[64][17],ud_ui_proj_names[32][17];
+static uint8_t ud_ui_name_on,ud_ui_name_pos,ud_ui_name_op;
+static char ud_ui_name[17],ud_store_name[17];
+static void ud_ui_meta_invalidate(void){ud_ui_meta_scan=0;}
 enum { UDUI_MAP,UDUI_MIX,UDUI_VEL,UDUI_FX,UDUI_EDIT,UDUI_SAVE,UDUI_GLO };
 static uint8_t ud_ui_active=1,ud_ui_page=UDUI_GLO,ud_ui_pad,ud_ui_layer,ud_ui_sub,ud_ui_dirty=1;
 #define udg_track (ud_device.selected)
@@ -381,7 +387,7 @@ static int ud_ui_input(uint32_t pressed)
         else if(UDP(B_ENV))ud_ui_page=UDUI_MIX;
         else if(UDP(B_LFO))ud_ui_page=UDUI_VEL;
         else if(UDP(B_FX))ud_ui_page=UDUI_FX;
-        else if(UDP(B_SAVE))ud_ui_page=UDUI_SAVE;
+        else if(UDP(B_SAVE)){if(ud_ui_page!=UDUI_SAVE)ud_ui_meta_invalidate();ud_ui_page=UDUI_SAVE;}
         else{
             uint32_t count;
             if(was&&ud_ui_page==UDUI_EDIT){ud_ui_fields(&count);ud_ui_sub=(uint8_t)((ud_ui_sub+1)%((count+3)/4));}
@@ -393,19 +399,77 @@ static int ud_ui_input(uint32_t pressed)
     kb_mask=perf_mask=fx_lock_on=0;song.grid=0;
     if(ud_ui_page==UDUI_GLO){udg_input();return 1;}
     if(ud_ui_page==UDUI_SAVE){
+        static const char alphabet[]=" ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_:";
         int32_t d=panel_enc(EN_SELECT);
-        if(d){ud_ui_save_mode=clamp((int32_t)ud_ui_save_mode+d,0,2);ud_ui_allow=0;if(ud_store_status!=1){ud_store_status=0;ud_store_bad_track=0;}ud_ui_dirty=1;}
+        if(ud_ui_name_on){
+            if(d)ud_ui_name_pos=clamp((int32_t)ud_ui_name_pos+d,0,15);
+            d=panel_enc(EN_ALGO);if(d)ud_ui_name_pos=clamp((int32_t)ud_ui_name_pos+d,0,15);
+            d=panel_enc(EN_PRESET);
+            for(uint32_t k=0;k<4;++k)d+=panel_enc(EN_K1+k);
+            if(d){uint32_t i=0;while(alphabet[i]&&alphabet[i]!=ud_ui_name[ud_ui_name_pos])++i;
+                if(!alphabet[i])i=0;
+                ud_ui_name[ud_ui_name_pos]=alphabet[clamp((int32_t)i+d,0,(int32_t)sizeof alphabet-2)];}
+            if(UDP(B_OCTDN)||UDP(B_REC)){ud_ui_name_on=0;ud_ui_dirty=1;return 1;}
+            if(UDP(B_OCTUP)||UDP(B_PLAY)){
+                uint32_t n=16;while(n&&ud_ui_name[n-1]==' ')--n;
+                memset(ud_store_name,0,sizeof ud_store_name);memcpy(ud_store_name,ud_ui_name,n);
+                if(n){ud_store_request(ud_ui_name_op);ud_ui_name_on=0;}
+            }
+            ud_ui_dirty=1;return 1;
+        }
+        if(d){ud_ui_save_mode=clamp((int32_t)ud_ui_save_mode+d,0,UDSV_COUNT-1);ud_ui_save_action=4;ud_ui_allow=0;
+            if(ud_store_status!=1){ud_store_status=0;ud_store_bad_track=0;}ud_ui_dirty=1;}
         d=panel_enc(EN_ALGO);
-        if(d){if(ud_ui_save_mode==1)udg_track=clamp((int32_t)udg_track+d,0,3);
-            else if(ud_ui_save_mode==2)ud_ui_project=clamp((int32_t)ud_ui_project+d,0,7);ud_ui_allow=0;ud_ui_dirty=1;}
+        if(d&&(ud_ui_save_mode==UDSV_USER||ud_ui_save_mode==UDSV_PRESETS)){
+            udg_track=clamp((int32_t)udg_track+d,0,3);
+            if(ud_device.kit_ref[udg_track])ud_ui_browse=ud_device.kit_ref[udg_track]-1;
+            ud_ui_allow=0;ud_ui_dirty=1;
+        }
         d=panel_enc(EN_PRESET);
-        if(d){if(ud_ui_save_mode==1)ud_ui_slot=clamp((int32_t)ud_ui_slot+d,0,63);
-            else if(ud_ui_save_mode==2)ud_ui_section=clamp((int32_t)ud_ui_section+d,0,3);ud_ui_allow=0;ud_ui_dirty=1;}
-        for(uint32_t k=0;k<4;++k){d=panel_enc(EN_K1+k);
-            if(d&&k==3&&ud_ui_save_mode==1){ud_ui_allow=d>0;ud_ui_dirty=1;}}
-        if((UDP(B_PLAY)||UDP(B_REC))&&ud_store_status!=1){
-            ud_store_track=udg_track;ud_store_slot=ud_ui_slot;ud_store_project=ud_ui_project;ud_store_section=ud_ui_section;ud_store_allow=ud_ui_allow;
-            ud_store_request(1+2*ud_ui_save_mode+(UDP(B_REC)?1:0));ud_ui_allow=0;ud_ui_dirty=1;
+        if(d){if(ud_ui_save_mode==UDSV_USER)ud_ui_slot=clamp((int32_t)ud_ui_slot+d,0,31);
+            else if(ud_ui_save_mode==UDSV_PRESETS)ud_ui_browse=clamp((int32_t)ud_ui_browse+d,0,63);
+            else if(ud_ui_save_mode==UDSV_PROJECTS)ud_ui_project=clamp((int32_t)ud_ui_project+d,0,7);
+            else if(ud_ui_save_mode==UDSV_SECTIONS)ud_ui_section=clamp((int32_t)ud_ui_section+d,0,3);
+            ud_ui_allow=0;ud_ui_dirty=1;}
+        for(uint32_t k=0;k<4;++k){d=panel_enc(EN_K1+k);if(!d)continue;
+            if(ud_ui_save_mode==UDSV_USER&&k==0)ud_ui_slot=clamp((int32_t)ud_ui_slot+d,0,31);
+            else if(ud_ui_save_mode==UDSV_PRESETS&&k<2)ud_ui_browse=clamp((int32_t)ud_ui_browse+d*(k?32:1),0,63);
+            else if(ud_ui_save_mode==UDSV_SECTIONS&&k==0)ud_ui_section=clamp((int32_t)ud_ui_section+d,0,3);
+            else if(ud_ui_save_mode==UDSV_PROJECTS&&k==0)ud_ui_project=clamp((int32_t)ud_ui_project+d,0,7);
+            else if(ud_ui_save_mode==UDSV_PROJECTS&&k==1)ud_ui_section=clamp((int32_t)ud_ui_section+d,0,3);
+            else {ud_ui_save_action=d>0?k+1:0;if(d<0)ud_ui_allow=0;}
+            ud_ui_dirty=1;}
+        uint32_t op=0;
+        if(ud_store_status!=1){
+            if(UDP(B_OCTDN)){ud_ui_save_action=0;ud_ui_allow=0;ud_ui_dirty=1;return 1;}
+            if(UDP(B_PLAY)||UDP(B_REC)||UDP(B_OCTUP)){
+                uint32_t act=UDP(B_PLAY)?4:UDP(B_REC)?(ud_ui_save_mode==UDSV_USER?2:3):ud_ui_save_action;
+                if(ud_ui_save_mode==UDSV_USER)op=act==2?4:act==3?7:act==4?3:0;
+                else if(ud_ui_save_mode==UDSV_PRESETS)op=4;
+                else if(ud_ui_save_mode==UDSV_SECTIONS||ud_ui_save_mode==UDSV_PROJECTS)op=act==3?6:act==4?5:0;
+                else if(ud_ui_save_mode==UDSV_TOOLS)op=act==1?1:act==2?2:act==3?8:act==4?9:0;
+                if(ud_ui_save_mode==UDSV_TOOLS){if(UDP(B_PLAY))op=1;if(UDP(B_REC))op=2;}
+            }
+            if(op){
+                ud_store_track=udg_track;ud_store_slot=ud_ui_save_mode==UDSV_PRESETS?ud_ui_browse:ud_ui_slot;
+                ud_store_project=ud_ui_project;ud_store_section=ud_ui_section;ud_store_allow=0;
+                uint32_t idx=ud_ui_project*4+ud_ui_section;
+                uint32_t occupied=op==3?ud_ui_kit_used[ud_ui_slot]:op==5?ud_ui_proj_used[idx]:op==7?ud_ui_kit_used[ud_ui_slot]:0;
+                if((op==3||op==5||op==7||op==8||op==9)&& (occupied||op>=8) && !ud_ui_allow){
+                    ud_ui_allow=1;ud_ui_save_action=op==7?3:ud_ui_save_action;ud_ui_dirty=1;return 1;
+                }
+                ud_store_allow=ud_ui_allow;ud_ui_allow=0;
+                memset(ud_store_name,0,sizeof ud_store_name);
+                if(op==3||op==5){
+                    const char *nm=op==3?ud_ui_kit_names[ud_ui_slot]:ud_ui_proj_names[idx];
+                    memset(ud_ui_name,' ',16);ud_ui_name[16]=0;
+                    if(nm[0])memcpy(ud_ui_name,nm,str_len(nm));
+                    else if(op==3){memcpy(ud_ui_name,"USER 000",8);ud_ui_name[6]='0'+(ud_ui_slot+1)/10;ud_ui_name[7]='0'+(ud_ui_slot+1)%10;}
+                    else {ud_ui_name[0]='P';ud_ui_name[1]='1'+ud_ui_project;ud_ui_name[2]=':';ud_ui_name[3]='A'+ud_ui_section;}
+                    ud_ui_name_on=1;ud_ui_name_pos=0;ud_ui_name_op=op;
+                }else ud_store_request(op);
+                ud_ui_dirty=1;
+            }
         }
         return 1;
     }
@@ -442,6 +506,104 @@ static const char *ud_ui_value(char *b,uint32_t field,int32_t v)
     fmt_int(b,v);if(field>=12&&field<=15)str_cpy(b+str_len(b),"%",2);
     return b;
 }
+/* SAVE: same panel geometry, four-column knob cards, grids and breadcrumb
+ * as MASHINA's ui_lzsave.c. No legacy melodic storage is invoked. */
+static void ud_sv_num(char *b,uint32_t ref){b[0]='0';b[1]='0'+ref/10;b[2]='0'+ref%10;b[3]=0;}
+static void ud_sv_card(uint32_t k,const char *label,const char *value,int active){
+    uint32_t x=2+k*60;uint16_t bg=RGB(30,30,30);
+    lcd_fill(x,26,56,40,bg);
+    draw_text_line(x,29,56,&AF_X,label,T_TEXT,bg,1);
+    draw_text_line(x,43,56,&AF_M,value,active?T_VALUE:T_MID,bg,1);
+    if(active){lcd_fill(x,26,56,1,T_VALUE);lcd_fill(x,65,56,1,T_VALUE);}
+}
+static void ud_ui_save_draw(void){
+    static const char *const label[]={"USER","PRESETS","SECTIONS","PROJECTS","TOOLS"};
+    static const char *const group[]={"SOUND","SOUND","PROJECT","LIBRARY","LIBRARY"};
+    static const char *const states[]={"","WAITING FOR SILENCE","SAVED","LOADED","NO SAVED PERFORMANCE","STORAGE ERROR","FOREIGN DATA - BLOCKED","ERROR","INVALID / READ ONLY","STORAGE I/O ERROR","EMPTY / ASSIGN ALL KITS","REFERENCED - CONFIRM","FOREIGN DATA - BLOCKED","BUSY","ERROR","ERROR","ERROR","SAVE EDITED KIT FIRST"};
+    uint32_t p=ud_ui_save_mode,sel=ud_ui_section,pr=ud_ui_project,idx=pr*4+sel;
+    char b[40],v[20];uint32_t ref=ud_device.kit_ref[udg_track];
+    lcd_fill(0,0,240,240,T_BG);
+    if(p<=UDSV_PRESETS){
+        b[0]='T';b[1]='1'+udg_track;b[2]=0;str_cpy(b+2," - ",4);
+        str_cpy(b+5,ref&&ud_ui_kit_used[ref-1]?ud_ui_kit_names[ref-1]:"UNASSIGNED",sizeof b-5);
+    }else{b[0]='P';b[1]='1'+pr;b[2]=0;str_cpy(b+2," ",2);str_cpy(b+3,ud_ui_proj_used[pr*4]?ud_ui_proj_names[pr*4]:"NO NAME",sizeof b-3);}
+    draw_text_line(4,3,232,&AF_M,b,T_VALUE,T_BG,0);
+    if(p==UDSV_USER){
+        ud_sv_num(b,ud_ui_slot+1);ud_sv_card(0,"SLOT",b,1);
+        ud_sv_card(1,"LOAD",ud_ui_save_action==2?"OCT+":"",ud_ui_save_action==2);
+        ud_sv_card(2,"ERASE",ud_ui_save_action==3?"OCT+":"",ud_ui_save_action==3);
+        ud_sv_card(3,"SAVE",ud_ui_save_action==4?"OCT+":"",ud_ui_save_action==4);
+        cv_begin(240,144,T_BG);
+        for(uint32_t k=0;k<32;++k){
+            uint32_t x=3+(k%4)*60,y=1+(k/4)*17;int pick=k==ud_ui_slot,used=ud_ui_kit_used[k];
+            uint16_t bg=pick?RGB(49,31,25):(k/4&1?RGB(24,24,24):RGB(38,38,38));
+            cv_rect(x,y,57,16,bg);ud_sv_num(b,k+1);
+            if(used)cv_clip_text(x+4,y+CAP_IN(X,16),&AF_X,ud_ui_kit_names[k],T_TEXT,bg,49);
+            else cv_text_in(x+3,y+CAP_IN(X,16),51,&AF_X,b,T_DIM,bg);
+            if(pick||used)cv_frame(x,y,57,16,pick?T_TEXT:T_VALUE);
+        }cv_blit(0,68);
+    }else if(p==UDSV_PRESETS){
+        ud_sv_card(0,"BANK",ud_ui_browse<32?"USER":"LIB",1);
+        ud_sv_num(b,ud_ui_browse+1);ud_sv_card(1,"No.",b,1);
+        ud_sv_card(2,"LOAD","OCT+",1);ud_sv_card(3,"","",0);
+        uint32_t first=ud_ui_browse<4?0:ud_ui_browse-4;if(first>54)first=54;
+        cv_begin(240,140,T_BG);
+        for(uint32_t i=first;i<first+10;++i){
+            uint32_t y=(i-first)*14;int pick=i==ud_ui_browse;
+            uint16_t bg=pick?T_VALUE:(i&1?RGB(23,23,23):RGB(36,36,36)),ink=pick?T_INK:T_TEXT;
+            ud_sv_num(b,i+1);cv_rect(0,y,240,14,bg);
+            cv_text_on(4,y+CAP_IN(X,14),&AF_X,b,ink,bg);
+            cv_clip_text(32,y+CAP_IN(X,14),&AF_X,ud_ui_kit_used[i]?ud_ui_kit_names[i]:"EMPTY",ink,bg,143);
+            cv_text_r(236,y+CAP_IN(X,14),&AF_X,i<32?"USER":"LIBRARY",pick?T_INK:T_MID,bg);
+        }cv_blit(0,70);
+    }else if(p==UDSV_SECTIONS||p==UDSV_PROJECTS){
+        b[0]='A'+sel;b[1]=0;
+        if(p==UDSV_SECTIONS){ud_sv_card(0,"SECT",b,1);ud_sv_card(1,"NAME",ud_ui_proj_used[idx]?ud_ui_proj_names[idx]:"--",0);}
+        else {fmt_int(v,pr+1);ud_sv_card(0,"PROJECT",v,1);ud_sv_card(1,"SECT",b,1);}
+        ud_sv_card(2,"LOAD",ud_ui_save_action==3?"OCT+":"",ud_ui_save_action==3);
+        ud_sv_card(3,"SAVE",ud_ui_save_action==4?"OCT+":"",ud_ui_save_action==4);
+        cv_begin(240,140,T_BG);
+        if(p==UDSV_SECTIONS){
+            for(uint32_t s=0;s<4;++s){
+                uint32_t x=4+s*117/2,i=pr*4+s;int used=ud_ui_proj_used[i];uint16_t c=used?T_VALUE:T_RAISE;
+                b[0]='A'+s;b[1]=0;cv_rect(x,2,56,49,c);
+                cv_text_on(x+6,4,&AF_M,b,used?T_INK:T_MID,c);
+                cv_clip_text(x+6,25,&AF_X,used?ud_ui_proj_names[i]:"EMPTY",used?T_INK:T_MID,c,47);
+                if(s==sel){cv_frame(x-2,0,60,53,T_TEXT);cv_frame(x-1,1,58,51,T_TEXT);}
+            }
+            for(uint32_t t=0;t<4;++t){ud_ui_ref_label(b,t);cv_clip_text(6+(t%2)*120,62+(t/2)*19,&AF_X,b,ud_store_bad_track==t+1?T_VALUE:T_TEXT,T_BG,114);}
+        }else for(uint32_t i=0;i<8;++i){
+            uint32_t x=4+(i%4)*117/2,y=(i/4)*70;int used=0;for(uint32_t s=0;s<4;++s)used|=ud_ui_proj_used[i*4+s];
+            uint16_t bg=i==pr?RGB(35,35,35):(i&1?RGB(23,23,23):RGB(36,36,36));
+            cv_rect(x,y,56,66,bg);cv_frame(x,y,56,66,i==pr?T_TEXT:used?T_VALUE:T_MID);
+            fmt_int(b,i+1);cv_text_on(x+4,y+3,&AF_X,b,used?T_VALUE:T_DIM,bg);
+            cv_clip_text(x+4,y+14,&AF_X,ud_ui_proj_used[i*4]?ud_ui_proj_names[i*4]:"--",used?T_TEXT:T_DIM,bg,50);
+            for(uint32_t s=0;s<4;++s){uint32_t sx=x+4+(s%2)*25,sy=y+28+(s/2)*18;int u=ud_ui_proj_used[i*4+s];uint16_t c=u?T_VALUE:T_RAISE;
+                b[0]='A'+s;b[1]=0;cv_rect(sx,sy,23,15,c);cv_text_in(sx,sy+CAP_IN(X,15),23,&AF_X,b,u?T_INK:T_MID,c);
+                if(i==pr&&s==sel)cv_frame(sx-1,sy-1,25,17,T_TEXT);}
+        }cv_blit(0,70);
+    }else {
+        static const char *const tools[]={"SAVE ALL","LOAD ALL","CLEAR SLOT","NEW PROJECT"};
+        static const char *const hint[]={"PERFORMANCE","PERFORMANCE","SAVED SECTION","ALL FOUR SECTIONS"};
+        for(uint32_t k=0;k<4;++k){uint32_t y=34+k*38;uint16_t bg=ud_ui_save_action==k+1?RGB(49,31,25):RGB(30,30,30);lcd_fill(4,y,232,31,bg);
+            draw_text_line(12,y+6,110,&AF_M,tools[k],T_TEXT,bg,0);draw_text_line(124,y+8,108,&AF_X,hint[k],T_MID,bg,2);}
+        draw_text_line(4,188,232,&AF_X,"K1-K4 SELECT / OCT+ CONFIRM",T_MID,T_BG,1);
+    }
+    if(ud_ui_name_on){
+        lcd_fill(4,73,232,129,RGB(30,30,30));
+        draw_text_line(8,82,224,&AF_M,"NAME",T_VALUE,RGB(30,30,30),1);
+        for(uint32_t k=0;k<16;++k){uint32_t x=8+(k%8)*28,y=109+(k/8)*24;uint16_t c=k==ud_ui_name_pos?T_VALUE:RGB(45,45,45);b[0]=ud_ui_name[k];b[1]=0;lcd_fill(x,y,26,22,c);draw_text_line(x,y+3,26,&AF_M,b,k==ud_ui_name_pos?T_INK:T_TEXT,c,1);}
+        draw_text_line(8,167,224,&AF_X,"SELECT: CURSOR / K: CHAR",T_TEXT,RGB(30,30,30),1);
+        draw_text_line(8,184,224,&AF_X,"OCT+ OK / OCT- CANCEL",T_TEXT,RGB(30,30,30),1);
+    }else if(ud_ui_allow||ud_store_status||ud_ui_meta_scan<24){
+        const char *msg=ud_ui_allow?"CONFIRM: OCT+ / OCT- CANCEL":ud_store_status?states[ud_store_status<18?ud_store_status:7]:"READING LIBRARY";
+        if(ud_store_bad_track&&!ud_ui_allow){b[0]='T';b[1]='0'+ud_store_bad_track;b[2]=':';b[3]=' ';str_cpy(b+4,ud_store_status==17?"KIT DIFFERS FROM SLOT":ud_store_status==10?"ASSIGN KIT FIRST":"KIT ERROR",sizeof b-4);msg=b;}
+        draw_text_line(2,208,236,&AF_X,msg,T_VALUE,T_BG,1);
+    }
+    cv_begin(240,18,T_BG);cv_rect(3,1,43,16,T_VALUE);cv_text_in(5,1,39,&AF_S,"SAVE",T_INK,T_VALUE);
+    cv_rect(48,1,65,16,RGB(58,58,58));cv_text_in(51,1,59,&AF_S,group[p],T_TEXT,RGB(58,58,58));
+    cv_text(117,1,&AF_S,label[p],T_VALUE);b[0]='1'+p;b[1]='/';b[2]='0'+UDSV_COUNT;b[3]=0;cv_text_r(237,1,&AF_S,b,T_VALUE,T_BG);cv_blit(0,222);
+}
 static void ud_ui_draw(void)
 {
     if(ud_ui_page==UDUI_GLO){udg_draw();return;}
@@ -459,32 +621,7 @@ static void ud_ui_draw(void)
     draw_text_line(0,30,240,&AF_M,ud_ui_model_names[model],white,black,1);
     draw_text_line(0,51,240,&AF_M,ud_ui_sounds[model][l->kind],white,black,1);
     const ud_ui_control_t *fields=ud_ui_fields(&count);
-    if(ud_ui_page==UDUI_SAVE){
-        static const char *const modes[]={"PERFORMANCE","TRACK KIT","PROJECT SECTION"};
-        static const char *const states[]={"READY","WAITING FOR SILENCE","SAVED","LOADED","NO SAVED PERFORMANCE","STORAGE ERROR","FOREIGN DATA - BLOCKED","ERROR","INVALID / READ ONLY","STORAGE I/O ERROR","EMPTY / ASSIGN ALL KITS","REFERENCED - K4 TO ALLOW","FOREIGN DATA - BLOCKED","BUSY","ERROR","ERROR","ERROR","SAVE EDITED KIT FIRST"};
-        lcd_fill(0,0,240,240,black);
-        draw_text_line(0,5,240,&AF_L,modes[ud_ui_save_mode],accent,black,1);
-        draw_text_line(0,31,240,&AF_S,"SELECT: MODE",white,black,1);
-        if(ud_ui_save_mode==1){
-            b[0]='T';b[1]='1'+udg_track;b[2]=0;draw_text_line(0,55,80,&AF_M,b,accent,black,1);
-            str_cpy(b,ud_ui_slot<32?"USER ":"LIB ",sizeof b);uint32_t n=str_len(b),ref=ud_ui_slot+1;b[n]='0';b[n+1]='0'+ref/10;b[n+2]='0'+ref%10;b[n+3]=0;
-            draw_text_line(80,55,160,&AF_M,b,white,black,1);
-            draw_text_line(0,78,240,&AF_S,"ALGO: TRACK / PRESET: SLOT",white,black,1);
-            ud_ui_ref_label(b,udg_track);draw_text_line(0,99,240,&AF_S,b,white,black,1);
-            draw_text_line(0,121,240,&AF_S,ud_ui_slot<32?"PLAY: SAVE / REC: LOAD":"LIBRARY: REC TO LOAD",white,black,1);
-            draw_text_line(0,147,240,&AF_S,ud_ui_allow?"REPLACE REFERENCED: ARMED":"K4: ALLOW REFERENCED REPLACE",ud_ui_allow?accent:white,black,1);
-        }else if(ud_ui_save_mode==2){
-            b[0]='P';b[1]='1'+ud_ui_project;b[2]=':';b[3]='A'+ud_ui_section;b[4]=0;
-            draw_text_line(0,55,240,&AF_L,b,accent,black,1);
-            draw_text_line(0,82,240,&AF_S,"ALGO: PROJECT / PRESET: SECTION",white,black,1);
-            for(uint32_t t=0;t<4;++t){ud_ui_ref_label(b,t);draw_text_line((t%2)*120,102+(t/2)*21,120,&AF_S,b,ud_store_bad_track==t+1?accent:white,black,1);}
-            draw_text_line(0,151,240,&AF_S,"PLAY: SAVE / REC: RECALL",white,black,1);
-        }else{
-            draw_text_line(0,91,240,&AF_M,"PLAY: SAVE ALL",white,black,1);
-            draw_text_line(0,126,240,&AF_M,"REC: LOAD ALL",white,black,1);
-        }
-        if(ud_store_bad_track){b[0]='T';b[1]='0'+ud_store_bad_track;b[2]=':';b[3]=' ';str_cpy(b+4,status==17?"KIT DIFFERS FROM SLOT":status==11?"SLOT USED - K4 TO ALLOW":status==10?"ASSIGN KIT FIRST":"KIT ERROR",sizeof b-4);draw_text_line(0,181,240,&AF_S,b,accent,black,1);}
-        else draw_text_line(0,181,240,&AF_S,states[status<18?status:7],accent,black,1);
+    if(ud_ui_page==UDUI_SAVE){ud_ui_save_draw();return;
     }else for(uint32_t k=0;k<4;++k){
         uint32_t i=k+(ud_ui_page==UDUI_EDIT?4u*ud_ui_sub:0),x=(k%2)*120,y=78+(k/2)*64;
         if(i>=count)continue;

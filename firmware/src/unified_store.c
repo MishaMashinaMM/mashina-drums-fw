@@ -8,6 +8,7 @@ static uint8_t ud_store_req,ud_store_status;
 static uint8_t ud_store_track,ud_store_slot,ud_store_project,ud_store_section,ud_store_allow;
 #if FELUCCA_FLASH
 static int udl_panel_op(uint32_t op);
+static void udl_ui_meta_poll(void);
 #endif
 enum { UDS_IDLE,UDS_WAIT,UDS_SAVED,UDS_LOADED,UDS_EMPTY,UDS_ERROR,UDS_FOREIGN };
 static uint8_t ud_store_bad_track;
@@ -139,10 +140,12 @@ static void ud_store_save(void)
 static void ud_store_boot(void){ud_store_load();}
 static void ud_store_poll(void)
 {
-    if(!ud_store_req||fm1_in.buttons||fm1_in.notes||ud_awake(&ud_device)||mi_r!=mi_w)return;
+    if(fm1_in.buttons||fm1_in.notes||ud_awake(&ud_device)||mi_r!=mi_w)return;
+    if(!ud_store_req){udl_ui_meta_poll();return;}
     uint32_t op=ud_store_req;ud_store_req=0;
     if(op==1)ud_store_save();else if(op==2)ud_store_load();
-    else {int rc=udl_panel_op(op);ud_store_status=rc?7u+(uint8_t)rc:((op==3||op==5)?UDS_SAVED:UDS_LOADED);}
+    else {int rc=udl_panel_op(op);ud_store_status=rc?7u+(uint8_t)rc:((op==3||op==5||op>=7)?UDS_SAVED:UDS_LOADED);}
+    memset(ud_store_name,0,sizeof ud_store_name);
 }
 #else
 static void ud_store_boot(void){}
