@@ -153,12 +153,12 @@ static void felucca_init(void)
     ud_store_boot();
 #endif
     load_depth--;
-#if FELUCCA_LIB32
+#if FELUCCA_LIB32 && !FELUCCA_UNIFIED_DRUMS
     /* Scan metadata once at boot, while audio is still stopped. An uploaded
      * LIBRARY sound must show its real name/engine after a cold boot. */
     library_metadata_boot();
 #endif
-#if FELUCCA_LIB32 && FELUCCA_PROJECT_REFS
+#if FELUCCA_LIB32 && FELUCCA_PROJECT_REFS && !FELUCCA_UNIFIED_DRUMS
     /* After outer initialization: each LIBRARY sound must run its own
      * load_end()/motion_rebase before MPR1 records its source fingerprint. */
     power_on_reference_presets();             /* T1..T4 = LIBRARY 033..036 */
@@ -319,7 +319,10 @@ static void fm1_main(void)
         fm1_irq_on();
     }
 #endif
-    autosave_boot(boot_clean);                /* (1.2) the last session's music, under the splash */
+#if !FELUCCA_UNIFIED_DRUMS
+    autosave_boot(boot_clean);
+#endif
+    /* legacy restore skipped for unified kits */                /* (1.2) the last session's music, under the splash */
     session_dice(fm1_ticks() ^ (uint32_t)fm1_adc_read(FM1_ADC_BATT) << 16);   /* (JIANT 0.4) this session's macros */
     {                                         /* the splash, its signature written (JIANT 0.5: was 400 ms); the pot
                                                * followed (MIDI IN plays under it). (0.5.2) On the clock: drawing the
@@ -433,7 +436,9 @@ static void fm1_main(void)
         autosave_poll();                              /* (1.2) the music, stopped and idle: project.c */
         #endif
         mutate_poll();                                /* (JIANT 0.6.43) MUTATE on the bar: project.c */
-        song_poll();                                  /* the song: the next section staged, the music back after it */
+#if !FELUCCA_UNIFIED_DRUMS
+        song_poll();
+#endif
         felucca_dbg.stage = 2;
         ui_leds();
         ui_draw();

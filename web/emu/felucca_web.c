@@ -177,6 +177,7 @@ static void lcd_init(void) {}
 
 /* ------------------------------------------------------------ the flash --- */
 static uint32_t web_flash_writes;
+static int32_t web_fail_flash_after=-1; /* test-only interruption injection */
 static uint8_t flash_ok;
 static int st_read(uint32_t off, void *dst, uint32_t n)
 {
@@ -188,10 +189,12 @@ static int st_read(uint32_t off, void *dst, uint32_t n)
 static int st_erase(uint32_t off)
 {
 #if FELUCCA_UNIFIED_DRUMS
-    if(off>=0xA0000u&&off<0xDA000u&&!udl_io)return -8;
+    if(!ud_write_allowed(off,4096u))return -8;
 #endif
     if (off >= sizeof nor || 4096u > sizeof nor - off)
         return -8;
+    if(web_fail_flash_after==0)return -9;
+    if(web_fail_flash_after>0)--web_fail_flash_after;
     memset(nor + (off & ~4095u), 0xFF, 4096);
     web_flash_writes++;
     return 0;
@@ -201,10 +204,12 @@ static int st_prog(uint32_t off, const void *src, uint32_t n)       /* NOR: a wr
     const uint8_t *s = src;
     uint32_t i;
 #if FELUCCA_UNIFIED_DRUMS
-    if(off>=0xA0000u&&off<0xDA000u&&!udl_io)return -8;
+    if(!ud_write_allowed(off,n))return -8;
 #endif
     if (off >= sizeof nor || n > sizeof nor - off)
         return -8;
+    if(web_fail_flash_after==0)return -9;
+    if(web_fail_flash_after>0)--web_fail_flash_after;
     for (i = 0; i < n; i++)
         nor[off + i] &= s[i];
     web_flash_writes++;
@@ -243,6 +248,7 @@ static int lib_host_prog(uint32_t off,const void *p,uint32_t n)
 #if FELUCCA_UNIFIED_DRUMS
 #include "../../firmware/src/unified_store.c"
 #include "../../firmware/src/unified_library.c"
+#include "../../firmware/src/unified_layout.c"
 #endif
 
 /* ------------------------------------------------- main.c and its HAL --- */
@@ -314,7 +320,9 @@ static void web_power_on(void)
     kb_boot_hold = 1;                     /* main.c (#137): the keys silent under the splash */
     audio_init();
     boot_leds();                          /* main.c: the power-on LED sweep, from the scan's start */
-    autosave_boot(boot_clean);            /* main.c: the last session's music (1.2, project.c) */
+#if !FELUCCA_UNIFIED_DRUMS
+    autosave_boot(boot_clean);
+#endif
     session_dice(web_seed_v);             /* main.c (JIANT 0.4): this session's macros (the page's seed: web_seed) */
     web_boot_ms = fm1_ms + 30u + SPL_HOLD;   /* main.c: 30 ms + the splash before the first frame */
     web_booted = 1;
@@ -335,7 +343,9 @@ static void web_frame(void)
 #else
     autosave_poll();
 #endif
+#if !FELUCCA_UNIFIED_DRUMS
     song_poll();
+#endif
     ui_leds();
     ui_draw();
 }
@@ -411,6 +421,11 @@ EXPORT void web_ud_render(uint32_t n){
 /* Test hooks run inside the single audio-worklet thread; no hardware writes. */
 EXPORT uint32_t web_ud_device_busy(void){return ud_busy(&ud_device);}
 EXPORT uint32_t web_ud_library_slots(void){return UDL_SLOTS;}
+EXPORT uint32_t web_ud_layout_ready(void){return ud_layout_ready;}
+EXPORT void web_ud_flash_fail_after(int32_t n){web_fail_flash_after=n;}
+EXPORT int32_t web_ud_legacy_write(uint32_t addr){return st_erase(addr);}
+EXPORT int32_t web_ud_legacy_mprs(void){return mprs_erase(0xA0000u);}
+EXPORT int32_t web_ud_legacy_lib(void){return lib_flash_erase(0xC0000u);}
 EXPORT uint32_t web_ud_library_user_slots(void){return UDL_USER;}
 EXPORT uint8_t *web_ud_library_entry(void){return udl_entry;}
 EXPORT uint32_t web_ud_library_entry_size(void){return UDL_REC;}

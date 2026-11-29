@@ -143,7 +143,9 @@ static int lib_range_write(uint32_t addr, uint32_t n)
 }
 static int lib_flash_erase(uint32_t addr)
 {
-#if defined(MASHINA_LIB_HOST_FLASH)
+#if FELUCCA_UNIFIED_DRUMS
+    return -8;
+#elif defined(MASHINA_LIB_HOST_FLASH)
     return lib_host_erase(addr);
 #elif FELUCCA_FLASH && FELUCCA_LIB32_WRITE
     uint32_t took, f; int rc;
@@ -163,7 +165,9 @@ static int lib_flash_erase(uint32_t addr)
 }
 static int lib_flash_prog(uint32_t addr, const void *src, uint32_t n)
 {
-#if defined(MASHINA_LIB_HOST_FLASH)
+#if FELUCCA_UNIFIED_DRUMS
+    return -8;
+#elif defined(MASHINA_LIB_HOST_FLASH)
     return lib_host_prog(addr,src,n);
 #elif FELUCCA_FLASH && FELUCCA_LIB32_WRITE
     uint32_t took, f; int rc;

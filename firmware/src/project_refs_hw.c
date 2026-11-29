@@ -21,7 +21,9 @@ static int mprs_read(uint32_t off,void *dst,uint32_t len)
 }
 static int mprs_erase(uint32_t off)
 {
-#if defined(MASHINA_MPRS_HOST_FLASH)
+#if FELUCCA_UNIFIED_DRUMS
+    return -8; /* retired project store */
+#elif defined(MASHINA_MPRS_HOST_FLASH)
     if(!mprs_allowed(off,MPRS_SECTOR) || (off&(MPRS_SECTOR-1u)))return -1;
     return st_erase(off);
 #elif FELUCCA_FLASH && FELUCCA_PROJECT_REFS_WRITE
@@ -42,7 +44,9 @@ static int mprs_erase(uint32_t off)
 }
 static int mprs_prog(uint32_t off,const void *src,uint32_t len)
 {
-#if defined(MASHINA_MPRS_HOST_FLASH)
+#if FELUCCA_UNIFIED_DRUMS
+    return -8; /* retired project store */
+#elif defined(MASHINA_MPRS_HOST_FLASH)
     if(!src || !mprs_allowed(off,len) || len>256u || (off&255u)+len>256u)return -1;
     return st_prog(off,src,len);
 #elif FELUCCA_FLASH && FELUCCA_PROJECT_REFS_WRITE

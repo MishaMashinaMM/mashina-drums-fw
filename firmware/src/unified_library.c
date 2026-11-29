@@ -1,12 +1,13 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * MASHINA DRUMS complete-kit library, independent of legacy MPS2/LIB1.
- * Experimental backend: the emulator owns its simulated sectors; physical
- * writes require a separate approved layout initialization (not implemented).
+ * Shared backend. Physical writes require a verified layout marker and a
+ * quiet main-loop operation; no physical installer is generated.
  * No legacy project/preset conversion, and no changes to panel UI.
  *
  * A0000..CBFFF: 22 A/B banks, 3 complete kit records per bank, 64 addressable
  * slots (32 USER, 32 LIBRARY), two unused records in final bank.
- * CC000..D7FFF: 48 KiB reserved for expansion, never touched.
+ * CC000..D5FFF: 40 KiB reserved for expansion, never touched.
+ * D6000..D7FFF: redundant layout ownership markers.
  * D8000..D9FFF: one A/B bank of 32 project-section references.
  * DA000..DBFFF: existing current-kit store; untouched.
  */
@@ -88,11 +89,7 @@ static int udl_read_bank(uint32_t bank,int *current,uint32_t *seq)
  * The emulator exercises exactly the same transaction code. */
 static int udl_write_enabled(void)
 {
-#if defined(FELUCCA_WEB) && FELUCCA_WEB
-    return flash_ok;
-#else
-    return 0;
-#endif
+    return flash_ok&&ud_layout_ready&&!ud_awake(&ud_device)&&!fm1_in.notes&&!fm1_in.buttons&&mi_r==mi_w;
 }
 static int udl_write_bank(uint32_t bank,int current,uint32_t seq)
 {

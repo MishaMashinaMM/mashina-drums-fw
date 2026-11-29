@@ -183,6 +183,8 @@ jobs:
         run: node tests/unified_device_wasm_test.mjs
       - name: Complete-kit library and 32 project-section flash transactions
         run: node tests/unified_library_wasm_test.mjs
+      - name: Unified layout boot, preservation, legacy write isolation and power-cut recovery
+        run: node tests/unified_layout_wasm_test.mjs
       - uses: actions/upload-artifact@v4
         with:
           name: mashina-drums-device-integration

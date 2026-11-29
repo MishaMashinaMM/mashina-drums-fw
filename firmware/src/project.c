@@ -3245,7 +3245,17 @@ static void persist_boot(void)                    /* before settings_init / pane
     irq_restore(f);
     if (!flash_ok)
         return;
+#if FELUCCA_UNIFIED_DRUMS
 #if FELUCCA_CLEAN_INSTALL_LAYOUT || FELUCCA_INITIALIZED_UPDATE
+    clean_layout_normal_writes=1;
+#endif
+    if(ud_layout_boot()){
+#if FELUCCA_CLEAN_INSTALL_LAYOUT || FELUCCA_INITIALIZED_UPDATE
+        clean_layout_normal_writes=0;
+#endif
+        flash_ok=0;settings_fresh();return;
+    }
+#elif FELUCCA_CLEAN_INSTALL_LAYOUT || FELUCCA_INITIALIZED_UPDATE
     /* Before touching old settings, require an entire CRC-valid MPS1 bank
      * marker from the PREVIOUS boot. Old FUN records are NOT a substitute.
      * Before first format this leaves all normal writes locked; after format
@@ -3289,6 +3299,7 @@ static void persist_boot(void)                    /* before settings_init / pane
 #endif
         }
     }
+#if !FELUCCA_UNIFIED_DRUMS
     song_index_load();                             /* the current song: whose sections fill the slots */
     {   /* projects: fill empty RAM slots from flash, so the slot list is right after power-on */
         uint32_t i;
@@ -3298,6 +3309,7 @@ static void persist_boot(void)                    /* before settings_init / pane
     }
     song_index_boot();                             /* the current song's rows */
     up_boot();                                     /* user presets */
+#endif
 #endif
 }
 

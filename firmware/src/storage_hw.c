@@ -44,6 +44,9 @@ static int st_erase(uint32_t off)
 #if FELUCCA_CLEAN_INSTALL_LAYOUT || FELUCCA_INITIALIZED_UPDATE
     if (!clean_layout_normal_writes) return -10; /* pre-format cold boot lock */
 #endif
+    #if FELUCCA_UNIFIED_DRUMS
+    if(!ud_write_allowed(off,0x1000u))return -8;
+    #endif
     if (!FL_STORE_OK(off, 0x1000u))
         return -8;
     f = irq_save();
@@ -62,6 +65,9 @@ static int st_prog(uint32_t off, const void *src, uint32_t n)
 #if FELUCCA_CLEAN_INSTALL_LAYOUT || FELUCCA_INITIALIZED_UPDATE
     if (!clean_layout_normal_writes) return -10; /* no pre-format USER/settings writes */
 #endif
+    #if FELUCCA_UNIFIED_DRUMS
+    if(!ud_write_allowed(off,n))return -8;
+    #endif
     if (!FL_STORE_OK(off, n))                   /* only inside the storage areas */
         return -8;
     return fl_write(off, src, n);
