@@ -245,6 +245,10 @@ def build_app():
         v = os.environ.get(flag)    # unset: the default in firmware/src/felucca.c
         if v in ("0", "1"):
             flags.append(f"-D{flag}={v}")
+    ud = os.environ.get("UD_VOICES")
+    if ud is not None:
+        if ud not in ("12","16","20","24","28"): raise SystemExit("invalid UD_VOICES probe")
+        flags.append(f"-DUD_VOICES={ud}")
     v = os.environ.get("FELUCCA_USB_LAYOUT")   # firmware/src/usb.c: how the USB composite presents itself (#67), 0..3
     if v in ("0", "1", "2", "3"):
         flags.append(f"-DFELUCCA_USB_LAYOUT={v}")

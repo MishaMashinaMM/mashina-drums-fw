@@ -2524,10 +2524,10 @@ static __attribute__((noinline)) void mix_block(int32_t *out, uint32_t n)   /* (
     pfx_rec_held = perf_kill ? 0u : perf_held & PF_LANE;   /* (0.9.14: the audio ones too) */
 #endif
     pfx_block(n, (perf_kill ? 0u : (perf_held | perf_latched) & PF_MIDI) | scene_pfx);
-    events_block(n);
 #if FELUCCA_UNIFIED_DRUMS
-    ud_limit(&ud_device,voice_cap(),0);
+    ud_budget(&ud_device,voice_cap(),load_tight);
 #endif
+    events_block(n);
     drum_delay_process(n);           /* deferred drum hits, before audio rendering */
     if (song.playing)                                   /* (JIANT) the modulation sequences' clock (mod.c): the block's end on
                                                          * the transport's grid (through tempo changes, an external clock) */
@@ -2569,7 +2569,7 @@ static __attribute__((noinline)) void mix_block(int32_t *out, uint32_t n)   /* (
      * Distortion is already applied within the layer, before mixing. */
     {
         uint32_t start=MC_TICKS();
-        ud_render_range(&ud_device,mix_l,mix_r,send_c,send_d,send_r,0xffffu&~c1u);
+        ud_render_range(&ud_device,mix_l,mix_r,send_c,send_d,send_r,UD_ALL_MASK&~c1u);
         prf_blk[PRF_T1]=MC_TICKS()-start;
     }
 #else

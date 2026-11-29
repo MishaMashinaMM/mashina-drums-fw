@@ -86,3 +86,32 @@ const c=recover.exports;c._initialize();c.web_nor_erase();
 new Uint8Array(c.memory.buffer,c.web_nor(),c.web_nor_size()).set(flash);
 c.web_boot();assert.equal(c.web_ud_device_get(2,1,12),35);
 console.log('PASS: physical panel FX controls, save/load, cold boot and corrupt-newest A/B fallback');
+
+// Exercise the real governor against synthetic measured-load states.
+// No elapsed WASM/host time is interpreted as hardware CPU capacity.
+const {instance:poly}=await WebAssembly.instantiate(readFileSync('build/emu/felucca.wasm'),{});
+const p=poly.exports;p._initialize();p.web_nor_erase();p.web_boot();
+p.web_ud_device_cores(2);
+assert.equal(p.web_ud_device_voice_limit(),12,'conservative startup cap');
+assert.equal(p.web_ud_device_governor(0,172*20),12,'idle cannot earn capacity');
+for(let i=0;i<16;i++)for(let j=0;j<2;j++){
+  p.web_ud_device_set(i,j,2,19);p.web_ud_device_set(i,j,3,10);
+  p.web_ud_device_set(i,j,1,1);p.web_ud_device_set(i,j,12,35);
+  p.web_ud_device_set(i,j,13,40);p.web_ud_device_set(i,j,14,45);p.web_ud_device_set(i,j,15,20);
+}
+for(let i=0;i<6;i++)assert.equal(p.web_ud_device_probe_hit(36+i,110),2);
+assert.equal(p.web_ud_device_busy(),12);
+for(let cap=13;cap<=28;cap++){
+  assert.equal(p.web_ud_device_governor(0,172),cap);
+  p.web_ud_device_probe_hit(36+(cap%16),115);
+  assert.equal(p.web_ud_device_busy(),cap);
+}
+assert.equal(p.web_ud_device_voice_limit(),28);
+assert.equal(p.web_ud_device_governor(2,8),20,'hot load reduces cap by one per half');
+assert.equal(p.web_ud_device_busy(),20);
+assert.equal(p.web_ud_device_governor(3,1),18,'overload guard reduces cap by two');
+assert.equal(p.web_ud_device_busy(),18);
+assert.equal(p.web_ud_device_governor(0,172),19,'headroom recovers capacity');
+p.web_ud_device_cores(1);
+assert.ok(p.web_ud_device_voice_limit()<=8,'one-core fallback stays conservative');
+console.log('PASS: measured-load governor from 12 to 28 voices, idle hold, hot reduction, emergency shed, recovery and one-core limit');

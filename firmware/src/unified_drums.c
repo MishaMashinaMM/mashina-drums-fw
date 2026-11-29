@@ -6,8 +6,9 @@
  */
 #define UD_PADS 16u
 #define UD_LAYERS 2u
-#define UD_VOICES 12u
 #define UD_FADE_VOICES 4u
+_Static_assert(UD_VOICES>=12u&&UD_VOICES+UD_FADE_VOICES<=32u,"voice partition mask capacity");
+#define UD_ALL_MASK (0xffffffffu >> (32u-UD_VOICES-UD_FADE_VOICES))
 #define UD_FADE_BLOCKS 6u
 typedef union {
     struct { dx_lane_t patch; uint8_t morph,tune,tone,decay,noise,fm,fold,layer,colour,hands; } x;
@@ -33,13 +34,14 @@ typedef struct {
     ud_layer_t cfg; /* sounding notes retain their own settings on edit */
     uint32_t age,wait;
     uint8_t active,started,pad,layer,velocity,fade,source,channel;
+    uint16_t loudness,rendered; /* recent post-level signal, rendered block age */
 } ud_voice_t;
 typedef struct {
     ud_kit_t kit;
     ud_voice_t voice[UD_VOICES];
     ud_voice_t tail[UD_FADE_VOICES];
     uint32_t sequence,stolen,hard_steals;
-    uint8_t limit;
+    uint8_t limit, tight; /* budget pressure prevents adding fade work */
 } ud_machine_t;
 
 static void ud_layer_init(ud_layer_t *l,uint32_t model,uint32_t kind)
@@ -103,29 +105,56 @@ static void ud_start(ud_voice_t *v)
     default:v->active=0;break;
     }
 }
-/* Keep old sounding tails in a small fixed pool. Pending delayed notes
- * are preferred for preservation; if all slots are pending, replace the
- * oldest pending note. Never extend latency of the new strike. */
-static uint32_t ud_allocate(ud_machine_t *d)
+/* A new attack has priority over a decaying hit. Protect delayed
+ * notes until they have played; if every candidate is pending, replace
+ * the oldest pending note. Compare audible post-level recent amplitude
+ * within each sounding class. Age breaks ties, including sequence wrap. */
+#define UD_ATTACK_BLOCKS ((FS*12u+1000u*CTL-1u)/(1000u*CTL))
+static uint32_t ud_rank(const ud_voice_t *v)
 {
-    uint32_t old=UD_VOICES, sounding=UD_VOICES, free=UD_VOICES, busy=0;
-    for(uint32_t k=0;k<UD_VOICES;++k){
-        if(!d->voice[k].active){if(free==UD_VOICES)free=k;continue;}
-        busy++;
-        if(old==UD_VOICES||(int32_t)(d->voice[k].age-d->voice[old].age)<0)old=k;
-        if(d->voice[k].started&&(sounding==UD_VOICES||
-           (int32_t)(d->voice[k].age-d->voice[sounding].age)<0))sounding=k;
-    }
-    if(free<UD_VOICES&&busy<d->limit)return free;
-    uint32_t slot=sounding==UD_VOICES?old:sounding;
-    if(d->voice[slot].started){
-        uint32_t i;
-        for(i=0;i<UD_FADE_VOICES;++i)if(!d->tail[i].active)break;
-        if(i<UD_FADE_VOICES){
-            d->tail[i]=d->voice[slot];d->tail[i].fade=UD_FADE_BLOCKS;
+    if(!v->started)return 2u;
+    return v->rendered<UD_ATTACK_BLOCKS?1u:0u;
+}
+static int ud_prefer_victim(const ud_voice_t *a,const ud_voice_t *b)
+{
+    uint32_t ra=ud_rank(a),rb=ud_rank(b);
+    if(ra!=rb)return ra<rb;
+    if(!ra&&a->loudness!=b->loudness)return a->loudness<b->loudness;
+    return (int32_t)(a->age-b->age)<0;
+}
+static uint32_t ud_victim(const ud_machine_t *d)
+{
+    uint32_t best=UD_VOICES;
+    for(uint32_t k=0;k<UD_VOICES;++k)
+        if(d->voice[k].active&&(best==UD_VOICES||ud_prefer_victim(&d->voice[k],&d->voice[best])))best=k;
+    return best;
+}
+/* Fade only voices which have actually emitted audio. Never add fade
+ * work when the CPU is tight; emergency reduction also drops old tails. */
+static void ud_retire(ud_machine_t *d,uint32_t slot,int allow_fade)
+{
+    ud_voice_t *v=&d->voice[slot];
+    if(v->started&&v->rendered){
+        uint32_t i=0;
+        if(allow_fade)for(;i<UD_FADE_VOICES;++i)if(!d->tail[i].active)break;
+        if(allow_fade&&i<UD_FADE_VOICES){
+            d->tail[i]=*v;d->tail[i].fade=UD_FADE_BLOCKS;
         }else d->hard_steals++;
     }
+    v->active=0;
     d->stolen++;
+}
+static uint32_t ud_allocate(ud_machine_t *d)
+{
+    uint32_t free=UD_VOICES,busy=0;
+    for(uint32_t k=0;k<UD_VOICES;++k){
+        if(!d->voice[k].active){if(free==UD_VOICES)free=k;}
+        else busy++;
+    }
+    if(free<UD_VOICES&&busy<d->limit)return free;
+    uint32_t slot=ud_victim(d);
+    if(slot==UD_VOICES)return free;
+    ud_retire(d,slot,!d->tight);
     return slot;
 }
 static uint32_t ud_hit_from(ud_machine_t *d,uint32_t note,uint32_t velocity,uint32_t source,uint32_t channel)
@@ -148,7 +177,7 @@ static uint32_t ud_hit_from(ud_machine_t *d,uint32_t note,uint32_t velocity,uint
             if(l->curve==DPERF_SOFT)vel=127-(127-vel)*(127-vel)/127;
             else if(l->curve==DPERF_HARD)vel=(vel*vel+63)/127;
             else if(l->curve==DPERF_FIXED)vel=100;
-            v->velocity=(uint8_t)(vel?vel:1);v->active=1;v->source=(uint8_t)source;v->channel=(uint8_t)channel;
+            v->velocity=(uint8_t)(vel?vel:1);v->loudness=65535u;v->active=1;v->source=(uint8_t)source;v->channel=(uint8_t)channel;
             /* Block-quantized for the prototype; independent layer timing. */
             v->wait=((FS*(uint32_t)l->delay+999)/1000+CTL-1)/CTL;
             if(!v->wait)ud_start(v);
@@ -178,13 +207,22 @@ static void ud_limit(ud_machine_t *d,uint32_t limit,int emergency)
 {
     d->limit=(uint8_t)clamp(limit,1,UD_VOICES);
     if(emergency)memset(d->tail,0,sizeof d->tail);
-    while(ud_busy(d)>d->limit){
-        uint32_t old=UD_VOICES;
-        for(uint32_t k=0;k<UD_VOICES;++k)if(d->voice[k].active&&
-            (old==UD_VOICES||(int32_t)(d->voice[k].age-d->voice[old].age)<0))old=k;
-        if(old==UD_VOICES)break;
-        d->voice[old].active=0;d->hard_steals++;
+    uint32_t busy=ud_busy(d);
+    while(busy>d->limit){
+        uint32_t victim=ud_victim(d);
+        if(victim==UD_VOICES)break;
+        ud_retire(d,victim,0); /* reduction must really remove synthesis work */
+        busy--;
     }
+}
+static void ud_budget(ud_machine_t *d,uint32_t limit,int tight)
+{
+    /* Do not allow a burst to raise concurrent work while the previous
+     * audio half already exceeded its soft deadline. */
+    uint32_t busy=ud_busy(d);
+    d->tight=(uint8_t)!!tight;
+    if(tight&&busy<limit)limit=busy?busy:1u;
+    ud_limit(d,limit,0);
 }
 static void ud_panic(ud_machine_t *d){memset(d->voice,0,sizeof d->voice);memset(d->tail,0,sizeof d->tail);}
 /* Symmetric, stateless layer distortion. At zero the sample is unchanged.
@@ -248,8 +286,10 @@ static uint32_t ud_render_range(ud_machine_t *d,int32_t *left,int32_t *right,
         }
         int32_t level=clamp(l->level,0,127),pan=clamp(l->pan,-64,64);
         int32_t gain=level*level*v->velocity;
+        uint32_t peak=0;
         for(uint32_t i=0;i<CTL;++i){
             int32_t x=(int32_t)(((int64_t)ud_distort(y[i],l->fx[3])*gain)/(16129*127));
+            uint32_t amp=(uint32_t)(x<0?-(int64_t)x:x);if(amp>peak)peak=amp;
             if(v->fade)x=x*(int32_t)(v->fade*CTL-i)/(int32_t)(UD_FADE_BLOCKS*CTL);
             int32_t xl=x*(pan>0?64-pan:64)/64,xr=x*(pan<0?64+pan:64)/64;
             left[i]+=xl;right[i]+=xr;
@@ -260,13 +300,15 @@ static uint32_t ud_render_range(ud_machine_t *d,int32_t *left,int32_t *right,
             if(delay&&l->fx[1])delay[i]+=(int32_t)(((int64_t)mono*l->fx[1])/100);
             if(rev&&l->fx[2])rev[i]+=(int32_t)(((int64_t)mono*l->fx[2])/100);
         }
+        v->loudness=(uint16_t)(peak>65535u?65535u:peak);
+        if(v->rendered<65535u)v->rendered++;
         if(v->fade&&!--v->fade)v->active=0;
     }
     return count;
 }
 
 static uint32_t ud_render_fx(ud_machine_t *d,int32_t *l,int32_t *r,int32_t *c,int32_t *de,int32_t *re)
-{return ud_render_range(d,l,r,c,de,re,0xffffu);}
+{return ud_render_range(d,l,r,c,de,re,UD_ALL_MASK);}
 static uint32_t ud_render(ud_machine_t *d,int32_t *l,int32_t *r)
 {return ud_render_fx(d,l,r,0,0,0);}
 

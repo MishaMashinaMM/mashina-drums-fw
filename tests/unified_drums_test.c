@@ -32,9 +32,9 @@ int main(void){
     bad+=check(ud_hit(&d,36,100)==1&&d.voice[1].cfg.patch.lab.pitch==85,"high-velocity B with independent patch");
     a->patch.lab.pitch=50;bad+=check(d.voice[0].cfg.patch.lab.pitch==12,"edit cannot modify active voice snapshot");
     b->enabled=0;bad+=check(!ud_hit(&d,36,100),"disabled B");
-    ud_init(&d);for(uint32_t p=0;p<UD_PADS;++p)ud_hit(&d,d.kit.pad[p].note,100);
-    bad+=check(d.stolen==UD_PADS-UD_VOICES,"bounded voice pool");
-    ud_init(&d);for(uint32_t p=0;p<UD_VOICES;++p)ud_hit(&d,d.kit.pad[p].note,100);
+    ud_init(&d);for(uint32_t p=0;p<UD_VOICES+4;++p)ud_hit(&d,d.kit.pad[p%UD_PADS].note,100);
+    bad+=check(d.stolen==4&&ud_busy(&d)==UD_VOICES,"bounded voice pool");
+    ud_init(&d);for(uint32_t p=0;p<UD_VOICES;++p)ud_hit(&d,d.kit.pad[p%UD_PADS].note,100);
     ud_render(&d,l,r);
     ud_hit(&d,d.kit.pad[12].note,100);
     bad+=check(d.tail[0].active&&d.tail[0].fade==UD_FADE_BLOCKS,"stolen hit retains bounded fade tail");
@@ -84,13 +84,31 @@ int main(void){
     for(uint32_t p=0;p<6;++p)ud_hit(&d,36+p,105);
     split=d;int parity=1,shared=0;
     for(uint32_t block=0;block<150;++block){
-        uint32_t mask=ud_split_mask(&split,4);if(mask&&mask!=0xffff)shared=1;
+        uint32_t mask=ud_split_mask(&split,4);if(mask&&mask!=UD_ALL_MASK)shared=1;
         ud_render_fx(&d,l,r,c,de,re);
-        ud_render_range(&split,ll,rr,cc,dd,rv,0xffffu&~mask);
+        ud_render_range(&split,ll,rr,cc,dd,rv,UD_ALL_MASK&~mask);
         ud_render_range(&split,l1,r1,c1,d1,r2,mask);
         for(uint32_t i=0;i<CTL;++i)if(l[i]!=ll[i]+l1[i]||r[i]!=rr[i]+r1[i]||c[i]!=cc[i]+c1[i]||de[i]!=dd[i]+d1[i]||re[i]!=rv[i]+r2[i])parity=0;
     }
     bad+=check(shared&&parity&&!memcmp(&d,&split,sizeof d),"mixed dual-core partition is bit-exact for dry and all FX buses");
+    /* Quiet-tail selection, attack protection and adaptive budget. */
+    ud_init(&d);ud_limit(&d,4,0);
+    for(uint32_t i=0;i<4;++i)ud_hit(&d,36+i,100);
+    for(uint32_t i=0;i<4;++i){d.voice[i].rendered=UD_ATTACK_BLOCKS+1;d.voice[i].loudness=100+i*100;}
+    d.voice[0].rendered=1;d.voice[0].loudness=1; /* quiet but fresh */
+    d.voice[1].loudness=50;d.voice[2].loudness=5;
+    d.voice[3].started=0;d.voice[3].wait=4;
+    bad+=check(ud_victim(&d)==2,"quiet decaying hit selected ahead of fresh attack or pending hit");
+    ud_hit(&d,40,100);
+    bad+=check(d.voice[2].pad==4&&d.tail[0].pad==2&&d.tail[0].active,"quiet tail fades, new strike starts immediately");
+    ud_budget(&d,8,1);
+    bad+=check(d.limit==4&&d.tight,"CPU pressure freezes voice expansion");
+    ud_hit(&d,41,100);
+    bad+=check(ud_busy(&d)==4&&!d.tail[1].active,"tight CPU avoids extra fade synthesis");
+    ud_limit(&d,2,1);
+    bad+=check(ud_busy(&d)==2&&!d.tail[0].active,"emergency cap reduces real work and drops fade tails");
+    ud_budget(&d,8,0);ud_hit(&d,42,100);
+    bad+=check(ud_busy(&d)==3&&d.limit==8,"headroom restores growth");
     printf("Prototype: %u pads, %u layer configurations, %u bytes kit, %u bytes machine\n",UD_PADS,UD_PADS*2,(unsigned)sizeof(ud_kit_t),(unsigned)sizeof(ud_machine_t));
     return !!bad;
 }

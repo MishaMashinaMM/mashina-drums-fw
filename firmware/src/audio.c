@@ -137,7 +137,7 @@ static uint16_t gov_hot, gov_calm, gov_win, gov_lcalm;
 static uint8_t gov_sheds, gov_floor;
 static void gov_tick(int over, int hot, int under, int shed)
 {
-    uint32_t c = gov_cap > NVOICE + 4u ? NVOICE + 4u : gov_cap;
+    uint32_t c = gov_cap > GOV_MAX_VOICES ? GOV_MAX_VOICES : gov_cap;
     if (shed) {
         c = c > 6u ? c - 2u : 4u;
         if (!gov_win) gov_sheds = 0;
@@ -155,7 +155,15 @@ static void gov_tick(int over, int hot, int under, int shed)
         }
     } else {
         gov_hot = 0;
-        if (under && ++gov_calm >= 172u) { gov_calm = 0; if (c < NVOICE + 4u) c++; }
+#if FELUCCA_UNIFIED_DRUMS
+        /* Increase only after sustained headroom with actual demand near
+         * the current cap. Idle time is not evidence of extra DSP capacity. */
+        if(under&&mc_two()&&sys_load!=LOAD_ECO&&ud_busy(&ud_device)+2u>=c){
+            if(++gov_calm>=172u){gov_calm=0;if(c<GOV_MAX_VOICES)c++;}
+        }else gov_calm=0;
+#else
+        if (under && ++gov_calm >= 172u) { gov_calm = 0; if (c < GOV_MAX_VOICES) c++; }
+#endif
     }
     if (gov_lite && (under ? ++gov_lcalm >= 1720u : (gov_lcalm = 0, 0))) gov_lite = 0;
     gov_cap = (uint8_t)c;
@@ -232,7 +240,7 @@ void fm1_alnk0_irq(void)                       /* via isr_alnk0 (hal/fm1_isr.S) 
         if (shed_req) {
             shed_req = 0;
             #if FELUCCA_UNIFIED_DRUMS
-            ud_limit(&ud_device,gov_cap,1);
+            {uint32_t before=ud_busy(&ud_device);ud_limit(&ud_device,voice_cap(),1);shed_count+=before-ud_busy(&ud_device);}
             #else
             shed_voice();
             #endif

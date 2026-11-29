@@ -407,6 +407,16 @@ EXPORT void web_ud_device_store(uint32_t op){ud_store_request(op);}
 EXPORT uint32_t web_ud_device_store_status(void){return ud_store_status;}
 EXPORT void web_ud_device_cores(uint32_t n){mc_host=(n==2);mc_host_v12=(n==2);mc_off=0;}
 EXPORT uint32_t web_ud_device_core_mask(void){return ud_mc_last;}
+/* Deterministic governor injection for tests only; not hardware timing. */
+EXPORT uint32_t web_ud_device_governor(uint32_t mode,uint32_t halves){
+    for(uint32_t i=0;i<halves;++i)gov_tick(mode==1,mode==2,mode==0,mode==3);
+    ud_budget(&ud_device,voice_cap(),mode!=0);
+    return gov_cap;
+}
+EXPORT uint32_t web_ud_device_voice_limit(void){return voice_cap();}
+EXPORT uint32_t web_ud_device_probe_hit(uint32_t note,uint32_t vel){
+    ud_budget(&ud_device,voice_cap(),0);return ud_hit(&ud_device,note,vel);
+}
 EXPORT uint32_t web_ud_device_source(uint32_t source){
     uint32_t n=0;for(uint32_t i=0;i<UD_VOICES;++i)n+=ud_device.voice[i].active&&ud_device.voice[i].source==source;return n;
 }
