@@ -100,3 +100,28 @@ const invalid=await boot();kit(invalid,0,55);entry(invalid)[100]^=1;
 const inv=nor(invalid).slice();
 assert.equal(invalid.web_ud_library_write(0,0),INVALID);assert.deepEqual(nor(invalid),inv);
 console.log('PASS: A/B fallback, recoverable damaged newest copy, foreign and invalid records blocked without writes');
+
+ // Distinct kits and metadata on all four tracks, including reference protection on T4.
+const q=await boot();
+for(let t=0;t<4;t++){kit(q,10+t,21+t);assert.equal(q.web_ud_library_write(10+t,0),OK);}
+const pr=project(q);pr.fill(0);pr[0]=1;pr.set([10,11,12,13],1);pr.set(new TextEncoder().encode('FOUR TRACKS'),8);
+for(let t=0;t<4;t++){const o=24+t*32;pr[o]=t+2;pr[o+1]=80+t;pr[o+18]=60+t;}
+const expected=pr.slice();assert.equal(q.web_ud_project_write(5,2),OK);
+assert.equal(q.web_ud_library_refs(13),1<<22);
+function check4(e){for(let t=0;t<4;t++){assert.equal(e.web_ud_track_get(t,0,0,12),21+t);assert.equal(e.web_ud_glo_state(3,t,0),t+2);assert.equal(e.web_ud_glo_state(4,t,0),80+t);assert.equal(e.web_ud_glo_state(5,t,8),60+t);}}
+assert.equal(q.web_ud_project_recall(5,2),OK);check4(q);
+const original=nor(q).slice();
+const reboot=await boot(original);assert.equal(reboot.web_ud_project_read(5,2),OK);assert.deepEqual(project(reboot),expected);assert.equal(reboot.web_ud_project_recall(5,2),OK);check4(reboot);
+// Test every interrupted erase, payload write and final header commit.
+for(let n=0;n<12;n++){
+ const interrupted=await boot(original);project(interrupted).set(expected);project(interrupted)[25]=99;
+ interrupted.web_ud_flash_fail_after(n);const rc=interrupted.web_ud_project_write(5,2);
+ const after=await boot(nor(interrupted).slice());assert.equal(after.web_ud_project_read(5,2),OK);
+ assert.equal(project(after)[25],rc===OK?99:80,'whole record after interruption '+n);
+}
+// Corrupt last referenced kit: recall must not modify any live track or setting.
+const bad=original.slice();bad[0xa0000+Math.floor(13/3)*8192+4096+256+1184+100]^=1;
+const broken4=await boot(bad);for(let t=0;t<4;t++){broken4.web_ud_track_set(t,0,0,12,90+t);broken4.web_ud_track_rx(t,12+t);}
+assert.notEqual(broken4.web_ud_project_recall(5,2),OK);
+for(let t=0;t<4;t++){assert.equal(broken4.web_ud_track_get(t,0,0,12),90+t);assert.equal(broken4.web_ud_glo_state(3,t,0),12+t);}
+console.log('PASS: distinct four-track recall, T4 reference protection, project power-cut recovery and all-or-nothing invalid-kit recall');

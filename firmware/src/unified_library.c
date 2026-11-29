@@ -44,7 +44,7 @@ _Static_assert(sizeof(udl_head_t)==28u,"commit header size");
  * Never use st_buf as source to st_save_to (which rereads a sector). */
 static uint8_t udl_entry[UDL_REC] __attribute__((section(".pool"),aligned(4)));
 static uint8_t udl_project[UDL_PROJ_REC];
-static uint8_t udl_refs[UDL_PROJ_COUNT*UDL_PROJ_REC] __attribute__((section(".pool"),aligned(4)));
+
 static uint32_t udl_address(uint32_t bank,uint32_t copy)
 {
     return bank==UDL_PROJ_BANK2?UDL_PROJ_BASE2+copy*ST_SECTOR:bank==UDL_PROJECT_BANK_ID?UDL_PROJ_BASE+copy*ST_SECTOR:UDL_BASE+(bank*2u+copy)*ST_SECTOR;
@@ -154,24 +154,19 @@ static int udl_project_valid(const uint8_t *r)
     for(uint32_t t=0;t<UD_TRACKS;++t)if(r[1+t]>=UDL_SLOTS||!uds_meta_valid(r+24+t*UDS_META))return 0;
     return 1;
 }
-static int udl_read_refs(void)
-{
-    for(uint32_t h=0;h<2;++h){
-        int copy;uint32_t seq;int rc=udl_read_bank(h?UDL_PROJ_BANK2:UDL_PROJECT_BANK_ID,&copy,&seq);
-        if(rc)return -rc;
-        for(uint32_t i=0;i<UDL_PROJ_HALF;++i)if(!udl_project_valid(st_buf+i*UDL_PROJ_REC))return UDL_INVALID;
-        memcpy(udl_refs+h*UDL_PROJ_BYTES,st_buf,UDL_PROJ_BYTES);
-    }return UDL_OK;
-}
 static int udl_referenced(uint32_t slot,uint32_t *mask)
 {
     *mask=0;if(slot>=UDL_SLOTS)return UDL_INVALID;
-    int rc=udl_read_refs();if(rc)return rc;
-    for(uint32_t i=0;i<UDL_PROJ_COUNT;++i){
-        const uint8_t *r=udl_refs+i*UDL_PROJ_REC;
-        if(r[0])for(uint32_t t=0;t<UD_TRACKS;++t)if(r[1+t]==slot)*mask|=1u<<i;
-    }
-    return UDL_OK;
+    for(uint32_t h=0;h<2;++h){
+        int copy;uint32_t seq;int rc=udl_read_bank(h?UDL_PROJECT_BANK2:UDL_PROJECT_BANK_ID,&copy,&seq);
+        if(rc)return -rc;
+        for(uint32_t i=0;i<UDL_PROJ_HALF;++i){
+            const uint8_t *r=st_buf+i*UDL_PROJ_REC;
+            if(!udl_project_valid(r))return UDL_INVALID;
+            if(r[0])for(uint32_t t=0;t<UD_TRACKS;++t)
+                if(r[1+t]==slot)*mask|=1u<<(h*UDL_PROJ_HALF+i);
+        }
+    }return UDL_OK;
 }
 /* Write/replace or clear a kit. All references are protected by default.
  * Caller must explicitly authorize replacement of a referenced kit; never
@@ -192,8 +187,11 @@ static int udl_slot_write(uint32_t slot,const uint8_t *in,uint32_t allow_replace
 static int udl_project_read(uint32_t project,uint32_t section,uint8_t *out)
 {
     if(project>=8||section>=4)return UDL_INVALID;
-    int rc=udl_read_refs();if(rc)return rc;
-    const uint8_t *r=udl_refs+(project*4+section)*UDL_PROJ_REC;
+    uint32_t index=project*4+section;
+    int copy;uint32_t seq;int rc=udl_read_bank(index>=UDL_PROJ_HALF?UDL_PROJECT_BANK2:UDL_PROJECT_BANK_ID,&copy,&seq);
+    if(rc)return -rc;
+    const uint8_t *r=st_buf+(index%UDL_PROJ_HALF)*UDL_PROJ_REC;
+    if(!udl_project_valid(r))return UDL_INVALID;
     memcpy(out,r,UDL_PROJ_REC);return r[0]?UDL_OK:UDL_EMPTY;
 }
 static int udl_project_write(uint32_t project,uint32_t section,const uint8_t *in)

@@ -44,10 +44,10 @@ assert.equal(e.web_ud_library_write(0,1),0);
 pre=nor().slice();assert.equal(exchange([5,...p14(t),0x59])[1],RC.STALE);assert.deepEqual(nor(),pre);
 console.log('PASS: stale prepare/commit, missing/out-of-order chunks, timeout and USB reset invalidate staged writes');
 // Current performance update affects runtime only and verifies exact data.
-e.web_ud_device_set(0,0,12,71);e.web_ud_device_set(0,0,45,16);e.web_ud_device_set(0,0,46,7);const next=await c.read(KIND.CURRENT,0);
-e.web_ud_device_set(0,0,12,0);e.web_ud_device_set(0,0,45,0);e.web_ud_device_set(0,0,46,0);const prior=await c.read(KIND.CURRENT,0);pre=nor().slice();
+e.web_ud_track_set(3,0,0,12,83);e.web_ud_track_rx(3,7);e.web_ud_device_set(0,0,12,71);e.web_ud_device_set(0,0,45,16);e.web_ud_device_set(0,0,46,7);const next=await c.read(KIND.CURRENT,0);
+e.web_ud_track_set(3,0,0,12,0);e.web_ud_track_rx(3,1);e.web_ud_device_set(0,0,12,0);e.web_ud_device_set(0,0,45,0);e.web_ud_device_set(0,0,46,0);const prior=await c.read(KIND.CURRENT,0);pre=nor().slice();
 await c.write(KIND.CURRENT,0,next.data,prior.crc);
-assert.equal(e.web_ud_device_get(0,0,12),71);assert.equal(e.web_ud_device_get(0,0,45),16);assert.equal(e.web_ud_device_get(0,0,46),7);assert.deepEqual(nor(),pre);
+assert.equal(e.web_ud_track_get(3,0,0,12),83);assert.equal(e.web_ud_glo_state(3,3,0),7);assert.equal(e.web_ud_device_get(0,0,12),71);assert.equal(e.web_ud_device_get(0,0,45),16);assert.equal(e.web_ud_device_get(0,0,46),7);assert.deepEqual(nor(),pre);
 // Snapshot read survives a current kit change mid-transfer, CRC must match original.
 const snap=exchange([1,0,0]),token=u14(snap,2);
 e.web_ud_device_set(0,0,12,42);
