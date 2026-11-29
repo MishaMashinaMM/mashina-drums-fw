@@ -28,14 +28,14 @@ assert.notEqual(fresh.web_ud_legacy_mprs(),0);assert.notEqual(fresh.web_ud_legac
 assert.deepEqual(nor(fresh),pre);
 console.log('PASS: legacy storage cannot overwrite new layout or reserved sectors');
 // Store a complete kit; subsequent boot preserves every byte.
-fresh.web_ud_device_set(0,0,12,71);fresh.web_ud_device_kit_save();
+fresh.web_ud_device_set(0,0,12,71);fresh.web_ud_device_set(0,0,45,5);fresh.web_ud_device_set(0,0,46,3);fresh.web_ud_device_kit_save();
 const entry=new Uint8Array(fresh.memory.buffer,fresh.web_ud_library_entry(),1184);
 entry.fill(0);entry[0]=1;entry.set(new TextEncoder().encode('KEEP'),4);
 entry.set(new Uint8Array(fresh.memory.buffer,fresh.web_ud_kit_buffer(),fresh.web_ud_kit_size()),20);
 assert.equal(fresh.web_ud_library_write(0,0),0);
 const saved=nor(fresh).slice(),updated=await boot(saved);
 assert.equal(updated.web_ud_layout_ready(),1);assert.deepEqual(nor(updated),saved);
-assert.equal(updated.web_ud_library_recall(0),0);assert.equal(updated.web_ud_device_get(0,0,12),71);
+assert.equal(updated.web_ud_library_recall(0),0);assert.equal(updated.web_ud_device_get(0,0,12),71);assert.equal(updated.web_ud_device_get(0,0,45),5);assert.equal(updated.web_ud_device_get(0,0,46),3);
 // One matching marker is sufficient. Both missing or incompatible means
 // a clean installation, even when valid-looking kit data exists.
 const one=saved.slice();one[0xd6000]^=1;

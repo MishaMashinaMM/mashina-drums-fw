@@ -55,9 +55,8 @@ static int udw_read_record(uint32_t kind,uint32_t id,uint8_t *out)
 {
     if(!udw_size(kind,id))return UDL_INVALID;
     if(kind==UDW_CURRENT){
-        uint32_t f=irq_save();memcpy(out+12,&ud_device.kit,UD_KIT_PAYLOAD);irq_restore(f);
-        memcpy(out,"UDK2",4);ud_put32(out+4,UD_KIT_PAYLOAD);
-        ud_put32(out+8,ud_crc(out+12,UD_KIT_PAYLOAD));return UDL_OK;
+        uint32_t f=irq_save();ud_kit_pack(&ud_device.kit,out);irq_restore(f);
+        ud_kit_finish(out);return UDL_OK;
     }
     if(!flash_ok||!ud_layout_ready)return UDL_LOCKED;
     int rc=kind==UDW_KIT?udl_slot_read(id,out):udl_project_read(id/4,id%4,out);
@@ -78,7 +77,7 @@ static uint32_t udw_reply(const uint8_t *a,uint32_t n,uint8_t *out,uint32_t now,
     for(uint32_t i=0;i<n;++i)if(a[i]&128u){udw_close();return 2;}
     if(udw.mode&&((int32_t)(now-udw.deadline)>=0||udw.link!=link))udw_close();
     if(op==UDW_CAP&&n==1){
-        out[1]=UDL_OK;out[2]='D';out[3]='R';out[4]=1;
+        out[1]=UDL_OK;out[2]='D';out[3]='R';out[4]=2;
         out[5]=UDL_USER;out[6]=UDL_LIBRARY;out[7]=8;out[8]=4;
         out[9]=UDW_CHUNK;out[10]=flash_ok&&ud_layout_ready;
         udw_p14(out+11,UDL_REC);udw_p14(out+13,UD_KIT_WIRE);udw_p14(out+15,UDL_PROJ_REC);

@@ -11,3 +11,5 @@ A CRC-valid matching UDM1 marker in either D6000/D7000 sector is the authoritati
 The commit markers are written only after all resets have verified. Read errors abort before erase; interrupted initialization can restart. This does not erase firmware, OTA staging, loader, calibration or unowned reserved areas. Ordinary writes retain A/B transactional protection and fail closed on corrupt records.
 
 Factory content remains a separate development task. No physical installer is published until emulator and hardware verification are complete.
+
+Compatibility version 2 adds UDK3 pad metadata (MIDI channel 0=OMNI, 1–16; choke group 0=OFF, 1–7). It retains the existing 1164-byte kit wire and 1184-byte slot record geometry. Older portable UDK1/UDK2 kits are accepted with OMNI/OFF defaults; no implicit flash migration. The previous preview layout marker (version 1) triggers clean initialization. Protocol capability version 2 identifies UDK3 support.

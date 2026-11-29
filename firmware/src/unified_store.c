@@ -24,7 +24,7 @@ static int ud_store_owned(uint32_t copy)
     st_hdr_t h;uint8_t magic[4];
     if(!st_head(OBJ_UD_KIT,copy,&h))return 1;
     if(st_read(st_sector(OBJ_UD_KIT,copy)+ST_PAYLOAD_OFF,magic,4))return 0;
-    return !memcmp(magic,"UDK1",4)||!memcmp(magic,"UDK2",4);
+    return !memcmp(magic,"UDK1",4)||!memcmp(magic,"UDK2",4)||!memcmp(magic,"UDK3",4);
 }
 static void ud_store_load(void)
 {
@@ -45,9 +45,8 @@ static void ud_store_save(void)
         }
     }
     if(cur<0&&!ud_store_erased(0)&&ud_store_erased(1))to=1;
-    uint32_t f=irq_save();memcpy(ud_store_wire+12,&ud_device.kit,UD_KIT_PAYLOAD);irq_restore(f);
-    memcpy(ud_store_wire,"UDK2",4);ud_put32(ud_store_wire+4,UD_KIT_PAYLOAD);
-    ud_put32(ud_store_wire+8,ud_crc(ud_store_wire+12,UD_KIT_PAYLOAD));
+    uint32_t f=irq_save();ud_kit_pack(&ud_device.kit,ud_store_wire);irq_restore(f);
+    ud_kit_finish(ud_store_wire);
     if(cur>=0&&h.len==UD_KIT_WIRE&&!memcmp(st_buf,ud_store_wire,UD_KIT_WIRE)){
         ud_store_status=UDS_SAVED;return;
     }

@@ -401,6 +401,8 @@ static int32_t web_ud_l[CTL],web_ud_r[CTL];
 static uint32_t web_ud_pos=CTL;
 EXPORT void web_ud_init(void){ud_init(&web_ud);web_ud_pos=CTL;}
 EXPORT uint32_t web_ud_hit(uint32_t note,uint32_t vel){return ud_hit(&web_ud,note,vel);}
+EXPORT uint32_t web_ud_hit_pad(uint32_t pad,uint32_t vel){return ud_hit_pad(&web_ud,pad,vel);}
+EXPORT uint32_t web_ud_hit_channel(uint32_t note,uint32_t vel,uint32_t ch){return ud_hit_from(&web_ud,note,vel,1,ch);}
 EXPORT void web_ud_panic(void){ud_panic(&web_ud);web_ud_pos=CTL;}
 EXPORT uint32_t web_ud_set(uint32_t pad,uint32_t layer,uint32_t field,int32_t value){return ud_set(&web_ud,pad,layer,field,value);}
 EXPORT int32_t web_ud_get(uint32_t pad,uint32_t layer,uint32_t field){return ud_get(&web_ud,pad,layer,field);}
@@ -421,6 +423,7 @@ EXPORT void web_ud_render(uint32_t n){
 #if FELUCCA_UNIFIED_DRUMS
 /* Test hooks run inside the single audio-worklet thread; no hardware writes. */
 EXPORT uint32_t web_ud_device_busy(void){return ud_busy(&ud_device);}
+EXPORT uint32_t web_ud_device_hit_pad(uint32_t pad,uint32_t vel){ud_budget(&ud_device,voice_cap(),load_tight);return ud_hit_pad(&ud_device,pad,vel);}
 EXPORT uint32_t web_ud_library_slots(void){return UDL_SLOTS;}
 EXPORT uint32_t web_ud_layout_ready(void){return ud_layout_ready;}
 /* Exact shared command dispatcher; JS tests simulate request frames. */

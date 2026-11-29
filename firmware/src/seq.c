@@ -1082,7 +1082,7 @@ static void key_on(uint32_t k, track_t *t)
     (void)t;
     if(k<UD_PADS){
         last_note=ud_device.kit.pad[k].note;last_note_serial++;
-        ud_hit_from(&ud_device,last_note,100,0,0);
+        ud_hit_pad(&ud_device,k,100);
     }
     kb_on[k]=kb_sn[k]=0;
     return;

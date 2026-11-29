@@ -52,10 +52,10 @@ function paintPatch(m){
  });
 }
 const defaults=(model=10,kind=0,enabled=true)=>({enabled,model,kind,level:100,pan:0,pitch:0,delay:0,curve:0,vmin:1,vmax:127,chor:0,echo:0,rev:0,dist:0});
-const pads=Array.from({length:16},(_,i)=>({note:36+i,enabled:true,layers:[defaults(10,i%12),defaults(15,0,false)]}));
+const pads=Array.from({length:16},(_,i)=>({note:36+i,enabled:true,channel:0,choke:0,layers:[defaults(10,i%12),defaults(15,0,false)]}));
 function send(...args){if(ready)node.port.postMessage({type:"set",args});}
-function hit(i){if(ready)node.port.postMessage({type:"hit",note:pads[i].note,vel:+$("velocity").value});}
-function sync(i,j){const p=pads[i],l=p.layers[j];send(i,j,0,p.note);send(i,j,11,+p.enabled);send(i,j,2,l.model);send(i,j,3,l.kind);send(i,j,1,+l.enabled);["level","pan","pitch","delay","curve","vmin","vmax"].forEach((k,f)=>send(i,j,4+f,l[k]));["chor","echo","rev","dist"].forEach((k,f)=>send(i,j,12+f,l[k]));}
+function hit(i){if(ready)node.port.postMessage({type:"pad-hit",pad:i,vel:+$("velocity").value});}
+function sync(i,j){const p=pads[i],l=p.layers[j];send(i,j,0,p.note);send(i,j,11,+p.enabled);send(i,j,45,p.channel);send(i,j,46,p.choke);send(i,j,2,l.model);send(i,j,3,l.kind);send(i,j,1,+l.enabled);["level","pan","pitch","delay","curve","vmin","vmax"].forEach((k,f)=>send(i,j,4+f,l[k]));["chor","echo","rev","dist"].forEach((k,f)=>send(i,j,12+f,l[k]));}
 function control(section,label,el){const l=document.createElement("label");l.append(document.createTextNode(label),el);section.append(l);}
 function select(values,labels,value,fn){const el=document.createElement("select");values.forEach((v,i)=>el.add(new Option(labels[i],v)));el.value=value;el.onchange=()=>fn(+el.value);return el;}
 function redraw(){for(let i=0;i<16;i++){$("pads").children[i].classList.toggle("selected",i===selected);$("pads").children[i].textContent=(i+1)+" · "+pads[i].note;}
@@ -88,15 +88,15 @@ $("load-kit").onclick=()=>$("kit-file").click();
 $("kit-file").onchange=async()=>{
  const file=$("kit-file").files[0];$("kit-file").value="";if(!file)return;
  try{if(file.size>20000)throw Error("Kit file too large");const kit=JSON.parse(await file.text());
- if(!["mashina-drums-kit-v1","mashina-drums-kit-v2"].includes(kit.format)||!Array.isArray(kit.data)||kit.data.length!==(kit.format.endsWith("v1")?1036:1164)||!kit.data.every(x=>Number.isInteger(x)&&x>=0&&x<=255))throw Error("Invalid kit JSON");
+ if(!["mashina-drums-kit-v1","mashina-drums-kit-v2","mashina-drums-kit-v3"].includes(kit.format)||!Array.isArray(kit.data)||kit.data.length!==(kit.format.endsWith("v1")?1036:1164)||!kit.data.every(x=>Number.isInteger(x)&&x>=0&&x<=255))throw Error("Invalid kit JSON");
  node.port.postMessage({type:"load-kit",bytes:Uint8Array.from(kit.data)});
  }catch(e){$("status").textContent=String(e);}
 };
-function saveKit(bytes){const blob=new Blob([JSON.stringify({format:"mashina-drums-kit-v2",data:Array.from(bytes)})],{type:"application/json"});
+function saveKit(bytes){const blob=new Blob([JSON.stringify({format:bytes[3]===51?"mashina-drums-kit-v3":"mashina-drums-kit-v2",data:Array.from(bytes)})],{type:"application/json"});
  const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="mashina-drums-kit.json";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);$("status").textContent="Kit exported";}
 $("velocity").oninput=()=>$("velocityValue").textContent=$("velocity").value;
 $("panic").onclick=()=>node?.port.postMessage({type:"panic"});
 $("start").onclick=async()=>{try{$("start").disabled=true;ctx=new AudioContext({sampleRate:44100});if(ctx.sampleRate!==44100)throw Error("44.1 kHz audio context required");await ctx.resume();await ctx.audioWorklet.addModule("unified-worklet.js");node=new AudioWorkletNode(ctx,"unified-drums",{numberOfInputs:0,numberOfOutputs:1,outputChannelCount:[2]});node.port.onmessage=({data:m})=>{if(m.type==="ready"){ready=true;for(let i=0;i<16;i++)for(let j=0;j<2;j++)sync(i,j);$("status").textContent=m.device?"FM1 mixer + shared FX ready":"Dry preview ready (distortion only; use integrated artifact for shared FX)";$("midi").disabled=$("panic").disabled=$("save-kit").disabled=$("load-kit").disabled=false;redraw();}else if(m.type==="patch")paintPatch(m);else if(m.type==="kit-saved")saveKit(m.bytes);else if(m.type==="kit-loaded"){pads.splice(0,pads.length,...m.pads);redraw();$("status").textContent="Kit loaded and verified";}else $("status").textContent=m.message;};node.connect(ctx.destination);const res=await fetch("felucca.wasm");if(!res.ok)throw Error("WASM fetch failed");const wasm=await res.arrayBuffer();node.port.postMessage({type:"init",wasm},[wasm]);}catch(e){$("status").textContent=String(e);$("start").disabled=false;}};
-$("midi").onclick=async()=>{try{const a=await navigator.requestMIDIAccess();function bind(){for(const i of a.inputs.values())i.onmidimessage=e=>{const [s,n,v]=e.data;if((s&240)===144&&v)node.port.postMessage({type:"hit",note:n,vel:v});else if((s&240)===176&&(n===120||n===123))node.port.postMessage({type:"panic"});};$("status").textContent=a.inputs.size+" MIDI input(s) connected";}bind();a.onstatechange=bind;}catch(e){$("status").textContent=String(e);}};
+$("midi").onclick=async()=>{try{const a=await navigator.requestMIDIAccess();function bind(){for(const i of a.inputs.values())i.onmidimessage=e=>{const [s,n,v]=e.data;if((s&240)===144&&v)node.port.postMessage({type:"hit",note:n,vel:v,channel:s&15});else if((s&240)===176&&(n===120||n===123))node.port.postMessage({type:"panic"});};$("status").textContent=a.inputs.size+" MIDI input(s) connected";}bind();a.onstatechange=bind;}catch(e){$("status").textContent=String(e);}};
 redraw();
 </script></html>

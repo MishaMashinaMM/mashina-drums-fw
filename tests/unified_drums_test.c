@@ -109,6 +109,28 @@ int main(void){
     bad+=check(ud_busy(&d)==2&&!d.tail[0].active,"emergency cap reduces real work and drops fade tails");
     ud_budget(&d,8,0);ud_hit(&d,42,100);
     bad+=check(ud_busy(&d)==3&&d.limit==8,"headroom restores growth");
+    ud_init(&d);
+    ud_set(&d,0,0,45,2);ud_set(&d,0,0,46,1);
+    ud_set(&d,1,0,46,1);ud_set(&d,1,0,45,3);
+    ud_set(&d,0,1,1,1);ud_set(&d,0,1,7,100);
+    bad+=check(!ud_hit_from(&d,36,100,1,0),"MIDI channel mismatch ignored");
+    bad+=check(ud_hit_from(&d,36,100,1,1)==2,"matching channel triggers both layers");
+    ud_render(&d,l,r);
+    ud_hit_from(&d,38,100,1,0);
+    bad+=check(ud_busy(&d)==3,"unrelated pad does not choke");
+    bad+=check(!ud_hit_from(&d,37,100,2,1)&&ud_busy(&d)==3,"filtered trigger does not choke");
+    bad+=check(ud_hit_from(&d,37,100,2,2)==1&&ud_busy(&d)==2&&d.tail[0].active,"cross-channel/source choke fades prior hit and cancels pending layer");
+    ud_panic(&d);
+    ud_set(&d,1,0,0,36);ud_set(&d,1,0,45,2);
+    bad+=check(ud_hit_from(&d,36,100,1,1)==3&&ud_busy(&d)==3,"duplicate mapped MIDI pads share one trigger event without mutual choke");
+    ud_panic(&d);
+    bad+=check(ud_hit_pad(&d,1,100)==1&&ud_busy(&d)==1,"local pad index bypasses duplicate map and channel filter");
+    ud_kit_save(&d,wire);
+    bad+=check(!memcmp(wire,"UDK3",4),"extended metadata uses UDK3");
+    ud_init(&d);
+    bad+=check(!ud_kit_load(&d,wire,sizeof wire)&&ud_get(&d,0,1,45)==2&&ud_get(&d,0,1,46)==1,"channel and choke survive wire roundtrip");
+    ud_kit_save(&d,wire);wire[13]=(wire[13]&0xe1u)|30u;ud_put32(wire+8,ud_crc(wire+12,UD_KIT_PAYLOAD));
+    bad+=check(ud_kit_load(&d,wire,sizeof wire)==2&&ud_get(&d,0,0,45)==2,"invalid packed channel rejected without changing kit");
     printf("Prototype: %u pads, %u layer configurations, %u bytes kit, %u bytes machine\n",UD_PADS,UD_PADS*2,(unsigned)sizeof(ud_kit_t),(unsigned)sizeof(ud_machine_t));
     return !!bad;
 }
