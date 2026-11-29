@@ -1081,7 +1081,7 @@ static void key_on(uint32_t k, track_t *t)
 #if FELUCCA_UNIFIED_DRUMS
     (void)t;
     if(k<UD_PADS){
-        last_note=ud_device.kit.pad[k].note;last_note_serial++;
+        last_note=ud_track_kit(&ud_device,ud_device.selected)->pad[k].note;last_note_serial++;
         ud_hit_pad(&ud_device,k,100);
     }
     kb_on[k]=kb_sn[k]=0;

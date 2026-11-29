@@ -3,6 +3,8 @@ import {readFileSync} from 'node:fs';
 const {instance}=await WebAssembly.instantiate(readFileSync('build/emu/felucca.wasm'),{});
 const e=instance.exports;e._initialize();e.web_nor_erase();e.web_boot();
 e.web_master(700);
+// Existing single-kit integration tests address T1 on channel 1.
+for(let t=0;t<4;t++)e.web_ud_track_rx(t,t?16:1);
 function block(n=128){e.web_render(n);return [e.web_out_l(),e.web_out_r()].map(p=>Array.from(new Float32Array(e.memory.buffer,p,n)).reduce((a,v)=>a+Math.abs(v),0));}
 function run(blocks=12){let sum=[0,0];for(let i=0;i<blocks;i++){let a=block();sum[0]+=a[0];sum[1]+=a[1];}return sum;}
 run(900); // boot splash, beyond the key lock
@@ -63,6 +65,7 @@ e.web_enc(1,-2);run(20);assert.equal(e.web_ud_glo_state(1,0,0),1);assert.equal(e
 const screen=()=>new Uint16Array(e.memory.buffer,e.web_screen(),240*240).slice();
 let last=screen();
 for(let page=2;page<=6;page++){e.web_enc(0,1);run(20);assert.equal(e.web_ud_glo_state(0,0,0),page);assert.notDeepEqual(screen(),last);last=screen();}
+e.web_enc(0,-6);run(20);e.web_enc(1,-3);run(20);e.web_enc(0,6);run(20);
 button(6); // HOME / PAD MAP
 button(5);assert.equal(e.web_ud_glo_state(0,0,0),6,'GLO remembers page');
 button(6); // HOME / PAD MAP
@@ -110,6 +113,7 @@ console.log('PASS: physical panel FX controls, save/load, cold boot and corrupt-
 // No elapsed WASM/host time is interpreted as hardware CPU capacity.
 const {instance:poly}=await WebAssembly.instantiate(readFileSync('build/emu/felucca.wasm'),{});
 const p=poly.exports;p._initialize();p.web_nor_erase();p.web_boot();
+p.web_ud_track_rx(0,1);for(let t=1;t<4;t++)p.web_ud_track_rx(t,16);
 p.web_ud_device_cores(2);
 assert.equal(p.web_ud_device_voice_limit(),12,'conservative startup cap');
 assert.equal(p.web_ud_device_governor(0,172*20),12,'idle cannot earn capacity');
@@ -134,3 +138,18 @@ assert.equal(p.web_ud_device_governor(0,172),19,'headroom recovers capacity');
 p.web_ud_device_cores(1);
 assert.ok(p.web_ud_device_voice_limit()<=8,'one-core fallback stays conservative');
 console.log('PASS: measured-load governor from 12 to 28 voices, idle hold, hot reduction, emergency shed, recovery and one-core limit');
+
+// Four independent tracks share the same governor and voice pool.
+for(let t=0;t<4;t++){e.web_ud_track_rx(t,t+1);e.web_ud_track_set(t,0,0,0,60);e.web_ud_track_set(t,0,1,1,0);}
+e.web_ud_device_panic();run(100);
+for(let t=0;t<4;t++)e.web_ud_device_midi(1,0x90+t,60,120);
+run(1);
+for(let t=0;t<4;t++)assert.equal(e.web_ud_track_busy(t),1,'track '+t+' routes independently');
+e.web_ud_track_set(2,0,0,4,73);
+assert.equal(e.web_ud_track_get(2,0,0,4),73);
+assert.notEqual(e.web_ud_track_get(0,0,0,4),73);
+e.web_ud_device_panic();run(100);
+for(let t=0;t<4;t++)e.web_ud_track_rx(t,1);
+e.web_ud_device_midi(1,0x90,60,120);run(1);
+for(let t=0;t<4;t++)assert.equal(e.web_ud_track_busy(t),1,'shared MIDI channel layers tracks');
+console.log('PASS: four independent kits, separate MIDI routing and shared-channel layering');

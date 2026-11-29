@@ -9,6 +9,8 @@ static void ud_store_request(uint32_t op);
 static uint8_t ud_store_status;
 enum { UDUI_MAP,UDUI_MIX,UDUI_VEL,UDUI_FX,UDUI_EDIT,UDUI_SAVE,UDUI_GLO };
 static uint8_t ud_ui_active=1,ud_ui_page=UDUI_GLO,ud_ui_pad,ud_ui_layer,ud_ui_sub,ud_ui_dirty=1;
+#define udg_track (ud_device.selected)
+#define udg_tracks (ud_device.tracks)
 static const uint8_t ud_ui_models[]={ENGI_DRUM,ENGI_DRUMLAB,ENGI_DRUMAC,ENGI_DRUMIND};
 static const char *const ud_ui_model_names[]={"DRUM-X","DRUM-LAB","DRUM-AC","DRUM-IND"};
 static const char *const ud_ui_sounds[4][12]={
@@ -18,7 +20,7 @@ static const char *const ud_ui_sounds[4][12]={
     {"CLANG","ANVIL","METAL","SCRAPE","WHISTLE","SCREECH","BUZZ","LIGHTNING","ENGINE","WHOOSH","MOTOR","EXPLOSION"}
 };
 static uint32_t ud_ui_model(void){
-    uint32_t e=ud_device.kit.pad[ud_ui_pad].layer[ud_ui_layer].model;
+    uint32_t e=ud_track_kit(&ud_device,udg_track)->pad[ud_ui_pad].layer[ud_ui_layer].model;
     for(uint32_t i=0;i<4;++i)if(ud_ui_models[i]==e)return i;
     return 0;
 }
@@ -51,23 +53,18 @@ static const ud_ui_control_t *ud_ui_fields(uint32_t *count)
 }
 static void ud_ui_change(uint32_t f,int32_t delta)
 {
-    int32_t old=ud_get(&ud_device,ud_ui_pad,ud_ui_layer,f),v=old+delta;
+    int32_t old=ud_get_track(&ud_device,udg_track,ud_ui_pad,ud_ui_layer,f),v=old+delta;
     if(f==2)v=ud_ui_models[clamp((int32_t)ud_ui_model()+delta,0,3)];
     if(f==1||f==11)v=clamp(v,0,1);
     if(f==3)v=clamp(v,0,ud_ui_model()==1?9:11);
-    uint32_t lock=irq_save();ud_set(&ud_device,ud_ui_pad,ud_ui_layer,f,v);irq_restore(lock);
+    uint32_t lock=irq_save();ud_set_track(&ud_device,udg_track,ud_ui_pad,ud_ui_layer,f,v);irq_restore(lock);
     if(f==2)ud_ui_sub=0;
     ud_ui_dirty=1;
 }
-/* Four-track GLO design preview. Track controls are deliberately isolated
- * from the single-kit sound engine and persistent storage until the
- * four-track backend is implemented. EQ and Bluetooth use existing APIs. */
+/* Four-track runtime controls; legacy storage still addresses T1. */
 enum { UDG_MIX,UDG_PADS,UDG_TUNE,UDG_SEND,UDG_EQ,UDG_SYS,UDG_BT,UDG_COUNT };
-static uint8_t udg_page,udg_track,udg_group,udg_load=2;
-typedef struct {uint8_t rx,level,delay,fx[4],pad[16];int8_t pan,trn,fine;} udg_track_t;
-#define UDG_INIT(ch) {ch,100,0,{0,100,100,100},{100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100},0,0,0}
-static udg_track_t udg_tracks[4]={UDG_INIT(10),UDG_INIT(1),UDG_INIT(2),UDG_INIT(3)};
-#undef UDG_INIT
+static uint8_t udg_page,udg_group;
+#define udg_load (LOAD_ECO-sys_load)
 static const char *const udg_names[]={"BUTTLER-1","ZIZEK-1","KRIPKE-1","BADIOU-1"};
 static const char *const udg_pages[]={"MIXER","PAD MIXER","TUNING","SENDS","EQ","SYSTEM","BLUETOOTH"};
 static uint8_t udg_seen[16],udg_activity[4];
@@ -107,6 +104,7 @@ static void udg_input(void)
     udg_track_t *t=&udg_tracks[udg_track];
     for(uint32_t k=0;k<4;++k){
         d=panel_enc(EN_K1+k);if(!d)continue;
+        uint32_t lock=irq_save();
         switch(udg_page){
         case UDG_MIX:
             if(k==0)t->rx=clamp((int32_t)t->rx+d,0,16);
@@ -124,10 +122,10 @@ static void udg_input(void)
             if(k<3)global_eq_gain[k]=clamp((int32_t)global_eq_gain[k]+d,-15,15);
             else global_eq_on=clamp(global_eq_on+d,0,1);
             break;
-        case UDG_SYS:if(k==0)udg_load=clamp((int32_t)udg_load+d,0,2);break;
+        case UDG_SYS:if(k==0)sys_load=LOAD_ECO-clamp((int32_t)udg_load+d,0,2);break;
         case UDG_BT:
 #if defined(MASHINA_BLE_EXPERIMENT) && MASHINA_BLE_EXPERIMENT
-            if(k!=2)ble_page_knob(k,d);
+            irq_restore(lock);if(k!=2)ble_page_knob(k,d);ud_ui_dirty=1;continue;
 #elif defined(FELUCCA_WEB) && FELUCCA_WEB
             if(k==0){udg_bt_on=d>0;if(!udg_bt_on)udg_bt_scan=udg_bt_links=0;}
             if(udg_bt_on&&k==1)udg_bt_scan=d>0;
@@ -135,7 +133,7 @@ static void udg_input(void)
 #endif
             break;
         }
-        ud_ui_dirty=1;
+        irq_restore(lock);ud_ui_dirty=1;
     }
 }
 static void udg_text(uint32_t x,uint32_t y,uint32_t w,const aafont_t *f,const char *s,uint16_t ink,uint16_t bg)
@@ -430,25 +428,25 @@ static void ud_ui_draw(void)
     ud_ui_dirty=0;ui.force=0;
     const uint16_t orange=0xFCC0,white=0xFFFF,black=0;
     char b[32],v[24];uint32_t count,model=ud_ui_model();
-    const ud_layer_t *l=&ud_device.kit.pad[ud_ui_pad].layer[ud_ui_layer];
+    const ud_layer_t *l=&ud_track_kit(&ud_device,udg_track)->pad[ud_ui_pad].layer[ud_ui_layer];
     static const char *const pages[]={"PAD MAP","LAYER MIX","VELOCITY","LAYER FX","SYNTH EDIT","KIT STORAGE"};
     lcd_fill(0,0,240,240,black);
-    str_cpy(b,"PAD ",sizeof b);fmt_int(b+4,ud_ui_pad+1);str_cpy(b+str_len(b),ud_ui_layer?" / B":" / A",5);
+    b[0]='T';b[1]='1'+udg_track;b[2]=' ';str_cpy(b+3,"PAD ",sizeof b-3);fmt_int(b+7,ud_ui_pad+1);str_cpy(b+str_len(b),ud_ui_layer?" / B":" / A",5);
     draw_text_line(0,5,240,&AF_L,b,orange,black,1);
     draw_text_line(0,30,240,&AF_M,ud_ui_model_names[model],white,black,1);
     draw_text_line(0,51,240,&AF_M,ud_ui_sounds[model][l->kind],white,black,1);
     const ud_ui_control_t *fields=ud_ui_fields(&count);
     if(ud_ui_page==UDUI_SAVE){
         static const char *const states[]={"READY","WAITING FOR SILENCE","SAVED","LOADED","NO SAVED KIT","STORAGE ERROR","FOREIGN DATA - BLOCKED"};
-        draw_text_line(0,91,240,&AF_M,"PLAY: SAVE KIT",white,black,1);
-        draw_text_line(0,126,240,&AF_M,"REC: LOAD KIT",white,black,1);
+        draw_text_line(0,91,240,&AF_M,"PLAY: SAVE T1 KIT",white,black,1);
+        draw_text_line(0,126,240,&AF_M,"REC: LOAD T1 KIT",white,black,1);
         draw_text_line(0,174,240,&AF_S,states[status<7?status:0],orange,black,1);
     }else for(uint32_t k=0;k<4;++k){
         uint32_t i=k+(ud_ui_page==UDUI_EDIT?4u*ud_ui_sub:0),x=(k%2)*120,y=78+(k/2)*64;
         if(i>=count)continue;
         b[0]='K';b[1]='1'+k;b[2]=' ';b[3]=0;str_cpy(b+3,fields[i].name,sizeof b-3);
         draw_text_line(x,y,120,&AF_S,b,orange,black,1);
-        const char *s=ud_ui_value(v,fields[i].field,ud_get(&ud_device,ud_ui_pad,ud_ui_layer,fields[i].field));
+        const char *s=ud_ui_value(v,fields[i].field,ud_get_track(&ud_device,udg_track,ud_ui_pad,ud_ui_layer,fields[i].field));
         draw_text_line(x,y+20,120,&AF_M,s,white,black,1);
     }
     str_cpy(b,pages[ud_ui_page],sizeof b);

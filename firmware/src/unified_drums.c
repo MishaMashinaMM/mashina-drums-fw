@@ -22,6 +22,7 @@ static int ud_write_allowed(uint32_t off,uint32_t n)
 #endif
 #define UD_PADS 16u
 #define UD_LAYERS 2u
+#define UD_TRACKS 4u
 #define UD_FADE_VOICES 4u
 _Static_assert(UD_VOICES>=12u&&UD_VOICES+UD_FADE_VOICES<=32u,"voice partition mask capacity");
 #define UD_ALL_MASK (0xffffffffu >> (32u-UD_VOICES-UD_FADE_VOICES))
@@ -50,11 +51,16 @@ typedef struct {
     ud_layer_t cfg; /* sounding notes retain their own settings on edit */
     uint32_t age,wait;
     uint8_t active,started,pad,layer,velocity,fade,source,channel;
-    uint8_t choke;
+    uint8_t choke,track;
+    int16_t pitch16;
     uint16_t loudness,rendered; /* recent post-level signal, rendered block age */
 } ud_voice_t;
+typedef struct {uint8_t rx,level,delay,fx[4],pad[16];int8_t pan,trn,fine;} udg_track_t;
 typedef struct {
     ud_kit_t kit;
+    ud_kit_t extra[UD_TRACKS-1];
+    udg_track_t tracks[UD_TRACKS];
+    uint8_t multi,selected;
     ud_voice_t voice[UD_VOICES];
     ud_voice_t tail[UD_FADE_VOICES];
     uint32_t sequence,stolen,hard_steals;
@@ -81,21 +87,39 @@ static void ud_layer_init(ud_layer_t *l,uint32_t model,uint32_t kind)
         if(model==ENGI_DRUMAC&&l->kind==AC_SNARE)l->patch.noise.patch[4]=l->patch.noise.origin[4]=43;
     }else l->enabled=0;
 }
+static ud_kit_t *ud_track_kit(ud_machine_t *d,uint32_t t){return t?&d->extra[t-1]:&d->kit;}
+static void ud_init_kit(ud_kit_t *kit,uint32_t model)
+{
+    for(uint32_t p=0;p<UD_PADS;++p){
+        kit->pad[p].enabled=1;kit->pad[p].note=(uint8_t)(36+p);
+        ud_layer_init(&kit->pad[p].layer[0],model,p%12u);
+        ud_layer_init(&kit->pad[p].layer[1],ENGI_DRUMLAB,DLAB_KICK);
+        kit->pad[p].layer[1].enabled=0;
+    }
+}
 static void ud_init(ud_machine_t *d)
 {
     memset(d,0,sizeof *d);d->limit=UD_VOICES;
-    for(uint32_t p=0;p<UD_PADS;++p){
-        d->kit.pad[p].enabled=1;d->kit.pad[p].note=(uint8_t)(36+p);
-        ud_layer_init(&d->kit.pad[p].layer[0],ENGI_DRUM,p%12u);
-        ud_layer_init(&d->kit.pad[p].layer[1],ENGI_DRUMLAB,DLAB_KICK);
-        d->kit.pad[p].layer[1].enabled=0;
+    ud_init_kit(&d->kit,ENGI_DRUM);
+}
+static void ud_enable_tracks(ud_machine_t *d)
+{
+    static const uint8_t models[]={ENGI_DRUM,ENGI_DRUMLAB,ENGI_DRUMAC,ENGI_DRUMIND};
+    static const uint8_t channels[]={10,1,2,3};
+    d->multi=1;
+    for(uint32_t t=0;t<UD_TRACKS;++t){
+        udg_track_t *r=&d->tracks[t];
+        memset(r,0,sizeof *r);r->rx=channels[t];r->level=100;
+        r->fx[1]=r->fx[2]=r->fx[3]=100;
+        memset(r->pad,100,sizeof r->pad);
+        if(t)ud_init_kit(ud_track_kit(d,t),models[t]);
     }
 }
-static uint32_t ud_ratio(int32_t pitch)
+static uint32_t ud_ratio(int32_t pitch16)
 {
-    if(!pitch)return 4096;
+    if(!pitch16)return 4096;
     uint32_t base=pitch_inc(60u*16u);
-    return (uint32_t)(((uint64_t)pitch_inc((uint32_t)(60+clamp(pitch,-24,24))*16u)*4096u+base/2u)/base);
+    return (uint32_t)(((uint64_t)pitch_inc((uint32_t)clamp(60*16+pitch16,0,120*16))*4096u+base/2u)/base);
 }
 static void ud_start(ud_voice_t *v)
 {
@@ -107,8 +131,8 @@ static void ud_start(ud_voice_t *v)
     case ENGI_DRUMLAB:{
         dlab_patch_t p=l->patch.lab;p.kind=l->kind;
         dlab_trigger(&v->state.lab,&p,seed);
-        int32_t note=24+(int32_t)p.pitch*60/127+l->pitch;
-        v->state.lab.base_inc=pitch_inc((uint32_t)clamp(note,0,127)*16u);
+        int32_t note=(24+(int32_t)p.pitch*60/127)*16+v->pitch16;
+        v->state.lab.base_inc=pitch_inc((uint32_t)clamp(note,0,127*16));
         break;
     }
     case ENGI_DRUMAC:
@@ -185,54 +209,68 @@ static int ud_pad_accepts(const ud_pad_t *p,uint32_t velocity)
 /* Choke old hits once per incoming event, before starting any new layer.
  * This preserves simultaneous A/B and intentional duplicate MIDI mappings.
  * Pending delayed hits in the group are canceled. Existing FX returns ring. */
-static void ud_choke(ud_machine_t *d,uint32_t groups)
+static void ud_choke(ud_machine_t *d,uint32_t track,uint32_t groups)
 {
     if(!groups)return;
     for(uint32_t k=0;k<UD_VOICES;++k){
         ud_voice_t *v=&d->voice[k];
-        if(v->active&&v->choke&&(groups&(1u<<v->choke)))ud_retire(d,k,!d->tight);
+        if(v->active&&v->track==track&&v->choke&&(groups&(1u<<v->choke)))ud_retire(d,k,!d->tight);
     }
 }
-static uint32_t ud_trigger_pad(ud_machine_t *d,uint32_t p,uint32_t velocity,uint32_t source,uint32_t channel)
+static uint32_t ud_trigger_pad(ud_machine_t *d,uint32_t track,uint32_t p,uint32_t velocity,uint32_t source,uint32_t channel)
 {
     uint32_t n=0;
-    const ud_pad_t *pad=&d->kit.pad[p];
+    const ud_pad_t *pad=&ud_track_kit(d,track)->pad[p];
         for(uint32_t j=0;j<UD_LAYERS;++j){
             const ud_layer_t *l=&pad->layer[j];
             if(!ud_layer_accepts(l,velocity))continue;
             uint32_t slot=ud_allocate(d);
             ud_voice_t *v=&d->voice[slot];memset(v,0,sizeof *v);
-            v->cfg=*l;v->choke=pad->choke;v->age=++d->sequence;v->pad=(uint8_t)p;v->layer=(uint8_t)j;
+            v->cfg=*l;v->track=(uint8_t)track;v->pitch16=l->pitch*16;v->choke=pad->choke;v->age=++d->sequence;v->pad=(uint8_t)p;v->layer=(uint8_t)j;
             uint32_t vel=velocity;
             if(l->curve==DPERF_SOFT)vel=127-(127-vel)*(127-vel)/127;
             else if(l->curve==DPERF_HARD)vel=(vel*vel+63)/127;
             else if(l->curve==DPERF_FIXED)vel=100;
             v->velocity=(uint8_t)(vel?vel:1);v->loudness=65535u;v->active=1;v->source=(uint8_t)source;v->channel=(uint8_t)channel;
             /* Block-quantized for the prototype; independent layer timing. */
-            v->wait=((FS*(uint32_t)l->delay+999)/1000+CTL-1)/CTL;
+            uint32_t ms=l->delay;
+            if(d->multi){
+                const udg_track_t *r=&d->tracks[track];
+                v->pitch16+=(int32_t)r->trn*16+(int32_t)r->fine*16/100;
+                ms+=r->delay;
+            }
+            v->wait=((FS*ms+999)/1000+CTL-1)/CTL;
             if(!v->wait)ud_start(v);
             n++;
         }
     return n;
 }
-static uint32_t ud_hit_pad(ud_machine_t *d,uint32_t p,uint32_t velocity)
+static uint32_t ud_hit_track_pad(ud_machine_t *d,uint32_t track,uint32_t p,uint32_t velocity)
 {
-    if(p>=UD_PADS||!velocity||velocity>127||!ud_pad_accepts(&d->kit.pad[p],velocity))return 0;
-    uint32_t group=d->kit.pad[p].choke;
-    if(group)ud_choke(d,1u<<group);
-    return ud_trigger_pad(d,p,velocity,0,0);
+    if(track>=UD_TRACKS||p>=UD_PADS||!velocity||velocity>127)return 0;
+    const ud_pad_t *pad=&ud_track_kit(d,track)->pad[p];
+    if(!ud_pad_accepts(pad,velocity))return 0;
+    if(pad->choke)ud_choke(d,track,1u<<pad->choke);
+    return ud_trigger_pad(d,track,p,velocity,0,0);
 }
+static uint32_t ud_hit_pad(ud_machine_t *d,uint32_t p,uint32_t velocity)
+{return ud_hit_track_pad(d,d->multi?d->selected:0,p,velocity);}
 static uint32_t ud_hit_from(ud_machine_t *d,uint32_t note,uint32_t velocity,uint32_t source,uint32_t channel)
 {
-    uint32_t n=0,match=0,groups=0;
+    uint32_t n=0;
     if(!velocity||velocity>127||note>127||channel>15)return 0;
-    for(uint32_t p=0;p<UD_PADS;++p){
-        const ud_pad_t *pad=&d->kit.pad[p];
-        if(pad->note!=note||(pad->channel&&pad->channel!=channel+1)||!ud_pad_accepts(pad,velocity))continue;
-        match|=1u<<p;if(pad->choke)groups|=1u<<pad->choke;
+    for(uint32_t t=0;t<(d->multi?UD_TRACKS:1u);++t){
+        if(d->multi&&d->tracks[t].rx&&d->tracks[t].rx!=channel+1)continue;
+        uint32_t match=0,groups=0;
+        const ud_kit_t *kit=ud_track_kit(d,t);
+        for(uint32_t p=0;p<UD_PADS;++p){
+            const ud_pad_t *pad=&kit->pad[p];
+            if(pad->note!=note||(pad->channel&&pad->channel!=channel+1)||!ud_pad_accepts(pad,velocity))continue;
+            match|=1u<<p;if(pad->choke)groups|=1u<<pad->choke;
+        }
+        ud_choke(d,t,groups);
+        for(uint32_t p=0;p<UD_PADS;++p)if(match&(1u<<p))n+=ud_trigger_pad(d,t,p,velocity,source,channel);
     }
-    ud_choke(d,groups);
-    for(uint32_t p=0;p<UD_PADS;++p)if(match&(1u<<p))n+=ud_trigger_pad(d,p,velocity,source,channel);
     return n;
 }
 static uint32_t ud_hit(ud_machine_t *d,uint32_t note,uint32_t velocity){return ud_hit_from(d,note,velocity,0,0);}
@@ -309,7 +347,7 @@ static uint32_t ud_render_range(ud_machine_t *d,int32_t *left,int32_t *right,
         switch(l->model){
         case ENGI_DRUM:
             dx_run_core(&l->patch.x.patch,l->kind,&v->state.dx.x,l->patch.x.morph,
-              (int32_t)l->pitch*16+((int32_t)l->patch.x.tune-64)*3,
+              v->pitch16+((int32_t)l->patch.x.tune-64)*3,
               (int32_t)l->patch.x.decay-64,(int32_t)l->patch.x.tone-64,
               (int32_t)l->patch.x.noise-64,l->patch.x.fold,l->patch.x.fm,y,CTL,
               l->patch.x.layer,l->patch.x.colour,l->patch.x.hands);
@@ -324,20 +362,28 @@ static uint32_t ud_render_range(ud_machine_t *d,int32_t *left,int32_t *right,
         case ENGI_DRUMAC:
             for(uint32_t f=0;f<8;++f)origin[f]=l->patch.noise.origin[f];
             ac_render_core(&v->state.ac.voice,v->state.ac.plate,l->patch.noise.patch,
-                origin,kit,ud_ratio(l->pitch),l->pitch,32768,0,0,0,y,CTL,&m);
+                origin,kit,ud_ratio(v->pitch16),v->pitch16/16,32768,0,0,0,y,CTL,&m);
             v->active=v->state.ac.voice.active;break;
         case ENGI_DRUMIND:
             for(uint32_t f=0;f<8;++f)origin[f]=l->patch.noise.origin[f];
             ind_render_core(&v->state.ind,l->patch.noise.patch,origin,kit,
-                ud_ratio(l->pitch),32768,0,0,0,y,CTL,&m);
+                ud_ratio(v->pitch16),32768,0,0,0,y,CTL,&m);
             v->active=v->state.ind.active;break;
         default:v->active=0;break;
         }
         int32_t level=clamp(l->level,0,127),pan=clamp(l->pan,-64,64);
         int32_t gain=level*level*v->velocity;
+        uint32_t dist=l->fx[3],cs=l->fx[0],ds=l->fx[1],rs=l->fx[2];
+        if(d->multi){
+            const udg_track_t *r=&d->tracks[v->track];
+            gain=(int32_t)((int64_t)gain*r->level*r->pad[v->pad]/10000);
+            pan=clamp(pan+r->pan,-64,64);
+            dist=clamp(dist+r->fx[0],0,100);
+            cs=cs*r->fx[1]/100;ds=ds*r->fx[2]/100;rs=rs*r->fx[3]/100;
+        }
         uint32_t peak=0;
         for(uint32_t i=0;i<CTL;++i){
-            int32_t x=(int32_t)(((int64_t)ud_distort(y[i],l->fx[3])*gain)/(16129*127));
+            int32_t x=(int32_t)(((int64_t)ud_distort(y[i],dist)*gain)/(16129*127));
             uint32_t amp=(uint32_t)(x<0?-(int64_t)x:x);if(amp>peak)peak=amp;
             if(v->fade)x=x*(int32_t)(v->fade*CTL-i)/(int32_t)(UD_FADE_BLOCKS*CTL);
             int32_t xl=x*(pan>0?64-pan:64)/64,xr=x*(pan<0?64+pan:64)/64;
@@ -345,9 +391,9 @@ static uint32_t ud_render_range(ud_machine_t *d,int32_t *left,int32_t *right,
             /* Post-level, post-distortion, post-pan mono sends into the
              * three shared stereo-return processors, not serial FX. */
             int32_t mono=(xl+xr)/2;
-            if(chor&&l->fx[0])chor[i]+=(int32_t)(((int64_t)mono*l->fx[0])/100);
-            if(delay&&l->fx[1])delay[i]+=(int32_t)(((int64_t)mono*l->fx[1])/100);
-            if(rev&&l->fx[2])rev[i]+=(int32_t)(((int64_t)mono*l->fx[2])/100);
+            if(chor&&cs)chor[i]+=(int32_t)(((int64_t)mono*cs)/100);
+            if(delay&&ds)delay[i]+=(int32_t)(((int64_t)mono*ds)/100);
+            if(rev&&rs)rev[i]+=(int32_t)(((int64_t)mono*rs)/100);
         }
         v->loudness=(uint16_t)(peak>65535u?65535u:peak);
         if(v->rendered<65535u)v->rendered++;
@@ -372,7 +418,7 @@ static uint32_t ud_split_mask(const ud_machine_t *d,uint32_t fx_cost)
         const ud_voice_t *v=k<UD_VOICES?&d->voice[k]:&d->tail[k-UD_VOICES];
         weights[k]=(!v->active||(!v->started&&v->wait))?0:
             (v->cfg.model==ENGI_DRUMAC?4u:v->cfg.model==ENGI_DRUMIND?3u:2u)
-            +(v->cfg.fx[3]!=0);
+            +(v->cfg.fx[3]!=0||(d->multi&&d->tracks[v->track].fx[0]!=0));
     }
     /* Five possible costs; bounded passes preserve the previous descending
      * weight / ascending index tie order without repeated maximum searches. */
@@ -390,10 +436,10 @@ static void ud_drop_mask(ud_machine_t *d,uint32_t mask)
 }
 
 /* Shared edit interface, usable by either the browser or device UI. */
-static uint32_t ud_set(ud_machine_t *d,uint32_t pad,uint32_t layer,uint32_t field,int32_t value)
+static uint32_t ud_set_track(ud_machine_t *d,uint32_t track,uint32_t pad,uint32_t layer,uint32_t field,int32_t value)
 {
-    if(pad>=UD_PADS||layer>=UD_LAYERS)return 1;
-    ud_pad_t *p=&d->kit.pad[pad];
+    if(track>=UD_TRACKS||pad>=UD_PADS||layer>=UD_LAYERS)return 1;
+    ud_pad_t *p=&ud_track_kit(d,track)->pad[pad];
     ud_layer_t *l=&p->layer[layer];
     switch(field){
     case 0:p->note=(uint8_t)clamp(value,0,127);break;
@@ -443,10 +489,12 @@ static uint32_t ud_set(ud_machine_t *d,uint32_t pad,uint32_t layer,uint32_t fiel
     }}
     return 0;
 }
-static int32_t ud_get(const ud_machine_t *d,uint32_t pad,uint32_t layer,uint32_t field)
+static uint32_t ud_set(ud_machine_t *d,uint32_t pad,uint32_t layer,uint32_t field,int32_t value)
+{return ud_set_track(d,0,pad,layer,field,value);}
+static int32_t ud_get_track(const ud_machine_t *d,uint32_t track,uint32_t pad,uint32_t layer,uint32_t field)
 {
-    if(pad>=UD_PADS||layer>=UD_LAYERS)return -1;
-    const ud_pad_t *p=&d->kit.pad[pad];const ud_layer_t *l=&p->layer[layer];
+    if(track>=UD_TRACKS||pad>=UD_PADS||layer>=UD_LAYERS)return -1;
+    const ud_pad_t *p=&(track?&d->extra[track-1]:&d->kit)->pad[pad];const ud_layer_t *l=&p->layer[layer];
     switch(field){case 0:return p->note;case 1:return l->enabled;case 2:return l->model;case 3:return l->kind;case 4:return l->level;case 5:return l->pan;case 6:return l->pitch;case 7:return l->delay;case 8:return l->curve;case 9:return l->vmin;case 10:return l->vmax;case 11:return p->enabled;default:break;}
     if(field==45)return p->channel;
     if(field==46)return p->choke;
@@ -474,6 +522,9 @@ static int32_t ud_get(const ud_machine_t *d,uint32_t pad,uint32_t layer,uint32_t
     if(i==28)return l->patch.x.colour>>4;
     return -1;
 }
+
+static int32_t ud_get(const ud_machine_t *d,uint32_t pad,uint32_t layer,uint32_t field)
+{return ud_get_track(d,0,pad,layer,field);}
 
 /* Stable portable UDK2 kit payload: 16 records, each exactly 72 bytes.
  * Every field is an explicit byte, never a host pointer or runtime state.

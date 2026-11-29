@@ -150,6 +150,7 @@ static void felucca_init(void)
     power_on_parts();                         /* legacy settings and FX defaults */
 #if FELUCCA_UNIFIED_DRUMS
     ud_init(&ud_device);
+    ud_enable_tracks(&ud_device);
     ud_store_boot();
 #endif
     load_depth--;
