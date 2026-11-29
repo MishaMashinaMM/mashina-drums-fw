@@ -433,7 +433,7 @@ static void ud_decode_pad(ud_pad_t *p,const uint8_t *in,uint32_t old)
     p->note=in[0];p->enabled=in[1];
     memcpy(&p->layer[0],in+2,31u);memcpy(&p->layer[1],in+33,31u);
 }
-static int ud_kit_load(ud_machine_t *d,const uint8_t *in,uint32_t n)
+static int ud_kit_decode(ud_kit_t *out,const uint8_t *in,uint32_t n)
 {
     uint32_t old=n==12u+UD_KIT_V1_PAYLOAD&&!memcmp(in,"UDK1",4);
     uint32_t size=old?UD_KIT_V1_PAYLOAD:UD_KIT_PAYLOAD;
@@ -443,9 +443,14 @@ static int ud_kit_load(ud_machine_t *d,const uint8_t *in,uint32_t n)
         ud_pad_t p;ud_decode_pad(&p,in+12+i*stride,old);
         if(p.note>127||p.enabled>1||!ud_layer_valid(&p.layer[0])||!ud_layer_valid(&p.layer[1]))return 2;
     }
-    ud_panic(d);
-    for(uint32_t i=0;i<UD_PADS;++i)ud_decode_pad(&d->kit.pad[i],in+12+i*stride,old);
+    for(uint32_t i=0;i<UD_PADS;++i)ud_decode_pad(&out->pad[i],in+12+i*stride,old);
     return 0;
+}
+static int ud_kit_load(ud_machine_t *d,const uint8_t *in,uint32_t n)
+{
+    int rc=ud_kit_decode(&d->kit,in,n);
+    if(!rc)ud_panic(d);
+    return rc;
 }
 
 #endif

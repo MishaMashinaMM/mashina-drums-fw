@@ -198,6 +198,9 @@
 #include "mashina_ble.h"
 #endif
 #include "project.c"
+#if FELUCCA_UNIFIED_DRUMS
+#include "unified_store.c"
+#endif
 #if FELUCCA_OTA
 #include "ota.c"
 #include "ota_hw.c"

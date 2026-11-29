@@ -43,3 +43,46 @@ assert.ok(e.web_ud_device_busy()>0);
 e.web_ud_device_cores(1);run(3);assert.equal(e.web_ud_device_core_mask(),0);
 console.log('PASS: integrated simulated dual-core synthesis and one-core fallback');
 console.log('PASS: unified device mixer, MIDI note/release, USB/TRS/BLE1/BLE2 isolation, panic and FX sends');
+
+// Panel input and persistent current-kit storage on actual emulated NOR.
+e.web_ud_device_panic();run(100);
+function button(n){e.web_buttons(1<<n);run(20);e.web_buttons(0);run(20);}
+button(6); // HOME / PAD MAP
+e.web_enc(0,2);run(20); // SELECT pad 3
+e.web_enc(1,1);run(20); // ALGO layer B
+button(0); // FX
+e.web_enc(3,35);run(20); // K1 chorus
+e.web_enc(4,52);run(20); // K2 delay
+assert.equal(e.web_ud_device_get(2,1,12),35);
+assert.equal(e.web_ud_device_get(2,1,13),52);
+assert.equal(e.web_ud_device_get(2,0,12),0);
+e.web_ud_device_panic();run(100);
+button(7); // SAVE
+button(10); // PLAY
+run(100);
+assert.equal(e.web_ud_device_store_status(),2,'saved via panel');
+const nor=new Uint8Array(e.memory.buffer,e.web_nor(),e.web_nor_size());
+const first=nor.slice(0xda000,0xdc000);
+assert.ok(first.some(v=>v!==255));
+e.web_ud_device_set(2,1,12,64);e.web_ud_device_store(1);run(100);
+assert.equal(e.web_ud_device_store_status(),2);
+assert.ok(nor.slice(0xda000,0xdb000).some(v=>v!==255));
+assert.ok(nor.slice(0xdb000,0xdc000).some(v=>v!==255));
+e.web_ud_device_set(2,1,12,0);
+button(11); // REC on save page = load
+run(100);
+assert.equal(e.web_ud_device_get(2,1,12),64);
+assert.equal(e.web_ud_device_store_status(),3);
+// Fresh instance must load the saved kit at cold boot.
+const flash=nor.slice();
+const {instance:boot}=await WebAssembly.instantiate(readFileSync('build/emu/felucca.wasm'),{});
+const b=boot.exports;b._initialize();b.web_nor_erase();
+new Uint8Array(b.memory.buffer,b.web_nor(),b.web_nor_size()).set(flash);
+b.web_boot();assert.equal(b.web_ud_device_get(2,1,12),64);
+// Corrupt newest B payload: A remains readable.
+flash[0xdb000+256+20]^=1;
+const {instance:recover}=await WebAssembly.instantiate(readFileSync('build/emu/felucca.wasm'),{});
+const c=recover.exports;c._initialize();c.web_nor_erase();
+new Uint8Array(c.memory.buffer,c.web_nor(),c.web_nor_size()).set(flash);
+c.web_boot();assert.equal(c.web_ud_device_get(2,1,12),35);
+console.log('PASS: physical panel FX controls, save/load, cold boot and corrupt-newest A/B fallback');

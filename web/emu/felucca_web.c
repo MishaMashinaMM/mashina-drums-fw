@@ -234,6 +234,9 @@ static int lib_host_prog(uint32_t off,const void *p,uint32_t n)
 #include "../../firmware/src/preset_library_runtime.c"
 #endif
 #include "../../firmware/src/project.c"
+#if FELUCCA_UNIFIED_DRUMS
+#include "../../firmware/src/unified_store.c"
+#endif
 
 /* ------------------------------------------------- main.c and its HAL --- */
 typedef struct { uint32_t magic, count, vec, pc, emu, dbg, rets; } fm1_crash_t;
@@ -320,7 +323,11 @@ static void web_frame(void)
     felucca_dbg.ui_frames++;
     ui_input();
     settings_poll();
+#if FELUCCA_UNIFIED_DRUMS
+    ud_store_poll();
+#else
     autosave_poll();
+#endif
     song_poll();
     ui_leds();
     ui_draw();
@@ -396,6 +403,8 @@ EXPORT void web_ud_render(uint32_t n){
 #if FELUCCA_UNIFIED_DRUMS
 /* Test hooks run inside the single audio-worklet thread; no hardware writes. */
 EXPORT uint32_t web_ud_device_busy(void){return ud_busy(&ud_device);}
+EXPORT void web_ud_device_store(uint32_t op){ud_store_request(op);}
+EXPORT uint32_t web_ud_device_store_status(void){return ud_store_status;}
 EXPORT void web_ud_device_cores(uint32_t n){mc_host=(n==2);mc_host_v12=(n==2);mc_off=0;}
 EXPORT uint32_t web_ud_device_core_mask(void){return ud_mc_last;}
 EXPORT uint32_t web_ud_device_source(uint32_t source){

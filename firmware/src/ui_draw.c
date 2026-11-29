@@ -2488,6 +2488,7 @@ static void lz_frame_end(void)
         draw_tabs();
     ui.force = 0;
 }
+#include "unified_ui.c"
 static void ui_draw_page(uint32_t counting);
 static void ui_draw(void)
 {
@@ -2515,6 +2516,9 @@ static void ui_draw(void)
         ui.force = 1;
         lcd_fill(0, 0, 240, 240, T_BG);
     }
+#if FELUCCA_UNIFIED_DRUMS
+    if(ud_ui_active){ud_ui_draw();scr_shown();return;}
+#endif
     ui_draw_page(counting);
     scr_shown();
 }

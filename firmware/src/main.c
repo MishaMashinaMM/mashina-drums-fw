@@ -150,6 +150,7 @@ static void felucca_init(void)
     power_on_parts();                         /* legacy settings and FX defaults */
 #if FELUCCA_UNIFIED_DRUMS
     ud_init(&ud_device);
+    ud_store_boot();
 #endif
     load_depth--;
 #if FELUCCA_LIB32
@@ -426,7 +427,11 @@ static void fm1_main(void)
         mel_ble_poll();
 #endif
         settings_poll();                              /* queued settings save: only while stopped */
+        #if FELUCCA_UNIFIED_DRUMS
+        ud_store_poll();
+        #else
         autosave_poll();                              /* (1.2) the music, stopped and idle: project.c */
+        #endif
         mutate_poll();                                /* (JIANT 0.6.43) MUTATE on the bar: project.c */
         song_poll();                                  /* the song: the next section staged, the music back after it */
         felucca_dbg.stage = 2;

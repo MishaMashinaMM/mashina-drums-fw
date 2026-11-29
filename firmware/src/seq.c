@@ -1206,6 +1206,12 @@ static void keyboard_block(void)
         kb_prev = cur;
         return;
     }
+    #if FELUCCA_UNIFIED_DRUMS
+    for(k=0;k<UD_PADS;++k)if((ch&cur)&(1u<<k)){
+        if(!kb_asleep)key_on(k,&trk[0]);
+    }
+    kb_prev=cur;return;
+    #endif
     lay = (fm1_in.buttons & kb_mask) != 0u || fx_lock_on;
     fx = (fm1_in.buttons & perf_mask) != 0u || fx_lock_on;   /* (0.6.44: the FX layer locked open) */
     for (k = 0; k < 27u; k++) {
