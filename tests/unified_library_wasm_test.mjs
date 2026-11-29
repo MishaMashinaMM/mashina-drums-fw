@@ -143,3 +143,20 @@ assert.equal(panel.web_ud_project_recall(0,0),OK);
 assert.equal(panel.web_ud_track_get(2,0,0,12),75,'reference replacement propagates');
 for(let t=0;t<4;t++)assert.equal(panel.web_ud_track_ref(t),t+1);
 console.log('PASS: capture assigns kit references, refuses unsaved edits, and requires explicit referenced replacement');
+
+ // Reproduce an accidental reused slot with different kit on another track.
+const dup=await boot();
+assert.equal(dup.web_ud_capture_track(0,0,0),OK);
+const beforeDup=nor(dup).slice();
+assert.equal(dup.web_ud_capture_track(1,0,0),REFERENCED);
+assert.equal(dup.web_ud_store_bad_track(),1);
+assert.deepEqual(nor(dup),beforeDup);
+assert.equal(dup.web_ud_track_ref(1),0);
+assert.equal(dup.web_ud_capture_track(1,0,1),OK);
+assert.equal(dup.web_ud_capture_project(0,0),10);
+assert.equal(dup.web_ud_store_bad_track(),1);
+assert.equal(dup.web_ud_capture_track(0,1,0),OK);
+assert.equal(dup.web_ud_capture_track(2,2,0),OK);
+assert.equal(dup.web_ud_capture_track(3,3,0),OK);
+assert.equal(dup.web_ud_capture_project(0,0),OK);
+console.log('PASS: shared-slot overwrite requires explicit authorization, exact mismatching track identified, recovery by distinct slots');

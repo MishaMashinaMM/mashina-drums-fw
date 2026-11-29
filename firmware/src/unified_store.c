@@ -10,7 +10,8 @@ static uint8_t ud_store_track,ud_store_slot,ud_store_project,ud_store_section,ud
 static int udl_panel_op(uint32_t op);
 #endif
 enum { UDS_IDLE,UDS_WAIT,UDS_SAVED,UDS_LOADED,UDS_EMPTY,UDS_ERROR,UDS_FOREIGN };
-static void ud_store_request(uint32_t op){ud_store_req=(uint8_t)op;ud_store_status=UDS_WAIT;}
+static uint8_t ud_store_bad_track;
+static void ud_store_request(uint32_t op){ud_store_bad_track=0;ud_store_req=(uint8_t)op;ud_store_status=UDS_WAIT;}
 #if FELUCCA_FLASH
 #define UDS_BASE 0xCC000u
 #define UDS_BANK 0x2000u

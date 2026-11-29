@@ -241,6 +241,7 @@ static int udl_project_recall(uint32_t project,uint32_t section)
  * Refuse a project save if any live kit has unsaved edits or no slot. */
 static int udl_capture_project(uint32_t project,uint32_t section)
 {
+    ud_store_bad_track=0;
     if(project>=8||section>=4)return UDL_INVALID;
     int rc=udl_project_read(project,section,udl_project);
     if(rc!=UDL_OK&&rc!=UDL_EMPTY)return rc;
@@ -251,25 +252,31 @@ static int udl_capture_project(uint32_t project,uint32_t section)
     udl_project[0]=1;
     for(uint32_t t=0;t<UD_TRACKS;++t){
         uint32_t ref=ud_device.kit_ref[t];
-        if(!ref||ref>UDL_SLOTS)return UDL_EMPTY;
-        rc=udl_slot_read(ref-1,udl_entry);if(rc)return rc;
+        if(!ref||ref>UDL_SLOTS){ud_store_bad_track=t+1;return UDL_EMPTY;}
+        rc=udl_slot_read(ref-1,udl_entry);if(rc){ud_store_bad_track=t+1;return rc;}
         ud_kit_pack(ud_track_kit(&ud_device,t),ud_store_wire);ud_kit_finish(ud_store_wire);
-        if(memcmp(ud_store_wire,udl_entry+20,UD_KIT_WIRE))return 10; /* edited kit */
+        if(memcmp(ud_store_wire,udl_entry+20,UD_KIT_WIRE)){ud_store_bad_track=t+1;return 10;} /* edited or overwritten kit */
         udl_project[1+t]=ref-1;uds_meta_pack(&ud_device.tracks[t],udl_project+24+t*UDS_META);
     }
     return udl_project_write(project,section,udl_project);
 }
 static int udl_capture_track(uint32_t track,uint32_t slot,uint32_t allow)
 {
+    ud_store_bad_track=0;
     if(track>=UD_TRACKS||slot>=UDL_USER)return UDL_INVALID;
     int rc=udl_slot_read(slot,udl_entry);if(rc!=UDL_OK&&rc!=UDL_EMPTY)return rc;
+    ud_kit_pack(ud_track_kit(&ud_device,track),ud_store_wire);ud_kit_finish(ud_store_wire);
+    /* Two tracks may deliberately share an identical kit, but never silently
+     * overwrite a different kit assigned to another live track. */
+    if(!allow&&(rc==UDL_EMPTY||memcmp(ud_store_wire,udl_entry+20,UD_KIT_WIRE)))
+        for(uint32_t t=0;t<UD_TRACKS;++t)if(t!=track&&ud_device.kit_ref[t]==slot+1){ud_store_bad_track=t+1;return UDL_REFERENCED;}
     if(rc==UDL_EMPTY){
         memset(udl_entry,0,UDL_REC);
         memcpy(udl_entry+4,"USER ",5);
         udl_entry[9]='0';udl_entry[10]='0'+(slot+1)/10;udl_entry[11]='0'+(slot+1)%10;
     }
     udl_entry[0]=1;
-    ud_kit_pack(ud_track_kit(&ud_device,track),udl_entry+20);ud_kit_finish(udl_entry+20);
+    memcpy(udl_entry+20,ud_store_wire,UD_KIT_WIRE);
     rc=udl_slot_write(slot,udl_entry,allow);
     if(!rc)ud_device.kit_ref[track]=slot+1;
     return rc;

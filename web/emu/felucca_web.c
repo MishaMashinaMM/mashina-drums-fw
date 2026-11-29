@@ -464,6 +464,7 @@ EXPORT uint32_t web_ud_project_read(uint32_t p,uint32_t s){return udl_project_re
 EXPORT uint32_t web_ud_project_write(uint32_t p,uint32_t s){return udl_project_write(p,s,udl_project);}
 EXPORT uint32_t web_ud_project_recall(uint32_t p,uint32_t s){return udl_project_recall(p,s);}
 EXPORT uint32_t web_ud_track_ref(uint32_t t){return t<UD_TRACKS?ud_device.kit_ref[t]:0;}
+EXPORT uint32_t web_ud_store_bad_track(void){return ud_store_bad_track;}
 EXPORT uint32_t web_ud_capture_track(uint32_t t,uint32_t slot,uint32_t allow){return udl_capture_track(t,slot,allow);}
 EXPORT uint32_t web_ud_capture_project(uint32_t p,uint32_t s){return udl_capture_project(p,s);}
 EXPORT uint32_t web_ud_library_refs(uint32_t slot){uint32_t mask=0;return udl_referenced(slot,&mask)?0:mask;}

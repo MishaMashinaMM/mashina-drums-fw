@@ -171,7 +171,9 @@ for(let t=0;t<4;t++){
  zbutton(10);zrun(100);assert.equal(z.web_ud_device_store_status(),2,'panel kit save T'+(t+1));
  assert.equal(z.web_ud_track_ref(t),t+1);
 }
-zknob(0,1); // SELECT: project section
+// Change real GLO track settings after all four kits were saved.
+zbutton(5);zknob(0,-6);zknob(1,-3);zknob(4,-23);zknob(0,2);zknob(3,5);zknob(4,7);
+zbutton(7);zknob(0,1); // SELECT: project section
 zbutton(10);zrun(100);assert.equal(z.web_ud_device_store_status(),2,'panel project save');
 for(let t=0;t<4;t++)z.web_ud_track_set(t,0,0,12,0);
 zbutton(11);zrun(100);assert.equal(z.web_ud_device_store_status(),3,'panel project recall');

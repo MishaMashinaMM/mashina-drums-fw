@@ -6,7 +6,7 @@
 static uint32_t irq_save(void);
 static void irq_restore(uint32_t f);
 static void ud_store_request(uint32_t op);
-static uint8_t ud_store_status;
+static uint8_t ud_store_status,ud_store_bad_track;
 static uint8_t ud_store_track,ud_store_slot,ud_store_project,ud_store_section,ud_store_allow;
 static uint8_t ud_ui_save_mode,ud_ui_slot,ud_ui_project,ud_ui_section,ud_ui_allow;
 enum { UDUI_MAP,UDUI_MIX,UDUI_VEL,UDUI_FX,UDUI_EDIT,UDUI_SAVE,UDUI_GLO };
@@ -394,7 +394,7 @@ static int ud_ui_input(uint32_t pressed)
     if(ud_ui_page==UDUI_GLO){udg_input();return 1;}
     if(ud_ui_page==UDUI_SAVE){
         int32_t d=panel_enc(EN_SELECT);
-        if(d){ud_ui_save_mode=clamp((int32_t)ud_ui_save_mode+d,0,2);ud_ui_allow=0;ud_ui_dirty=1;}
+        if(d){ud_ui_save_mode=clamp((int32_t)ud_ui_save_mode+d,0,2);ud_ui_allow=0;if(ud_store_status!=1){ud_store_status=0;ud_store_bad_track=0;}ud_ui_dirty=1;}
         d=panel_enc(EN_ALGO);
         if(d){if(ud_ui_save_mode==1)udg_track=clamp((int32_t)udg_track+d,0,3);
             else if(ud_ui_save_mode==2)ud_ui_project=clamp((int32_t)ud_ui_project+d,0,7);ud_ui_allow=0;ud_ui_dirty=1;}
@@ -424,6 +424,14 @@ static int ud_ui_input(uint32_t pressed)
     if(pressed)ud_ui_dirty=1;
     return 1;
 #undef UDP
+}
+static void ud_ui_ref_label(char *b,uint32_t track)
+{
+    uint32_t ref=ud_device.kit_ref[track];
+    b[0]='T';b[1]='1'+track;b[2]=' ';b[3]=0;
+    if(!ref){str_cpy(b+3,"UNASSIGNED",16);return;}
+    str_cpy(b+3,ref<=32?"USER ":"LIB ",16);
+    uint32_t n=str_len(b);b[n]='0';b[n+1]='0'+ref/10;b[n+2]='0'+ref%10;b[n+3]=0;
 }
 static const char *ud_ui_value(char *b,uint32_t field,int32_t v)
 {
@@ -459,23 +467,24 @@ static void ud_ui_draw(void)
         draw_text_line(0,31,240,&AF_S,"SELECT: MODE",white,black,1);
         if(ud_ui_save_mode==1){
             b[0]='T';b[1]='1'+udg_track;b[2]=0;draw_text_line(0,55,80,&AF_M,b,accent,black,1);
-            str_cpy(b,ud_ui_slot<32?"USER ":"LIB ",sizeof b);fmt_int(b+str_len(b),ud_ui_slot+1);
+            str_cpy(b,ud_ui_slot<32?"USER ":"LIB ",sizeof b);uint32_t n=str_len(b),ref=ud_ui_slot+1;b[n]='0';b[n+1]='0'+ref/10;b[n+2]='0'+ref%10;b[n+3]=0;
             draw_text_line(80,55,160,&AF_M,b,white,black,1);
             draw_text_line(0,78,240,&AF_S,"ALGO: TRACK / PRESET: SLOT",white,black,1);
-            draw_text_line(0,103,240,&AF_M,ud_ui_slot<32?"PLAY: SAVE KIT":"LIBRARY: READ ONLY",white,black,1);
-            draw_text_line(0,128,240,&AF_M,"REC: LOAD KIT",white,black,1);
-            draw_text_line(0,153,240,&AF_S,ud_ui_allow?"REPLACE REFERENCED: ARMED":"K4: ALLOW REFERENCED REPLACE",ud_ui_allow?accent:white,black,1);
+            ud_ui_ref_label(b,udg_track);draw_text_line(0,99,240,&AF_S,b,white,black,1);
+            draw_text_line(0,121,240,&AF_S,ud_ui_slot<32?"PLAY: SAVE / REC: LOAD":"LIBRARY: REC TO LOAD",white,black,1);
+            draw_text_line(0,147,240,&AF_S,ud_ui_allow?"REPLACE REFERENCED: ARMED":"K4: ALLOW REFERENCED REPLACE",ud_ui_allow?accent:white,black,1);
         }else if(ud_ui_save_mode==2){
             b[0]='P';b[1]='1'+ud_ui_project;b[2]=':';b[3]='A'+ud_ui_section;b[4]=0;
             draw_text_line(0,55,240,&AF_L,b,accent,black,1);
             draw_text_line(0,82,240,&AF_S,"ALGO: PROJECT / PRESET: SECTION",white,black,1);
-            draw_text_line(0,111,240,&AF_M,"PLAY: SAVE SECTION",white,black,1);
-            draw_text_line(0,140,240,&AF_M,"REC: RECALL SECTION",white,black,1);
+            for(uint32_t t=0;t<4;++t){ud_ui_ref_label(b,t);draw_text_line((t%2)*120,102+(t/2)*21,120,&AF_S,b,ud_store_bad_track==t+1?accent:white,black,1);}
+            draw_text_line(0,151,240,&AF_S,"PLAY: SAVE / REC: RECALL",white,black,1);
         }else{
             draw_text_line(0,91,240,&AF_M,"PLAY: SAVE ALL",white,black,1);
             draw_text_line(0,126,240,&AF_M,"REC: LOAD ALL",white,black,1);
         }
-        draw_text_line(0,181,240,&AF_S,states[status<18?status:7],accent,black,1);
+        if(ud_store_bad_track){b[0]='T';b[1]='0'+ud_store_bad_track;b[2]=':';b[3]=' ';str_cpy(b+4,status==17?"KIT DIFFERS FROM SLOT":status==11?"SLOT USED - K4 TO ALLOW":status==10?"ASSIGN KIT FIRST":"KIT ERROR",sizeof b-4);draw_text_line(0,181,240,&AF_S,b,accent,black,1);}
+        else draw_text_line(0,181,240,&AF_S,states[status<18?status:7],accent,black,1);
     }else for(uint32_t k=0;k<4;++k){
         uint32_t i=k+(ud_ui_page==UDUI_EDIT?4u*ud_ui_sub:0),x=(k%2)*120,y=78+(k/2)*64;
         if(i>=count)continue;
