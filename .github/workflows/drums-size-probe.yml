@@ -45,9 +45,9 @@ jobs:
           records = json.loads(Path("factory/final-performance.json").read_text())["libraryPresets"]
           assert len(records)==96 and all(len(r)==304 for r in records)
           drums = [(i,r) for i,r in enumerate(records) if r[2] in (10,15,19,20)]
-          assert len(drums)==7, [(i,r[:16]) for i,r in drums]
+          assert {r[2] for _,r in drums} == {10,15,19,20}, [(i,r[:16]) for i,r in drums]
           lines = ["/* Size-only probe: exact original drum records, original slot indices. Not a playable factory layout. */",
-                   "#pragma once", "static const uint8_t drum_probe_records[7][304] = {"]
+                   "#pragma once", f"static const uint8_t drum_probe_records[{len(drums)}][304] = {{"]
           lines += ["{"+",".join(map(str,r))+"}," for i,r in drums]
           lines += ["};","static int mashina_factory_decode(uint32_t slot,uint8_t *out){",
                     "switch(slot){"]
