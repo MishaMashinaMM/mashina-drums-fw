@@ -12,6 +12,8 @@ enum { UDSV_USER, UDSV_PRESETS, UDSV_SECTIONS, UDSV_PROJECTS, UDSV_TOOLS, UDSV_C
 static uint8_t ud_ui_save_mode,ud_ui_slot,ud_ui_browse,ud_ui_project,ud_ui_section,ud_ui_allow,ud_ui_confirm_op,ud_ui_save_action=4;
 static uint8_t ud_ui_kit_used[64],ud_ui_proj_used[32],ud_ui_meta_scan=24;
 static char ud_ui_kit_names[64][17],ud_ui_proj_names[32][17];
+/* Cached one-based kit references for each stored project section. */
+static uint8_t ud_ui_proj_refs[32][4];
 static uint8_t ud_ui_name_on,ud_ui_name_pos,ud_ui_name_op;
 static char ud_ui_name[17],ud_store_name[17];
 static void ud_ui_meta_invalidate(void){ud_ui_meta_scan=0;}
@@ -517,6 +519,14 @@ static void ud_sv_card(uint32_t k,const char *label,const char *value,int active
     draw_text_line(x,43,56,&AF_M,value,active?T_VALUE:T_MID,bg,1);
     if(active){lcd_fill(x,26,56,1,T_VALUE);lcd_fill(x,65,56,1,T_VALUE);}
 }
+static uint32_t ud_sv_preview_ref(uint32_t track){
+    uint32_t idx=ud_ui_project*4+ud_ui_section;
+    return track<4&&ud_ui_proj_used[idx]?ud_ui_proj_refs[idx][track]:0;
+}
+static const char *ud_sv_preview_name(uint32_t track){
+    uint32_t ref=ud_sv_preview_ref(track);
+    return ref&&ref<=64&&ud_ui_kit_used[ref-1]?ud_ui_kit_names[ref-1]:ref?"UNAVAILABLE":"--";
+}
 static void ud_ui_save_draw(void){
     static const char *const label[]={"USER","PRESETS","SECTIONS","PROJECTS","TOOLS"};
     static const char *const group[]={"SOUND","SOUND","PROJECT","LIBRARY","LIBRARY"};
@@ -572,7 +582,16 @@ static void ud_ui_save_draw(void){
                 cv_clip_text(x+6,25,&AF_X,used?ud_ui_proj_names[i]:"EMPTY",used?T_INK:T_MID,c,47);
                 if(s==sel){cv_frame(x-2,0,60,53,T_TEXT);cv_frame(x-1,1,58,51,T_TEXT);}
             }
-            for(uint32_t t=0;t<4;++t){ud_ui_ref_label(b,t);cv_clip_text(6+(t%2)*120,62+(t/2)*19,&AF_X,b,ud_store_bad_track==t+1?T_VALUE:T_TEXT,T_BG,114);}
+            /* Preview the selected section, not the live kit assignments.
+             * Browsing never recalls sounds or alters current track state. */
+            cv_text_on(6,59,&AF_X,"SECTION KITS",T_MID,T_BG);
+            for(uint32_t t=0;t<4;++t){
+                uint32_t y=74+t*15,ref=ud_sv_preview_ref(t);
+                b[0]='T';b[1]='1'+t;b[2]=0;
+                cv_text_on(6,y,&AF_X,b,T_VALUE,T_BG);
+                if(ref){ud_sv_num(b,ref);cv_text_on(28,y,&AF_X,b,T_MID,T_BG);}
+                cv_clip_text(62,y,&AF_X,ud_sv_preview_name(t),ref?T_TEXT:T_DIM,T_BG,172);
+            }
         }else for(uint32_t i=0;i<8;++i){
             uint32_t x=4+(i%4)*117/2,y=(i/4)*70;int used=0;for(uint32_t s=0;s<4;++s)used|=ud_ui_proj_used[i*4+s];
             uint16_t bg=i==pr?RGB(35,35,35):(i&1?RGB(23,23,23):RGB(36,36,36));

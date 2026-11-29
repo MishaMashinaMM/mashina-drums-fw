@@ -295,7 +295,11 @@ static void udl_ui_meta_poll(void){
     }else for(uint32_t j=0;j<16;++j){
         uint32_t k=(i-22)*16+j;const uint8_t *p=st_buf+j*UDL_PROJ_REC;
         ud_ui_proj_used[k]=!rc&&p[0]==1&&udl_project_valid(p);
-        memset(ud_ui_proj_names[k],0,17);if(ud_ui_proj_used[k])memcpy(ud_ui_proj_names[k],p+8,16);
+        memset(ud_ui_proj_names[k],0,17);memset(ud_ui_proj_refs[k],0,4);
+        if(ud_ui_proj_used[k]){
+            memcpy(ud_ui_proj_names[k],p+8,16);
+            for(uint32_t t=0;t<4;++t)ud_ui_proj_refs[k][t]=p[1+t]+1;
+        }
     }
     ud_ui_dirty=1;
 }

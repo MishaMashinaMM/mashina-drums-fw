@@ -174,6 +174,25 @@ for(let t=0;t<4;t++){
 zbutton(5);zknob(0,-6);zknob(1,-3);zknob(4,-23);zknob(0,2);zknob(3,5);zknob(4,7);
 zbutton(7);zknob(0,2);zrun(200); // SECTIONS
 zbutton(10);zbutton(10);zrun(200);assert.equal(z.web_ud_device_store_status(),2,'panel project save');
+// Create a distinct stored section using the same four kits in reverse order.
+assert.equal(z.web_ud_project_read(0,0),0);
+const sec=new Uint8Array(z.memory.buffer,z.web_ud_project_entry(),152);
+sec.set([3,2,1,0],1);
+sec.fill(0,8,24);sec.set(new TextEncoder().encode("REVERSED"),8);
+assert.equal(z.web_ud_project_write(0,1),0);zrun(200);
+const preview=()=>Array.from({length:4},(_,t)=>z.web_ud_section_preview_ref(t));
+const live=()=>Array.from({length:4},(_,t)=>z.web_ud_track_ref(t));
+function previewName(t){
+ const p=z.web_ud_section_preview_name(t),a=new Uint8Array(z.memory.buffer,p,17);
+ return new TextDecoder().decode(a.subarray(0,a.indexOf(0)>=0?a.indexOf(0):a.length));
+}
+assert.deepEqual(preview(),[1,2,3,4]);
+assert.equal(previewName(0),"USER 001");
+zknob(3,1);assert.deepEqual(preview(),[4,3,2,1]);assert.equal(previewName(0),"USER 004");
+assert.deepEqual(live(),[1,2,3,4],"browse must not recall");
+zknob(3,1);assert.deepEqual(preview(),[0,0,0,0]);assert.equal(previewName(0),"--");
+assert.deepEqual(live(),[1,2,3,4]);
+zknob(3,-2);assert.deepEqual(preview(),[1,2,3,4]);
 for(let t=0;t<4;t++)z.web_ud_track_set(t,0,0,12,0);
 zbutton(11);zrun(100);assert.equal(z.web_ud_device_store_status(),3,'panel project recall');
 for(let t=0;t<4;t++){assert.equal(z.web_ud_track_get(t,0,0,12),50+t);assert.equal(z.web_ud_track_ref(t),t+1);}
