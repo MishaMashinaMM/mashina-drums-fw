@@ -119,9 +119,9 @@ static const engine_t ENG_ATMOS = {
         {"TEXTURE", F_PCT, 0, 127, 0, 0, 0},
         {"SHIMMER", F_PCT, 0, 127, 12, 0, 0}
     },
-    .presets = ATMOS_PRESETS,
-    .npresets = NELEM(ATMOS_PRESETS),
-    .note_on = atmos_note_on,
-    .render = atmos_render,
+    .presets = 0,
+    .npresets = 0,
+    .note_on = retired_note_on,
+    .render = retired_render,
     .knob = {P_E1, P_E4, P_LN8, P_LN9}
 };

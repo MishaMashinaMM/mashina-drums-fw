@@ -232,9 +232,9 @@ static const engine_t ENG_PHASE = {
         {"SUB", F_PCT, 0, 127, 0, 0, 0},
         {"FB", F_PCT, 0, 127, 0, 0, 0},
     },
-    .presets = PHASE_PRESETS,
-    .npresets = NELEM(PHASE_PRESETS),
-    .note_on = phase_note_on,
-    .render = phase_render,
+    .presets = 0,
+    .npresets = 0,
+    .note_on = retired_note_on,
+    .render = retired_render,
     .knob = {P_E2, P_E3, P_E4, P_REL},
 };

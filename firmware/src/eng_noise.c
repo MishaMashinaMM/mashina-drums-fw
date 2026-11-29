@@ -266,11 +266,11 @@ static const engine_t ENG_NOISE = {
         {"DRIFT", F_PCT, 0, 127, 0, 0, 0},
         {"CRUSH", F_PCT, 0, 127, 0, 0, 0},           /* LFSR, META: the clock above the key */
     },
-    .presets = NOISE_PRESETS,
-    .npresets = NELEM(NOISE_PRESETS),
-    .note_on = noise_note_on,
-    .render = noise_render,
+    .presets = 0,
+    .npresets = 0,
+    .note_on = retired_note_on,
+    .render = retired_render,
     .knob = {P_E2, P_E3, P_E1, P_REL},
     .keep = 0xF3,                /* the filter, the colour poles */
-    .desc = noise_desc,
+    .desc = 0,
 };

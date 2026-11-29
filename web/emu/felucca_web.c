@@ -396,6 +396,10 @@ EXPORT uint32_t web_flash_writes_count(void) { return web_flash_writes; }
  * read-only probes apart from web_mpr_test_save(), which writes only the
  * emulator's in-memory NOR and is never called by the browser page. */
 EXPORT uint32_t web_lib_slots(void) { return LIB_SLOTS; }
+EXPORT uint32_t web_drums_engine_count(void) { return NENG_SHOWN; }
+EXPORT uint32_t web_drums_engine_at(uint32_t i) { return eng_vis(i); }
+EXPORT uint32_t web_drums_track_engine(uint32_t i) { return i<NTRK?trk[i].eng_req:255u; }
+EXPORT void web_drums_test_hit(uint32_t i,uint32_t note,uint32_t vel) { if(i<NTRK)trk_note_on(&trk[i],note,vel); }
 #if MASHINA_LIBRARY_SLOTS == 96u
 EXPORT uint32_t web_factory_record(uint32_t slot)
 { return mashina_factory_decode(slot,library_record)?0u:(uint32_t)(uintptr_t)library_record; }

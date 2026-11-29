@@ -1350,20 +1350,13 @@ static uint32_t preset_nth(const engine_t *e, uint32_t n)
 }
 #define preset_shown(e) (ENGINES[e]->npresets)
 
+static void set_engine_of(track_t *t, uint32_t ei);
 #if !FELUCCA_FM4
 /* DIGITAL (engine 1, retired): t's sound = p, values as DIGITAL has them, converted to FM6 with a patch of its own
  * (fm4_convert.c). Every path that brings a DIGITAL sound into a track ends here: a track never keeps engine 1 */
 static void fm4_apply(track_t *t, int16_t *p)
 {
-    uint8_t v[FP_SIZE + 1u];
-    uint32_t pr = fm4_convert(p, v), tr = trk_index(t), f;
-    fm6_set_patch(tr, v);
-    f = motion_guard();                               /* the audio ISR sees the old sound or the new one */
-    memcpy(t->p, p, sizeof t->p);
-    t->eng_req = ENGI_FM6;
-    t->preset = (uint8_t)pr;
-    motion_unguard(f);
-    fm6_adopt(tr);                                    /* SLOT OWN: the converted patch is the track's own */
+    (void)p; set_engine_of(t, ENGI_DRUM);
 }
 static void fm4_track(track_t *t)                     /* t holds a DIGITAL sound (engine 1): convert it */
 {
@@ -1375,20 +1368,7 @@ static void fm4_track(track_t *t)                     /* t holds a DIGITAL sound
  * power-on sound): its sound as a preset load sets it, converted. The sound only (not the steps, not param_kept) */
 static void fm4_load_preset(track_t *t, uint32_t k)
 {
-    int16_t p[P_COUNT];
-    uint32_t i;
-    load_begin(t, LOAD_SOUND);
-    panic_req |= (uint8_t)(1u << trk_index(t));
-    t->user = 0;
-    if (t == TSEL)
-        sync_reload = 1;
-    memcpy(p, t->p, sizeof p);
-    for (i = 0; i < P_E0; i++)
-        if (!param_kept(i))
-            p[i] = TP[i].def;
-    fm4_preset_values(p, k);
-    fm4_apply(t, p);
-    load_end(t);
+    (void)k; set_engine_of(t, ENGI_DRUM);
 }
 #endif
 
@@ -1432,13 +1412,6 @@ static void apply_preset_to(track_t *t, uint32_t pi)
     t->p[P_DEC] = e->presets[pi].env[1];
     t->p[P_SUS] = e->presets[pi].env[2];
     t->p[P_REL] = e->presets[pi].env[3];
-    if (trk_eng(t) == ENGI_INDUSTRIAL || trk_eng(t) == ENGI_BRASS || trk_eng(t) == ENGI_ATMOS) {
-        /* Both extended engines use four existing persisted slots. */
-        const uint8_t *extra = trk_eng(t) == ENGI_ATMOS ? ATMOS_EXTRA_PRESETS[pi] :
-                               trk_eng(t) == ENGI_BRASS ? BRASS_EXTRA_PRESETS[pi] : INDUSTRIAL_EXTRA_PRESETS[pi];
-        for (i = 0; i < 4u; i++)
-            t->p[P_LN8 + i] = extra[i];
-    }
     t->p[P_ED_FLT] = e->presets[pi].fenv;
     t->p[P_VOICE] = PR_MONO(&e->presets[pi]) ? V_LEGATO : V_POLY;   /* mono presets keep the legato feel */
     if (e == &ENG_FORMANT) {                          /* (0.8.5) VOICE's words: LANG, LYRIC (0: its vowels) */
@@ -1450,93 +1423,6 @@ static void apply_preset_to(track_t *t, uint32_t pi)
         const preset_t *pr = &e->presets[pi];
         for (i = 0; i < 4u; i++)
             t->p[P_DIST + i] = (int16_t)(pr->fx[i] ? pr->fx[i] - 1 : FX_DEF[i]);
-    }
-    /* MASHINA's imported ANALOG factory sounds contain a modulation matrix,
-     * filter type, morph and other common sound parameters that do not fit in
-     * legacy preset_t. Load their exact user-bank values while retaining the
-     * track-specific controls (mixer, ARP, scale, steps, etc.). The original
-     * All ANALOG factory presets are user-imported; no legacy ANALOG
-     * presets remain. */
-    if (trk_eng(t) == ENGI_ANALOG && pi < ANALOG_FACTORY_IMPORTED) {
-        const int8_t *v = ANALOG_IMPORT_COMMON[pi];
-        for (i = 0; i < P_E0; i++)
-            if (!param_kept(i))
-                t->p[i] = (int16_t)v[i];
-    }
-    if (trk_eng(t) == ENGI_PHASE && pi < PHASE_FACTORY_IMPORTED) {
-        /* Preserve track-only settings, but load the entire saved PHASE
-         * sound, including modulation and other common parameters. */
-        const int8_t *v = PHASE_IMPORT_COMMON[pi];
-        for (i = 0; i < P_E0; i++)
-            if (!param_kept(i))
-                t->p[i] = (int16_t)v[i];
-    }
-    if (trk_eng(t) == ENGI_WHEEL && pi < WHEEL_FACTORY_IMPORTED) {
-        /* Keep track-specific controls but restore the complete imported
-         * WHEEL sound, including modulation, envelopes and processing. */
-        const int8_t *v = WHEEL_IMPORT_COMMON[pi];
-        for (i = 0; i < P_E0; i++)
-            if (!param_kept(i))
-                t->p[i] = (int16_t)v[i];
-    }
-    if (trk_eng(t) == ENGI_VOICE && pi < FORMANT_FACTORY_IMPORTED) {
-        /* Complete imported VOICE sound: preserve track-only controls. */
-        const int8_t *v = FORMANT_IMPORT_COMMON[pi];
-        for (i = 0; i < P_E0; i++)
-            if (!param_kept(i))
-                t->p[i] = (int16_t)v[i];
-    }
-    if (trk_eng(t) == ENGI_LOFI && pi < LOFI_FACTORY_IMPORTED) {
-        /* Complete imported LOFI sound, including modulation and FX. */
-        const int8_t *v = LOFI_IMPORT_COMMON[pi];
-        for (i = 0; i < P_E0; i++)
-            if (!param_kept(i))
-                t->p[i] = (int16_t)v[i];
-    }
-    if (trk_eng(t) == ENGI_NOISE && pi < NOISE_FACTORY_IMPORTED) {
-        /* Import the complete NOISE sound while retaining project/track-only
-         * parameters such as receive channels and keyboard zones. */
-        const int8_t *v = NOISE_IMPORT_COMMON[pi];
-        for (i = 0; i < P_E0; i++)
-            if (!param_kept(i))
-                t->p[i] = (int16_t)v[i];
-    }
-    if (trk_eng(t) == ENGI_INDUSTRIAL && pi < INDUSTRIAL_FACTORY_IMPORTED) {
-        /* Restore the full imported patch, preserving track-specific settings. */
-        const int8_t *v = INDUSTRIAL_IMPORT_COMMON[pi];
-        for (i = 0; i < P_E0; i++)
-            if (!param_kept(i))
-                t->p[i] = (int16_t)v[i];
-    }
-    if (trk_eng(t) == ENGI_BRASS && pi < BRASS_FACTORY_IMPORTED) {
-        /* Restore the full imported patch, preserving track-specific settings. */
-        const int8_t *v = BRASS_IMPORT_COMMON[pi];
-        for (i = 0; i < P_E0; i++)
-            if (!param_kept(i))
-                t->p[i] = (int16_t)v[i];
-    }
-    if (trk_eng(t) == ENGI_ATMOS && pi < ATMOS_FACTORY_IMPORTED) {
-        /* Restore the full imported patch, preserving track-specific settings. */
-        const int8_t *v = ATMOS_IMPORT_COMMON[pi];
-        for (i = 0; i < P_E0; i++)
-            if (!param_kept(i))
-                t->p[i] = (int16_t)v[i];
-    }
-    if (trk_eng(t) == ENGI_FM6 && pi < FM6_IMPORT_N) {
-        /* The exported FM6 sound contains an actual independent 128-byte DX
-         * voice, not merely its eight EDIT macros. Load that exact voice.
-         * The common-parameter overlay preserves modulation, effects and
-         * voice controls while still respecting track-only parameters. */
-        uint8_t unpacked[FP_SIZE + 1u];
-        const int8_t *v = FM6_IMPORT_COMMON[pi];
-        for (i = 0; i < P_E0; i++)
-            if (!param_kept(i))
-                t->p[i] = (int16_t)v[i];
-        fm6_unpack(FM6_IMPORT_PATCH[pi], unpacked);
-        fm6_set_patch(trk_index(t), unpacked);
-        fm6_adopt(trk_index(t)); /* show F1..F8 only if identical; otherwise OWN */
-    } else {
-        fm6_track_loaded(t);    /* Unchanged FM6 engine initialization/other engines. */
     }
     load_end(t);
 }
@@ -1706,27 +1592,9 @@ static int library_slot_ready(uint32_t slot); /* 0 playable/factory; 1 corrupt/u
 static uint32_t library_factory_at(uint32_t n, uint32_t *k)
 {
 #if MASHINA_LIBRARY_SLOTS == 96u
-    /* Curated LIB96: all 89 non-drum sounds in original catalog order,
-     * followed by the seven specifically selected factory kits. */
-    static const uint8_t drum_engine[] = {ENGI_DRUM, ENGI_DRUM, ENGI_DRUMLAB, ENGI_DRUMLAB,
-                                          ENGI_DRUMAC, ENGI_DRUMAC, ENGI_DRUMIND};
-    static const uint8_t drum_index[] = {0, 1, 0, 1, 0, 2, 0};
-    uint32_t r;
-    for (r = 0; r < NENG_SHOWN; r++) {
-        uint32_t e = eng_vis(r), count;
-        if (e == ENGI_DRUM || e == ENGI_DRUMLAB || e == ENGI_DRUMAC || e == ENGI_DRUMIND)
-            continue;
-        count = preset_shown(e);
-        if (n < count) {
-            *k = preset_nth(ENGINES[e], n);
-            return e;
-        }
-        n -= count;
-    }
-    if (n < NELEM(drum_engine)) {
-        *k = preset_nth(ENGINES[drum_engine[n]], drum_index[n]);
-        return drum_engine[n];
-    }
+    static const uint8_t engine[11] = {10,15,19,20,15,15,15,19,19,10,10};
+    static const uint8_t index[11] = {0,0,0,0,1,2,3,1,2,1,2};
+    if(n<11u && index[n]<ENGINES[engine[n]]->npresets){*k=index[n];return engine[n];}
 #else
     uint32_t round, r;
     for (round = 0; round < LIB_FACTORY_SLOTS; round++)

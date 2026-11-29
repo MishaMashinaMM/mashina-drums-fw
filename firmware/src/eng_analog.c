@@ -286,10 +286,10 @@ static const engine_t ENG_ANALOG = {
         {"INT", F_SEMI, -24, 24, 0, 0, 0},             /* (JIANT 0.4: osc 2's interval, was KTR: the filter's key
                                                          * tracking, fixed at its old default, half) */
     },
-    .presets = ANALOG_PRESETS,
-    .npresets = NELEM(ANALOG_PRESETS),
-    .note_on = analog_note_on,
-    .render = analog_dispatch,
+    .presets = 0,
+    .npresets = 0,
+    .note_on = retired_note_on,
+    .render = retired_render,
     .knob = {P_E4, P_E5, P_ATK, P_REL},
     .keep = 0x03,                /* the filter */
 };

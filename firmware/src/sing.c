@@ -701,16 +701,7 @@ static uint32_t sy_entry(const char *txt, uint32_t len, uint8_t *e, uint32_t max
 /* (the main loop, at boot) the generator's English words */
 static void sing_init(void)
 {
-    uint32_t k, o = 0;
-    lyb_ok = 0;
-    for (k = 0; k < LYB_N; k++) {
-        const char *q = k < LYB_SCAT ? ly_word(&LY_BANK[1], k) : k < LYB_N - 1u ? SCAT_EN[k - LYB_SCAT] : VOCABLE[1];
-        uint32_t m = sy_entry(q, 64u, &lyb_ph[o], LYB_PH - o);
-        lyb_at[k] = (uint16_t)(m ? o + 1u : 0u);
-        o += m;
-    }
-    RING_PUBLISH();
-    lyb_ok = 1;
+    /* VOICE is retired; no lyric dictionary is initialized. */
 }
 /* the next TEXT token at or after p in txt: its start (*a, *b its end, *mel "-"), 0 = none at or after p */
 static __attribute__((noinline)) int sy_tok(const char *txt, uint32_t p, uint32_t *a, uint32_t *b, uint32_t *mel)
@@ -1265,42 +1256,12 @@ static void sing_note(const track_t *t) { sing[(uint32_t)(t - trk) % NTRK].pend 
 /* the track's lyric text (the NAME screen, the editor, a project load): the audio starts it over */
 static void lyr_set(uint32_t k, const char *s)
 {
-    uint32_t i;
-    char b[LYR_LEN];
-    for (i = 0; s && s[i] && i + 1u < LYR_LEN; i++)
-        b[i] = (char)(s[i] >= 32 && s[i] <= 126 ? s[i] : ' ');
-    b[i] = 0;
-    for (; i < LYR_LEN; i++)
-        b[i] = 0;
-    k %= NTRK;
-    lyc[k].seq++;                                        /* (odd: the audio does not read the cache meanwhile) */
-    RING_PUBLISH();
-    for (i = 0; i < LYR_LEN; i++)
-        lyr_txt[k][i] = b[i];
-    lyc_build(k);                                        /* (0.9.0) its English words resolved */
-    RING_PUBLISH();
-    lyc[k].seq++;
-    lyr_gen[k]++;
+    (void)k; (void)s;
 }
 static const char *lyr_get(uint32_t k) { return lyr_txt[k % NTRK]; }
 
 /* a phrase of the generator as text (the NAME screen's dice: KNOB 3), syllables in the language's words */
 static void lyr_dice(const track_t *t, uint32_t lang, uint32_t seed, char *out, uint32_t max)
 {
-    static sing_t g;                                     /* (main loop only) */
-    uint32_t m = 0, nw;
-    memset(&g, 0, sizeof g);
-    g.phr = (uint16_t)seed;
-    lang = lang ? lang : LG_ES;
-    for (nw = 0; nw < 16u; nw++) {
-        uint32_t i;
-        sy_gen_word(t, &g, lang, 1u + seed % LYR_NW);
-        for (i = 0; g.w[i] && m + 2u < max; i++)
-            out[m++] = (char)(g.w[i] >= 'a' && g.w[i] <= 'z' ? g.w[i] - 32 : g.w[i]);
-        if (!g.prem)
-            break;
-        if (m + 2u < max)
-            out[m++] = ' ';
-    }
-    out[m] = 0;
+    (void)t; (void)lang; (void)seed; if(max)out[0]=0;
 }

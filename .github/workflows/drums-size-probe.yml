@@ -3,6 +3,7 @@ name: Drum-only flash and RAM probe (not installable)
 on:
   push:
     branches: [drums-only-baseline]
+    paths: ['.github/workflows/drums-size-probe.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -16,6 +17,8 @@ jobs:
         variant: [original, stripped, deeper]
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: 627d42e7e868e09b6c82adcacb38d436ee204bdf
       - uses: actions/setup-python@v5
         with:
           python-version: '3.13'

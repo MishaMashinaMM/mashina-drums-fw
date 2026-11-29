@@ -629,12 +629,12 @@ static const engine_t ENG_LOFI = {
         {"BEND", F_PCT, 0, 127, 0, 0, 0},               /* (JIANT 0.4: the deformations, were ARP and TONE) */
         {"MASK", F_PCT, 0, 127, 0, 0, 0},
     },
-    .presets = LOFI_PRESETS,
-    .npresets = NELEM(LOFI_PRESETS),
-    .note_on = lofi_note_on,
-    .render = lofi_render,
+    .presets = 0,
+    .npresets = 0,
+    .note_on = retired_note_on,
+    .render = retired_render,
     .knob = {P_E1, P_E2, P_E3, P_REL},
     .keep = 0x31,                /* the held sample and the filter */
-    .amp = lofi_amp,
-    .desc = lofi_desc,
+    .amp = 0,
+    .desc = 0,
 };

@@ -154,9 +154,9 @@ static const engine_t ENG_INDUSTRIAL = {
         {"CUT", F_CUTOFF, 0, 127, 72, 0, 0},
         {"RES", F_PCT, 0, 127, 25, 0, 0},
     },
-    .presets = INDUSTRIAL_PRESETS,
-    .npresets = NELEM(INDUSTRIAL_PRESETS),
-    .note_on = industrial_note_on,
-    .render = industrial_render,
+    .presets = 0,
+    .npresets = 0,
+    .note_on = retired_note_on,
+    .render = retired_render,
     .knob = {P_E2, P_E6, P_E1, P_E3},
 };

@@ -446,6 +446,8 @@ def mmio_check():
 
 
 def main():
+    # Physical installs remain blocked until the DRUMS storage identity is designed.
+    raise SystemExit('MASHINA DRUMS baseline: compile-only; no physical installer authorized')
     global PRODUCT, VERSION
     ap = argparse.ArgumentParser()
     ap.add_argument("--release", metavar="X.Y", help="release build: vX.Y, including v0.13 (FM-1_913)")
