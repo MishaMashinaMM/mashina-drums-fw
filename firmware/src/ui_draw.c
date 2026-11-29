@@ -484,7 +484,7 @@ static uint16_t gauge_col(int32_t ratio)
 static uint16_t value_col(uint16_t vc, int32_t ratio)
 {
     (void)ratio;
-    return vc == T_DIM ? T_DIM : T_VALUE; /* orange editable values, grayscale gauges */
+    return vc == T_DIM ? T_DIM : T_VALUE; /* red-orange editable values, grayscale gauges */
 }
 static uint8_t card_free_next;                          /* (0.8.5) the next draw_column's value is a name: free text */
 static uint8_t card_arm_next;                           /* (0.8.5) the next draw_column is an action armed (OCT+ does it):
@@ -716,7 +716,7 @@ static void draw_engine_grid_cell(uint32_t c, const char *label, const char *val
     const aafont_t *vf = &AF_L, *lf = &AF_M;
     cv_begin(w, h, T_BG);
     cv_rect(0, 0, w, h, T_SURF);
-    /* Active K1-K4: complete orange outline, not a top-only indicator.
+    /* Active K1-K4: complete red-orange outline, not a top-only indicator.
      * Draw the outline inside the cell so it never overlaps adjacent cells. */
     if (hot) {
         cv_rrect(0, 0, w, h, 5, T_VALUE, T_SURF);
@@ -2063,9 +2063,9 @@ static void draw_columns(void)
  * splash (v0.9, v11.2, etc.), even when an emulator build attaches a
  * development suffix such as "-atmos" to FELUCCA_VERSION. */
 #define SPL_HOLD 1700u
-/* MASHINA's abstract mechanism mark: eight orange gear teeth and
+/* MASHINA's abstract mechanism mark: eight red-orange gear teeth and
  * asymmetric machined segments around a hollow bearing. No crossed spokes.
- * Entirely rendered in the existing orange / grayscale UI palette. The
+ * Entirely rendered in the existing red-orange / grayscale UI palette. The
  * 76px glyph is self-contained, static and requires no external assets. */
 static void splash_cog(void)
 {
@@ -2079,7 +2079,7 @@ static void splash_cog(void)
             int32_t tooth = ax <= 7 || ay <= 7 || delta <= 6;
             uint16_t col = T_BG;
 
-            /* Strong orange rim and eight broad teeth: the recognisable cog. */
+            /* Strong red-orange rim and eight broad teeth: the recognisable cog. */
             if (r2 >= 25 * 25 && r2 <= 30 * 30)
                 col = T_VALUE;
             if (tooth && r2 >= 28 * 28 && r2 <= 36 * 36)
@@ -2113,7 +2113,7 @@ static void splash_cog(void)
                 (x + y == 29 || x + y == 33 || x + y == 37))
                 col = T_BG;
 
-            /* Central orange bearing is a ring with a hollow black core. */
+            /* Central red-orange bearing is a ring with a hollow black core. */
             if (r2 <= 11 * 11)
                 col = T_BG;
             if (r2 >= 7 * 7 && r2 <= 11 * 11)
@@ -2653,7 +2653,7 @@ static void draw_cc_macros(void)
 }
 #endif
 
-/* MIDI ownership indicator: solid #FF9900 while held; otherwise a
+/* MIDI ownership indicator: solid #f2420c while held; otherwise a
  * thin, subdued gray ring with a black center, including selected rows. */
 static void mixer_midi_activity_dot(int32_t cx, int32_t cy, uint32_t active)
 {

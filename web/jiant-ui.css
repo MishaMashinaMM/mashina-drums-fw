@@ -1,13 +1,13 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * MASHINA tools: the landing page's palette, type and HUD corners.
  * Inlined by make_site.py so each tool keeps its standalone styling. */
-/* v0.9 live-performance visual identity: orange values, monochrome surfaces.
+/* v0.9 live-performance visual identity: red-orange values, monochrome surfaces.
  * Keep legacy named variables as aliases for compatibility with the original editor. */
 :root, :root:not([data-theme="light"]), :root[data-theme="dark"] {
   color-scheme:dark;
   --bg:#000000; --fg:#ffffff; --dim:#b8b8b8; --line:rgba(184,184,184,.28);
-  --jiant-panel:#181818; --jiant-field:#303030; --jiant-cyan:#ff9900;
-  --jiant-yellow:#ff9900; --jiant-mag:#ff9900; --jiant-orange:#ff9900;
+  --jiant-panel:#181818; --jiant-field:#303030; --jiant-cyan:#f2420c;
+  --jiant-yellow:#f2420c; --jiant-mag:#f2420c; --jiant-orange:#f2420c;
   --jiant-on-accent:#000000;
   --jiant-display:"Michroma","Arial Black",system-ui,sans-serif;
   --jiant-body:"Instrument Sans","Noto Sans JP",system-ui,-apple-system,"Segoe UI",sans-serif;
@@ -16,8 +16,8 @@
 }
 :root[data-theme="light"] {
   color-scheme:light; --bg:#ffffff; --fg:#000000; --dim:#606060; --line:rgba(48,48,48,.32);
-  --jiant-panel:#e9e9e9; --jiant-field:#f2f2f2; --jiant-cyan:#a86100;
-  --jiant-yellow:#ff9900; --jiant-mag:#ff9900; --jiant-orange:#a86100;
+  --jiant-panel:#e9e9e9; --jiant-field:#f2f2f2; --jiant-cyan:#b83209;
+  --jiant-yellow:#f2420c; --jiant-mag:#f2420c; --jiant-orange:#b83209;
   --jiant-on-accent:#000000;
   --jiant-heat:linear-gradient(90deg,#303030,#a0a0a0 55%,#ffffff);
 }
