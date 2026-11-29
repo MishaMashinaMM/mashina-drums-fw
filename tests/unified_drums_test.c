@@ -32,9 +32,9 @@ int main(void){
     bad+=check(ud_hit(&d,36,100)==1&&d.voice[1].cfg.patch.lab.pitch==85,"high-velocity B with independent patch");
     a->patch.lab.pitch=50;bad+=check(d.voice[0].cfg.patch.lab.pitch==12,"edit cannot modify active voice snapshot");
     b->enabled=0;bad+=check(!ud_hit(&d,36,100),"disabled B");
-    ud_init(&d);for(uint32_t p=0;p<UD_PADS;++p)ud_hit(&d,d.kit.pad[p].note,100);
-    bad+=check(d.stolen==UD_PADS-UD_VOICES,"bounded voice pool");
-    ud_init(&d);for(uint32_t p=0;p<UD_VOICES;++p)ud_hit(&d,d.kit.pad[p].note,100);
+    ud_init(&d);for(uint32_t p=0;p<UD_VOICES+4;++p)ud_hit(&d,d.kit.pad[p%UD_PADS].note,100);
+    bad+=check(d.stolen==4&&ud_busy(&d)==UD_VOICES,"bounded voice pool");
+    ud_init(&d);for(uint32_t p=0;p<UD_VOICES;++p)ud_hit(&d,d.kit.pad[p%UD_PADS].note,100);
     ud_render(&d,l,r);
     ud_hit(&d,d.kit.pad[12].note,100);
     bad+=check(d.tail[0].active&&d.tail[0].fade==UD_FADE_BLOCKS,"stolen hit retains bounded fade tail");
@@ -84,9 +84,9 @@ int main(void){
     for(uint32_t p=0;p<6;++p)ud_hit(&d,36+p,105);
     split=d;int parity=1,shared=0;
     for(uint32_t block=0;block<150;++block){
-        uint32_t mask=ud_split_mask(&split,4);if(mask&&mask!=0xffff)shared=1;
+        uint32_t mask=ud_split_mask(&split,4);if(mask&&mask!=UD_ALL_MASK)shared=1;
         ud_render_fx(&d,l,r,c,de,re);
-        ud_render_range(&split,ll,rr,cc,dd,rv,0xffffu&~mask);
+        ud_render_range(&split,ll,rr,cc,dd,rv,UD_ALL_MASK&~mask);
         ud_render_range(&split,l1,r1,c1,d1,r2,mask);
         for(uint32_t i=0;i<CTL;++i)if(l[i]!=ll[i]+l1[i]||r[i]!=rr[i]+r1[i]||c[i]!=cc[i]+c1[i]||de[i]!=dd[i]+d1[i]||re[i]!=rv[i]+r2[i])parity=0;
     }

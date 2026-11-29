@@ -6,8 +6,9 @@
  */
 #define UD_PADS 16u
 #define UD_LAYERS 2u
-#define UD_VOICES 12u
 #define UD_FADE_VOICES 4u
+_Static_assert(UD_VOICES>=12u&&UD_VOICES+UD_FADE_VOICES<=32u,"voice partition mask capacity");
+#define UD_ALL_MASK (0xffffffffu >> (32u-UD_VOICES-UD_FADE_VOICES))
 #define UD_FADE_BLOCKS 6u
 typedef union {
     struct { dx_lane_t patch; uint8_t morph,tune,tone,decay,noise,fm,fold,layer,colour,hands; } x;
@@ -266,7 +267,7 @@ static uint32_t ud_render_range(ud_machine_t *d,int32_t *left,int32_t *right,
 }
 
 static uint32_t ud_render_fx(ud_machine_t *d,int32_t *l,int32_t *r,int32_t *c,int32_t *de,int32_t *re)
-{return ud_render_range(d,l,r,c,de,re,0xffffu);}
+{return ud_render_range(d,l,r,c,de,re,UD_ALL_MASK);}
 static uint32_t ud_render(ud_machine_t *d,int32_t *l,int32_t *r)
 {return ud_render_fx(d,l,r,0,0,0);}
 
