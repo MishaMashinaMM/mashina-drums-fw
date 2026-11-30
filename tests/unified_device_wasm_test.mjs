@@ -143,7 +143,7 @@ assert.equal(p.web_ud_device_budget_steals()-initialSteals,4,'eight doubled pads
 for(let b=0;b<4;b++){
   if(b){for(let i=0;i<6;i++)p.web_ud_device_probe_hit(36+i,110);}
   assert.equal(p.web_ud_device_governor(0,43),b===3?13:12);
-  if(b!==3){p.web_ud_device_panic();assert.equal(p.web_ud_device_governor(0,86),12);}
+  if(b!==3){p.web_ud_probe_clear_voices();assert.equal(p.web_ud_device_governor(0,86),12);}
 }
 assert.equal(p.web_ud_device_voice_limit(),13);
 p.web_ud_device_probe_hit(42,110);
@@ -160,7 +160,15 @@ assert.equal(p.web_ud_device_busy(),18);
 assert.equal(p.web_ud_device_governor(0,172),19,'headroom recovers capacity');
 p.web_ud_device_cores(1);
 assert.ok(p.web_ud_device_voice_limit()<=8,'one-core fallback stays conservative');
-console.log('PASS: measured-load governor from 12 to 28 voices, short burst recovery, four capacity steals, idle hold, hot reduction, emergency shed, recovery and one-core limit');
+p.web_ud_probe_clear_voices();
+assert.equal(p.web_ud_device_governor(2,32),4,'one core can fall to minimum during overload');
+assert.equal(p.web_ud_device_governor(0,172*4),8,'one core recovers baseline from silence');
+assert.equal(p.web_ud_device_governor(0,172*20),8,'one core cannot exceed baseline');
+p.web_ud_device_cores(2);
+assert.equal(p.web_ud_device_governor(2,32),4,'two core overload can reduce to minimum');
+assert.equal(p.web_ud_device_governor(0,172*8),12,'two cores recover baseline from silence');
+assert.equal(p.web_ud_device_governor(0,172*20),12,'idle cannot qualify more than baseline');
+console.log('PASS: measured-load governor from 12 to 28 voices, short burst recovery, four capacity steals, idle baseline recovery on both core configurations, hot reduction and emergency shed');
 
 // Four independent tracks share the same governor and voice pool.
 for(let t=0;t<4;t++){e.web_ud_track_rx(t,t+1);e.web_ud_track_set(t,0,0,0,60);e.web_ud_track_set(t,0,1,1,0);}

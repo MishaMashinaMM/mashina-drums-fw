@@ -253,7 +253,7 @@ static int lib_host_prog(uint32_t off,const void *p,uint32_t n)
 #endif
 
 /* ------------------------------------------------- main.c and its HAL --- */
-typedef struct { uint32_t magic, count, vec, pc, emu, dbg, rets; } fm1_crash_t;
+typedef struct { uint32_t magic, count, vec, pc, emu, dbg, rets, sp, r2, r6; } fm1_crash_t;
 #define FM1_CRASH_MAGIC 0x43525348u
 static fm1_crash_t fm1_crash;                     /* (none: main.c boot_leds runs the sweep) */
 static struct { uint8_t p3_rst, wdt_con; uint32_t rst_src; } fm1_boot;
@@ -500,7 +500,7 @@ EXPORT uint32_t web_ud_device_governor(uint32_t mode,uint32_t halves){
 }
 EXPORT uint32_t web_ud_device_voice_limit(void){return voice_cap();}
 EXPORT uint32_t web_ud_device_budget_steals(void){return ud_device.budget_steals;}
-EXPORT void web_ud_device_panic(void){ud_panic(&ud_device);}
+EXPORT void web_ud_probe_clear_voices(void){ud_panic(&ud_device);}
 EXPORT uint32_t web_ud_device_probe_hit(uint32_t note,uint32_t vel){
     ud_budget(&ud_device,voice_cap(),0);return ud_hit(&ud_device,note,vel);
 }

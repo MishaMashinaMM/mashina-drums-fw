@@ -141,6 +141,13 @@ static uint16_t gov_gap; /* quiet intervals between short percussion bursts */
 static void gov_tick(int over, int hot, int under, int shed)
 {
     uint32_t c = gov_cap > GOV_MAX_VOICES ? GOV_MAX_VOICES : gov_cap;
+#if FELUCCA_UNIFIED_DRUMS
+    /* Recover to the conservative startup allowance even on one core.
+     * Idle may restore a baseline, but cannot qualify higher capacity. */
+    uint32_t maximum=sys_load==LOAD_ECO?ECO_VOICES:mc_two()?UD_VOICES:NVOICE;
+    uint32_t baseline=maximum<12u?maximum:12u;
+    if(c>maximum)c=maximum;
+#endif
     if (shed) {
         c = c > 6u ? c - 2u : 4u;
         if (!gov_win) gov_sheds = 0;
@@ -163,11 +170,12 @@ static void gov_tick(int over, int hot, int under, int shed)
          * without treating idle blocks as evidence of capacity.
          * Any loss of headroom resets the evidence. Two seconds without
          * near-cap demand also expires it. Never relax the overload guard. */
-        if(!under||shed||!mc_two()||sys_load==LOAD_ECO){gov_calm=gov_gap=0;}
-        else if(ud_busy(&ud_device)+2u>=c){
+        if(!under||shed){gov_calm=gov_gap=0;}
+        else if(c<maximum&&(c<baseline||ud_busy(&ud_device)+2u>=c)){
             gov_gap=0;
-            if(++gov_calm>=172u){gov_calm=0;if(c<GOV_MAX_VOICES)c++;}
-        }else if(gov_calm&&++gov_gap>=688u){gov_calm=gov_gap=0;}
+            if(++gov_calm>=172u){gov_calm=0;c++;}
+        }else if(c>=maximum){gov_calm=gov_gap=0;}
+        else if(gov_calm&&++gov_gap>=688u){gov_calm=gov_gap=0;}
 #else
         if (under && ++gov_calm >= 172u) { gov_calm = 0; if (c < GOV_MAX_VOICES) c++; }
 #endif
