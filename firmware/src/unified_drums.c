@@ -109,7 +109,7 @@ static void ud_init_kit(ud_kit_t *kit,uint32_t model)
 {
     for(uint32_t p=0;p<UD_PADS;++p){
         kit->pad[p].enabled=1;kit->pad[p].note=(uint8_t)(36+p);
-        ud_layer_init(&kit->pad[p].layer[0],model,p%ud_kind_count(model));
+        ud_layer_init(&kit->pad[p].layer[0],model,p%(ud_is_classic(model)?16u:12u));
         ud_layer_init(&kit->pad[p].layer[1],ENGI_DRUMLAB,DLAB_KICK);
         kit->pad[p].layer[1].enabled=0;
     }

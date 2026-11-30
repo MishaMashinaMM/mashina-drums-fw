@@ -1,0 +1,56 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+const wasm=readFileSync('build/emu/felucca.wasm');
+async function boot(flash){
+ const {instance}=await WebAssembly.instantiate(wasm,{}),e=instance.exports;
+ e._initialize();e.web_nor_erase();
+ if(flash)new Uint8Array(e.memory.buffer,e.web_nor(),e.web_nor_size()).set(flash);
+ e.web_boot();e.web_master(700);return e;
+}
+let e=await boot();assert.equal(e.web_ud_classic_enabled(),1);assert.equal(e.web_ud_model_count(),6);
+assert.equal(e.web_ud_library_slots(),64);assert.equal(e.web_ud_library_user_slots(),32);
+function run(n=100){let sum=[0,0];for(let i=0;i<n;i++){e.web_render(128);for(let ch=0;ch<2;ch++){const p=ch?e.web_out_r():e.web_out_l();for(const v of new Float32Array(e.memory.buffer,p,128)){assert.ok(Number.isFinite(v));sum[ch]+=Math.abs(v);}}}return sum;}
+function set(t,p,l,f,v){assert.equal(e.web_ud_track_set(t,p,l,f,v),0);}
+function get(t,p,l,f){return e.web_ud_track_get(t,p,l,f);}
+run(900);for(let t=0;t<4;t++)e.web_ud_track_rx(t,t+1);
+const defaults=[64,64,0,64,64,64,0,0];
+for(let m of [21,22])for(let k=0;k<16;k++){
+ e.web_ud_device_panic();run(4);
+ set(0,0,0,2,m);set(0,0,0,3,k);set(0,0,1,1,0);
+ assert.deepEqual(defaults.map((_,i)=>get(0,0,0,16+i)),defaults);
+ for(let f=12;f<16;f++)set(0,0,0,f,0);
+ set(0,0,0,5,-64);set(0,0,0,6,0);
+ e.web_ud_device_midi(1,0x90,36,100);
+ const a=run(24);assert.ok(a[0]>0,'silent '+m+'/'+k);
+ assert.equal(e.web_ud_track_set(0,0,0,3,16),1);
+ for(let i=0;i<8;i++){set(0,0,0,16+i,23+i*11);assert.equal(get(0,0,0,16+i),23+i*11);}
+ e.web_ud_device_panic();run(4);
+}
+console.log('PASS: 32 sounds audible through integrated mixer; eight patch fields and bounds');
+e.web_ud_device_cores(2);
+set(0,0,0,2,21);set(0,0,0,3,0);set(0,0,0,5,-64);
+set(0,0,1,2,22);set(0,0,1,3,10);set(0,0,1,1,1);set(0,0,1,5,64);set(0,0,1,7,20);
+set(0,0,0,12,30);set(0,0,1,13,50);set(0,0,1,14,50);
+e.web_ud_device_midi(1,0x90,36,120);
+let a=run(3);assert.ok(a[0]>0);assert.equal(e.web_ud_device_source(1),2);
+let mask=0,fx=0;for(let i=0;i<40;i++){a=run(1);mask|=e.web_ud_device_core_mask();fx|=e.web_ud_device_fx_input();}
+assert.ok(mask);assert.ok(fx&6);e.web_ud_device_panic();run(100);
+console.log('PASS: mixed-model A/B, delay offset, FX and dual-core scheduling');
+for(let t=0;t<4;t++){
+ for(let p=0;p<16;p++)for(let l=0;l<2;l++){
+  set(t,p,l,2,21+((t+l)&1));set(t,p,l,3,p);set(t,p,l,1,1);
+  for(let i=0;i<8;i++)set(t,p,l,16+i,(t*23+p*7+l*11+i*3)%128);
+ }
+ assert.equal(e.web_ud_capture_track(t,t,0),0);
+}
+assert.equal(e.web_ud_capture_project(0,0),0);
+function check(){for(let t=0;t<4;t++)for(let p=0;p<16;p++)for(let l=0;l<2;l++){
+ assert.equal(get(t,p,l,2),21+((t+l)&1));assert.equal(get(t,p,l,3),p);
+ for(let i=0;i<8;i++)assert.equal(get(t,p,l,16+i),(t*23+p*7+l*11+i*3)%128);
+}}
+check();set(0,0,0,2,10);assert.equal(e.web_ud_project_recall(0,0),0);check();
+e.web_ud_device_store(1);run(200);assert.equal(e.web_ud_device_store_status(),2);
+const flash=new Uint8Array(e.memory.buffer,e.web_nor(),e.web_nor_size()).slice();
+e=await boot(flash);check();assert.equal(e.web_ud_project_recall(0,0),0);check();
+console.log('PASS: all classic patch bytes survive kit slots, section recall, full performance and reboot');

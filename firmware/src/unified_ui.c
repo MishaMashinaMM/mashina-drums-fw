@@ -19,6 +19,8 @@ static char ud_ui_name[17],ud_store_name[17];
 static void ud_ui_meta_invalidate(void){ud_ui_meta_scan=0;}
 enum { UDUI_MAP,UDUI_MIX,UDUI_VEL,UDUI_FX,UDUI_EDIT,UDUI_SAVE,UDUI_GLO };
 static uint8_t ud_ui_active=1,ud_ui_page=UDUI_GLO,ud_ui_pad,ud_ui_layer,ud_ui_sub,ud_ui_dirty=1;
+static uint8_t ud_ui_hot=255;
+static uint32_t ud_ui_edit_signature=~0u;
 #define udg_track (ud_device.selected)
 #define udg_tracks (ud_device.tracks)
 static const uint8_t ud_ui_models[]={ENGI_DRUM,ENGI_DRUMLAB,ENGI_DRUMAC,ENGI_DRUMIND
@@ -495,7 +497,7 @@ static int ud_ui_input(uint32_t pressed)
     for(uint32_t k=0;k<4;++k){
         d=panel_enc(EN_K1+k);
         uint32_t i=k+(ud_ui_page==UDUI_EDIT?4u*ud_ui_sub:0);
-        if(d&&i<count)ud_ui_change(fields[i].field,d);
+        if(d&&i<count){ud_ui_hot=k;ud_ui_change(fields[i].field,d);}
     }
     if(pressed)ud_ui_dirty=1;
     return 1;
@@ -638,9 +640,52 @@ static void ud_ui_save_draw(void){
     cv_rect(48,1,65,16,RGB(58,58,58));cv_text_in(51,1,59,&AF_S,group[p],T_TEXT,RGB(58,58,58));
     cv_text(117,1,&AF_S,label[p],T_VALUE);b[0]='1'+p;b[1]='/';b[2]='0'+UDSV_COUNT;b[3]=0;cv_text_r(237,1,&AF_S,b,T_VALUE,T_BG);cv_blit(0,222);
 }
+/* Reuse the original MASHINA 115x94 EDIT grid renderer, not a new UI.
+ * Track/pad/layer and sound occupy the existing header; page breadcrumb is
+ * in the existing 18-pixel footer. Invalidate only on navigation. */
+static void ud_ui_edit_draw(void){
+    uint32_t model=ud_ui_model(),count;
+    const ud_layer_t *l=&ud_track_kit(&ud_device,udg_track)->pad[ud_ui_pad].layer[ud_ui_layer];
+    const ud_ui_control_t *fields=ud_ui_fields(&count);
+    uint32_t pages=(count+3)/4;
+    if(ud_ui_sub>=pages)ud_ui_sub=0;
+    uint32_t sig=udg_track|(ud_ui_pad<<2)|(ud_ui_layer<<6)|(model<<7)|(l->kind<<10)|(ud_ui_sub<<14);
+    char b[48],v[24];
+    int full=ui.force||ud_ui_edit_signature!=sig;
+    if(full){
+        ud_ui_edit_signature=sig;ud_ui_hot=255;
+        lcd_fill(0,0,240,240,T_BG);
+        b[0]='T';b[1]='1'+udg_track;b[2]=' ';b[3]='P';fmt_int(b+4,ud_ui_pad+1);
+        str_cpy(b+str_len(b),ud_ui_layer?" B":" A",4);
+        draw_text_line(3,4,59,&AF_S,b,T_MID,T_BG,0);
+        str_cpy(b,ud_ui_model_names[model],sizeof b);
+        str_cpy(b+str_len(b)," / ",4);
+        str_cpy(b+str_len(b),ud_ui_sounds[model][l->kind],sizeof b-str_len(b));
+        draw_text_line(66,4,171,&AF_S,b,T_VALUE,T_BG,0);
+        cv_begin(240,18,T_BG);cv_rect(3,1,43,16,T_VALUE);
+        cv_text_in(5,1,39,&AF_S,"EDIT",T_INK,T_VALUE);
+        cv_rect(48,1,65,16,RGB(58,58,58));
+        cv_text_in(51,1,59,&AF_S,"SOUND",T_TEXT,RGB(58,58,58));
+        fmt_int(b,ud_ui_sub+1);str_cpy(b+str_len(b),"/",2);fmt_int(b+str_len(b),pages);
+        cv_text_r(237,1,&AF_S,b,T_VALUE,T_BG);cv_blit(0,222);
+    }
+    ui.force=full;
+    for(uint32_t k=0;k<4;++k){
+        uint32_t i=k+4u*ud_ui_sub;
+        if(i>=count){if(full)lcd_fill(3+(k&1)*119,27+(k>>1)*96,115,94,T_BG);continue;}
+        int32_t val=ud_get_track(&ud_device,udg_track,ud_ui_pad,ud_ui_layer,fields[i].field);
+        const char *s=ud_ui_value(v,fields[i].field,val);
+        int32_t max=127;
+        if(model==0){uint32_t f=fields[i].field;if(f==25||f>=41)max=15;else if(f==26||f==29)max=3;else if(f==27)max=2;else if(f==28||f==30)max=1;}
+        draw_engine_grid_cell(k,fields[i].name,s,T_VALUE,clamp(val,0,max)*1000/max,k==ud_ui_hot);
+    }
+    ui.force=0;
+}
 static void ud_ui_draw(void)
 {
-    if(ud_ui_page==UDUI_GLO){udg_draw();return;}
+    if(ud_ui_page==UDUI_GLO){ud_ui_edit_signature=~0u;udg_draw();return;}
+    if(ud_ui_page!=UDUI_EDIT)ud_ui_edit_signature=~0u;
+    else{if(ud_ui_dirty||ui.force){ud_ui_dirty=0;ud_ui_edit_draw();}return;}
     static uint8_t status=255;
     if(status!=ud_store_status){status=ud_store_status;ud_ui_dirty=1;}
     if(!ud_ui_dirty&&!ui.force)return;
