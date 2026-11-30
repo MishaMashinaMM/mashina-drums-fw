@@ -17,7 +17,9 @@ static void ud_store_request(uint32_t op){ud_store_bad_track=0;ud_store_req=(uin
 #define UDS_BASE 0xCC000u
 #define UDS_BANK 0x2000u
 #define UDS_META 32u
-#define UDS_BYTES (UD_TRACKS*(UD_KIT_WIRE+UDS_META)+8u)
+#define UDS_BASE_BYTES (UD_TRACKS*(UD_KIT_WIRE+UDS_META)+8u)
+#define UDS_CM_BYTES 228u
+#define UDS_BYTES (UDS_BASE_BYTES+UDS_CM_BYTES)
 #define UDS_MAGIC 0x31504655u
 _Static_assert(UDS_BYTES+256u<=UDS_BANK,"performance fits two sectors");
 typedef struct {uint32_t magic,seq,len,crc,hcrc;} uds_head_t;
@@ -104,9 +106,22 @@ static void uds_fx_current(uint8_t *wire,uint8_t *b,int write){
     uint32_t pos=0;
     for(uint32_t t=0;t<UD_TRACKS;++t){uint8_t *p=wire+t*(UD_KIT_WIRE+UDS_META)+UD_KIT_WIRE+27;
         for(uint32_t k=0;k<5;++k){if(write)p[k]=b[pos];else b[pos]=p[k];++pos;}}
-    uint8_t *p=wire+UDS_BYTES-3;
+    uint8_t *p=wire+UDS_BASE_BYTES-3;
     for(uint32_t k=0;k<3;++k){if(write)p[k]=b[pos];else b[pos]=p[k];++pos;}
 }
+static void uds_cm_pack(uint8_t *p){memset(p,0,UDS_CM_BYTES);p[0]=cm_count;memcpy(p+1,cm_rows,cm_count*CM_ROW_SIZE);}
+static int uds_cm_valid(const uint8_t *p){
+    if(p[0]>CM_N)return 0;
+    for(uint32_t i=0;i<CM_N;++i){const uint8_t *r=p+1+i*CM_ROW_SIZE;
+        if(i>=p[0]){for(uint32_t j=0;j<CM_ROW_SIZE;++j)if(r[j])return 0;continue;}
+        if(r[0]>127||!ml_free_cc(r[0])||(r[1]>>4)>=UD_TRACKS||r[4]>7||r[5]>127||r[6]>127)return 0;
+        uint32_t m=r[2]&7;if(m==6){int16_t *v;if(r[2]!=6||!ud_fx_desc(r[3]/4,r[3]%4,&v))return 0;}
+        else{int32_t lo,hi;if(!ud_cm_range(m,r[3],&lo,&hi))return 0;}
+    }
+    for(uint32_t i=1+CM_N*CM_ROW_SIZE;i<UDS_CM_BYTES;++i)if(p[i])return 0;
+    return 1;
+}
+static void uds_cm_load(const uint8_t *p){cm_count=p[0];memcpy(cm_rows,p+1,sizeof cm_rows);cm_pick=cm_count?clamp(cm_pick,0,cm_count-1):0;cm_wait=cm_delete=0;}
 static void uds_pack(void)
 {
     for(uint32_t t=0;t<UD_TRACKS;++t){
@@ -115,10 +130,10 @@ static void uds_pack(void)
         uds_meta_pack(&ud_device.tracks[t],p+UD_KIT_WIRE);
         p[UD_KIT_WIRE+26]=ud_device.kit_ref[t];
     }
-    uint8_t *p=ud_store_wire+UDS_BYTES-8;
+    uint8_t *p=ud_store_wire+UDS_BASE_BYTES-8;
     memset(p,0,8);p[0]=sys_load;p[1]=global_eq_on;
     for(uint32_t i=0;i<3;++i)p[2+i]=(uint8_t)global_eq_gain[i];
-    uint8_t fx[UDS_FX_BYTES];uds_fx_encode(fx);uds_fx_current(ud_store_wire,fx,1);
+    uint8_t fx[UDS_FX_BYTES];uds_fx_encode(fx);uds_fx_current(ud_store_wire,fx,1);uds_cm_pack(ud_store_wire+UDS_BASE_BYTES);
 }
 static int uds_validate(void)
 {
@@ -128,10 +143,10 @@ static int uds_validate(void)
         uint8_t meta[UDS_META];memcpy(meta,p+UD_KIT_WIRE,UDS_META);memset(meta+26,0,6);
         if(!uds_meta_valid(meta))return 0;
     }
-    const uint8_t *p=ud_store_wire+UDS_BYTES-8;
+    const uint8_t *p=ud_store_wire+UDS_BASE_BYTES-8;
     if(p[0]>LOAD_ECO||p[1]>1)return 0;
     for(uint32_t i=2;i<5;++i)if((int8_t)p[i]<-15||(int8_t)p[i]>15)return 0;
-    uint8_t fx[UDS_FX_BYTES];uds_fx_current(ud_store_wire,fx,0);return uds_fx_decode(fx,0);
+    uint8_t fx[UDS_FX_BYTES];uds_fx_current(ud_store_wire,fx,0);return uds_fx_decode(fx,0)&&uds_cm_valid(ud_store_wire+UDS_BASE_BYTES);
 }
 static void uds_apply(void)
 {
@@ -143,10 +158,10 @@ static void uds_apply(void)
         uds_meta_load(&ud_device.tracks[t],p+UD_KIT_WIRE);
         ud_device.kit_ref[t]=p[UD_KIT_WIRE+26];
     }
-    const uint8_t *p=ud_store_wire+UDS_BYTES-8;
+    const uint8_t *p=ud_store_wire+UDS_BASE_BYTES-8;
     sys_load=p[0];global_eq_on=p[1];
     for(uint32_t i=0;i<3;++i)global_eq_gain[i]=(int8_t)p[2+i];
-    uint8_t fx[UDS_FX_BYTES];uds_fx_current(ud_store_wire,fx,0);uds_fx_decode(fx,1);
+    uint8_t fx[UDS_FX_BYTES];uds_fx_current(ud_store_wire,fx,0);uds_fx_decode(fx,1);uds_cm_load(ud_store_wire+UDS_BASE_BYTES);ud_live_muted=0;
     irq_restore(f);
 }
 static void ud_store_load(void)

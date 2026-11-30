@@ -23,8 +23,9 @@
 #define UDL_BANK_BYTES (UDL_PER_BANK*UDL_REC)
 #define UDL_PROJ_BASE 0xD8000u
 #define UDL_PROJ_COUNT 32u
-#define UDL_PROJ_REC 152u
-#define UDL_PROJ_HALF 16u
+#define UDL_PROJ_REC (152u+UDS_CM_BYTES)
+#define UDL_PROJ_HALF 8u
+#define UDL_PROJ_BANK_COUNT 4u
 #define UDL_PROJ_BANK2 28u
 #define UDL_PROJ_BASE2 0xD0000u
 #define UDL_PROJ_BYTES (UDL_PROJ_HALF*UDL_PROJ_REC)
@@ -47,10 +48,11 @@ static uint8_t udl_project[UDL_PROJ_REC];
 
 static uint32_t udl_address(uint32_t bank,uint32_t copy)
 {
-    return bank==UDL_PROJ_BANK2?UDL_PROJ_BASE2+copy*ST_SECTOR:bank==UDL_PROJECT_BANK_ID?UDL_PROJ_BASE+copy*ST_SECTOR:UDL_BASE+(bank*2u+copy)*ST_SECTOR;
+    if(bank>=UDL_PROJECT_BANK_ID&&bank<UDL_PROJECT_BANK_ID+UDL_PROJ_BANK_COUNT){static const uint32_t bases[]={0xD8000u,0xD0000u,0xD2000u,0xD4000u};return bases[bank-UDL_PROJECT_BANK_ID]+copy*ST_SECTOR;}
+    return UDL_BASE+(bank*2u+copy)*ST_SECTOR;
 }
-static uint32_t udl_size(uint32_t bank){return (bank==UDL_PROJECT_BANK_ID||bank==UDL_PROJ_BANK2)?UDL_PROJ_BYTES:UDL_BANK_BYTES;}
-static uint32_t udl_magic(uint32_t bank){return (bank==UDL_PROJECT_BANK_ID||bank==UDL_PROJ_BANK2)?UDP_MAGIC:UDL_MAGIC;}
+static uint32_t udl_size(uint32_t bank){return (bank>=UDL_PROJECT_BANK_ID&&bank<UDL_PROJECT_BANK_ID+UDL_PROJ_BANK_COUNT)?UDL_PROJ_BYTES:UDL_BANK_BYTES;}
+static uint32_t udl_magic(uint32_t bank){return (bank>=UDL_PROJECT_BANK_ID&&bank<UDL_PROJECT_BANK_ID+UDL_PROJ_BANK_COUNT)?UDP_MAGIC:UDL_MAGIC;}
 static int udl_header(uint32_t bank,uint32_t copy,udl_head_t *h)
 {
     if(st_read(udl_address(bank,copy),h,sizeof *h))return 0;
@@ -165,13 +167,13 @@ static int udl_project_valid(const uint8_t *r)
     if(r[0]!=1||!udl_name_valid(r+8))return 0;
     for(uint32_t t=0;t<UD_TRACKS;++t){uint8_t m[UDS_META];memcpy(m,r+24+t*UDS_META,UDS_META);memset(m+26,0,6);if(r[1+t]>=UDL_SLOTS||!uds_meta_valid(m))return 0;}
     for(uint32_t k=148;k<152;++k)if(r[k])return 0;
-    uint8_t fx[UDS_FX_BYTES];udl_fx_read(r,fx);return uds_fx_decode(fx,0);
+    uint8_t fx[UDS_FX_BYTES];udl_fx_read(r,fx);return uds_fx_decode(fx,0)&&uds_cm_valid(r+152);
 }
 static int udl_referenced(uint32_t slot,uint32_t *mask)
 {
     *mask=0;if(slot>=UDL_SLOTS)return UDL_INVALID;
-    for(uint32_t h=0;h<2;++h){
-        int copy;uint32_t seq;int rc=udl_read_bank(h?UDL_PROJ_BANK2:UDL_PROJECT_BANK_ID,&copy,&seq);
+    for(uint32_t h=0;h<UDL_PROJ_BANK_COUNT;++h){
+        int copy;uint32_t seq;int rc=udl_read_bank(UDL_PROJECT_BANK_ID+h,&copy,&seq);
         if(rc)return -rc;
         for(uint32_t i=0;i<UDL_PROJ_HALF;++i){
             const uint8_t *r=st_buf+i*UDL_PROJ_REC;
@@ -201,7 +203,7 @@ static int udl_project_read(uint32_t project,uint32_t section,uint8_t *out)
 {
     if(project>=8||section>=4)return UDL_INVALID;
     uint32_t index=project*4+section;
-    int copy;uint32_t seq;int rc=udl_read_bank(index>=UDL_PROJ_HALF?UDL_PROJ_BANK2:UDL_PROJECT_BANK_ID,&copy,&seq);
+    int copy;uint32_t seq;int rc=udl_read_bank(UDL_PROJECT_BANK_ID+index/UDL_PROJ_HALF,&copy,&seq);
     if(rc)return -rc;
     const uint8_t *r=st_buf+(index%UDL_PROJ_HALF)*UDL_PROJ_REC;
     if(!udl_project_valid(r))return UDL_INVALID;
@@ -212,7 +214,7 @@ static int udl_project_write(uint32_t project,uint32_t section,const uint8_t *in
     if(project>=8||section>=4||!udl_project_valid(in))return UDL_INVALID;
     if(!udl_write_enabled())return UDL_LOCKED;
     if(in[0])for(uint32_t t=0;t<UD_TRACKS;++t){int rc=udl_slot_read(in[1+t],udl_entry);if(rc)return rc;}
-    uint32_t index=project*4+section,bank=index>=UDL_PROJ_HALF?UDL_PROJ_BANK2:UDL_PROJECT_BANK_ID;
+    uint32_t index=project*4+section,bank=UDL_PROJECT_BANK_ID+index/UDL_PROJ_HALF;
     int copy;uint32_t seq;int rc=udl_read_bank(bank,&copy,&seq);if(rc)return -rc;
     for(uint32_t i=0;i<UDL_PROJ_HALF;++i)if(!udl_project_valid(st_buf+i*UDL_PROJ_REC))return UDL_INVALID;
     uint8_t *r=st_buf+(index%UDL_PROJ_HALF)*UDL_PROJ_REC;
@@ -248,7 +250,7 @@ static int udl_project_recall(uint32_t project,uint32_t section)
         uds_meta_load(&ud_device.tracks[t],p+UD_KIT_WIRE);
         ud_device.kit_ref[t]=udl_project[1+t]+1;
     }
-    uint8_t fx[UDS_FX_BYTES];udl_fx_read(udl_project,fx);uds_fx_decode(fx,1);
+    uint8_t fx[UDS_FX_BYTES];udl_fx_read(udl_project,fx);uds_fx_decode(fx,1);uds_cm_load(udl_project+152);ud_live_muted=0;
     irq_restore(f);return UDL_OK;
 }
 /* Panel capture is a reference operation, never a hidden multi-kit write.
@@ -273,7 +275,7 @@ static int udl_capture_project(uint32_t project,uint32_t section)
         if(memcmp(ud_store_wire,udl_entry+20,UD_KIT_WIRE)){ud_store_bad_track=t+1;return 10;} /* edited or overwritten kit */
         udl_project[1+t]=ref-1;uds_meta_pack(&ud_device.tracks[t],udl_project+24+t*UDS_META);
     }
-    uint8_t fx[UDS_FX_BYTES];uds_fx_encode(fx);udl_fx_write(udl_project,fx);
+    uint8_t fx[UDS_FX_BYTES];uds_fx_encode(fx);udl_fx_write(udl_project,fx);uds_cm_pack(udl_project+152);
     return udl_project_write(project,section,udl_project);
 }
 static int udl_capture_track(uint32_t track,uint32_t slot,uint32_t allow)
@@ -299,15 +301,15 @@ static int udl_capture_track(uint32_t track,uint32_t slot,uint32_t allow)
     return rc;
 }
 static void udl_ui_meta_poll(void){
-    if(ud_ui_meta_scan>=24||!ud_layout_ready||ud_ui_page!=UDUI_SAVE||ud_store_req)return;
-    uint32_t i=ud_ui_meta_scan++,bank=i<22?i:i==22?UDL_PROJECT_BANK_ID:UDL_PROJ_BANK2,seq;int copy;
+    if(ud_ui_meta_scan>=26||!ud_layout_ready||ud_ui_page!=UDUI_SAVE||ud_store_req)return;
+    uint32_t i=ud_ui_meta_scan++,bank=i<22?i:UDL_PROJECT_BANK_ID+i-22,seq;int copy;
     int rc=udl_read_bank(bank,&copy,&seq);
     if(i<22)for(uint32_t j=0;j<3&&i*3+j<64;++j){
         uint32_t k=i*3+j;const uint8_t *p=st_buf+j*UDL_REC;
         ud_ui_kit_used[k]=!rc&&p[0]==1&&udl_record_valid(p);
         memset(ud_ui_kit_names[k],0,17);if(ud_ui_kit_used[k])memcpy(ud_ui_kit_names[k],p+4,16);
-    }else for(uint32_t j=0;j<16;++j){
-        uint32_t k=(i-22)*16+j;const uint8_t *p=st_buf+j*UDL_PROJ_REC;
+    }else for(uint32_t j=0;j<UDL_PROJ_HALF;++j){
+        uint32_t k=(i-22)*UDL_PROJ_HALF+j;const uint8_t *p=st_buf+j*UDL_PROJ_REC;
         ud_ui_proj_used[k]=!rc&&p[0]==1&&udl_project_valid(p);
         memset(ud_ui_proj_names[k],0,17);memset(ud_ui_proj_refs[k],0,4);
         if(ud_ui_proj_used[k]){
@@ -328,7 +330,7 @@ static int udl_panel_op(uint32_t op)
     if(op==9){
         if(!udl_write_enabled())return UDL_LOCKED;
         /* Clear all four sections with one atomic bank transaction. */
-        uint32_t index=ud_store_project*4,bank=index>=UDL_PROJ_HALF?UDL_PROJ_BANK2:UDL_PROJECT_BANK_ID,seq;int copy;
+        uint32_t index=ud_store_project*4,bank=UDL_PROJECT_BANK_ID+index/UDL_PROJ_HALF,seq;int copy;
         if(ud_store_project>=8)return UDL_INVALID;
         int rc=udl_read_bank(bank,&copy,&seq);if(rc)return -rc;
         memset(st_buf+(index%UDL_PROJ_HALF)*UDL_PROJ_REC,0,4*UDL_PROJ_REC);return udl_write_bank(bank,copy,seq);

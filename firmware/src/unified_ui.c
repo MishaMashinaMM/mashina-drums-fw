@@ -10,7 +10,7 @@ static uint8_t ud_store_status,ud_store_bad_track;
 static uint8_t ud_store_track,ud_store_slot,ud_store_project,ud_store_section,ud_store_allow;
 enum { UDSV_USER, UDSV_PRESETS, UDSV_SECTIONS, UDSV_PROJECTS, UDSV_TOOLS, UDSV_COUNT };
 static uint8_t ud_ui_save_mode,ud_ui_slot,ud_ui_browse,ud_ui_project,ud_ui_section,ud_ui_allow,ud_ui_confirm_op,ud_ui_save_action=4;
-static uint8_t ud_ui_kit_used[64],ud_ui_proj_used[32],ud_ui_meta_scan=24;
+static uint8_t ud_ui_kit_used[64],ud_ui_proj_used[32],ud_ui_meta_scan=26;
 static char ud_ui_kit_names[64][17],ud_ui_proj_names[32][17];
 /* Cached one-based kit references for each stored project section. */
 static uint8_t ud_ui_proj_refs[32][4];
