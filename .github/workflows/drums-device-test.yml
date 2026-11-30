@@ -75,3 +75,12 @@ jobs:
             build/mashina-drums-1.0-device-test.fwsc
             build/drums-device-build.log
           if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mashina-drums-device-symbols
+          path: |
+            build/felucca.elf
+            build/felucca.dis
+            build/felucca.symbols.txt
+          if-no-files-found: error
