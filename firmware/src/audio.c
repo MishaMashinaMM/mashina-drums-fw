@@ -135,6 +135,9 @@ static uint8_t tight_calm;                             /* halves in a row under 
 #define GOV_HOT_1C ((HALF_FRAMES * 1000000u / FS) * 70u / 100u * FM1_TICKS_PER_US)
 static uint16_t gov_hot, gov_calm, gov_win, gov_lcalm;
 static uint8_t gov_sheds, gov_floor;
+#if FELUCCA_UNIFIED_DRUMS
+static uint16_t gov_gap; /* quiet intervals between short percussion bursts */
+#endif
 static void gov_tick(int over, int hot, int under, int shed)
 {
     uint32_t c = gov_cap > GOV_MAX_VOICES ? GOV_MAX_VOICES : gov_cap;
@@ -156,11 +159,15 @@ static void gov_tick(int over, int hot, int under, int shed)
     } else {
         gov_hot = 0;
 #if FELUCCA_UNIFIED_DRUMS
-        /* Increase only after sustained headroom with actual demand near
-         * the current cap. Idle time is not evidence of extra DSP capacity. */
-        if(under&&mc_two()&&sys_load!=LOAD_ECO&&ud_busy(&ud_device)+2u>=c){
+        /* Accumulate measured headroom across short percussion bursts,
+         * without treating idle blocks as evidence of capacity.
+         * Any loss of headroom resets the evidence. Two seconds without
+         * near-cap demand also expires it. Never relax the overload guard. */
+        if(!under||shed||!mc_two()||sys_load==LOAD_ECO){gov_calm=gov_gap=0;}
+        else if(ud_busy(&ud_device)+2u>=c){
+            gov_gap=0;
             if(++gov_calm>=172u){gov_calm=0;if(c<GOV_MAX_VOICES)c++;}
-        }else gov_calm=0;
+        }else if(gov_calm&&++gov_gap>=688u){gov_calm=gov_gap=0;}
 #else
         if (under && ++gov_calm >= 172u) { gov_calm = 0; if (c < GOV_MAX_VOICES) c++; }
 #endif

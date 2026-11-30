@@ -499,6 +499,8 @@ EXPORT uint32_t web_ud_device_governor(uint32_t mode,uint32_t halves){
     return gov_cap;
 }
 EXPORT uint32_t web_ud_device_voice_limit(void){return voice_cap();}
+EXPORT uint32_t web_ud_device_budget_steals(void){return ud_device.budget_steals;}
+EXPORT void web_ud_device_panic(void){ud_panic(&ud_device);}
 EXPORT uint32_t web_ud_device_probe_hit(uint32_t note,uint32_t vel){
     ud_budget(&ud_device,voice_cap(),0);return ud_hit(&ud_device,note,vel);
 }

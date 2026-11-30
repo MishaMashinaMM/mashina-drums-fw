@@ -134,7 +134,20 @@ for(let i=0;i<16;i++)for(let j=0;j<2;j++){
 }
 for(let i=0;i<6;i++)assert.equal(p.web_ud_device_probe_hit(36+i,110),2);
 assert.equal(p.web_ud_device_busy(),12);
-for(let cap=13;cap<=28;cap++){
+const initialSteals=p.web_ud_device_budget_steals();
+for(let i=6;i<8;i++)assert.equal(p.web_ud_device_probe_hit(36+i,110),2);
+assert.equal(p.web_ud_device_busy(),12);
+assert.equal(p.web_ud_device_budget_steals()-initialSteals,4,'eight doubled pads at cap 12 steal four voices');
+// Four short measured-load bursts with silence between them. Idle never
+// contributes credit, but does not immediately discard prior evidence.
+for(let b=0;b<4;b++){
+  if(b){for(let i=0;i<6;i++)p.web_ud_device_probe_hit(36+i,110);}
+  assert.equal(p.web_ud_device_governor(0,43),b===3?13:12);
+  if(b!==3){p.web_ud_device_panic();assert.equal(p.web_ud_device_governor(0,86),12);}
+}
+assert.equal(p.web_ud_device_voice_limit(),13);
+p.web_ud_device_probe_hit(42,110);
+for(let cap=14;cap<=28;cap++){
   assert.equal(p.web_ud_device_governor(0,172),cap);
   p.web_ud_device_probe_hit(36+(cap%16),115);
   assert.equal(p.web_ud_device_busy(),cap);
@@ -147,7 +160,7 @@ assert.equal(p.web_ud_device_busy(),18);
 assert.equal(p.web_ud_device_governor(0,172),19,'headroom recovers capacity');
 p.web_ud_device_cores(1);
 assert.ok(p.web_ud_device_voice_limit()<=8,'one-core fallback stays conservative');
-console.log('PASS: measured-load governor from 12 to 28 voices, idle hold, hot reduction, emergency shed, recovery and one-core limit');
+console.log('PASS: measured-load governor from 12 to 28 voices, short burst recovery, four capacity steals, idle hold, hot reduction, emergency shed, recovery and one-core limit');
 
 // Four independent tracks share the same governor and voice pool.
 for(let t=0;t<4;t++){e.web_ud_track_rx(t,t+1);e.web_ud_track_set(t,0,0,0,60);e.web_ud_track_set(t,0,1,1,0);}

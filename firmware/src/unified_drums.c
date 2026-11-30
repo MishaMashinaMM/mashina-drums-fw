@@ -91,6 +91,7 @@ typedef struct {
     ud_voice_t voice[UD_VOICES];
     ud_voice_t tail[UD_FADE_VOICES];
     uint32_t sequence,stolen,hard_steals,lfo_clock;
+    uint32_t budget_steals; /* excludes intentional retriggers and chokes */
     uint8_t limit, tight; /* budget pressure prevents adding fade work */
     uint8_t bank_on,bank_pick; /* global live state: 0 neutral, 1 A, 2 B */
     uint16_t alt_phase[UD_TRACKS];
@@ -262,6 +263,7 @@ static uint32_t ud_allocate(ud_machine_t *d)
     if(free<UD_VOICES&&busy<d->limit)return free;
     uint32_t slot=ud_victim(d);
     if(slot==UD_VOICES)return free;
+    d->budget_steals++;
     ud_retire(d,slot,!d->tight);
     return slot;
 }
@@ -434,6 +436,7 @@ static void ud_limit(ud_machine_t *d,uint32_t limit,int emergency)
     while(busy>d->limit){
         uint32_t victim=ud_victim(d);
         if(victim==UD_VOICES)break;
+        d->budget_steals++;
         ud_retire(d,victim,0); /* reduction must really remove synthesis work */
         busy--;
     }

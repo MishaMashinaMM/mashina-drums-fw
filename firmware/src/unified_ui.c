@@ -448,7 +448,7 @@ static void udg_sys_card(uint32_t k,const char *label)
 static void udg_sys_values(int full)
 {
     char b[32];
-    uint32_t load=udg_load,cpu=song.cpu_q8*100u/256u,busy=ud_busy(&ud_device),cap=voice_cap();
+    uint32_t load=udg_load,cpu=song.cpu_q8*100u/256u,busy=ud_busy(&ud_device),cap=ud_device.limit;
     if(ud_changed(&ud_glo_cache[0],load,full))udg_text(6,134,72,&AF_M,N_LOAD[load],T_TEXT,T_BG);
     if(ud_changed(&ud_glo_cache[1],cpu,full)){
         fmt_int(b,cpu);str_cpy(b+str_len(b),"%",2);

@@ -303,7 +303,14 @@ static int32_t menu_document(int32_t y, int draw)
         y = menu_text(b, y, T_TEXT, draw);
         y = menu_text(cpu_status(), y, T_TEXT, draw);   /* (0.6.71) the second core (fx.c; 0.9.12: cpu_safe.c) */
         y = menu_text(cpu_is_320() ? "CPU 320 MHZ" : "CPU 360 MHZ", y, T_TEXT, draw);   /* (0.9.12) the clock now */
-#if !FELUCCA_UNIFIED_DRUMS
+#if FELUCCA_UNIFIED_DRUMS
+        str_cpy(b,"VOICE STEALS ",sizeof b);
+        fmt_int(b+str_len(b),(int32_t)ud_device.budget_steals);
+        y=menu_text(b,y,T_TEXT,draw);
+        str_cpy(b,"GOV ",sizeof b);fmt_int(b+4,voice_cap());
+        str_cpy(b+str_len(b)," CAP ",6);fmt_int(b+str_len(b),ud_device.limit);
+        y=menu_text(b,y,T_TEXT,draw);
+#else
         cpt_line(b);                                    /* (0.9.14) */
         y = menu_text(b, y, T_TEXT, draw);
 #endif
