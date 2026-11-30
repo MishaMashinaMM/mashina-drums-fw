@@ -117,7 +117,7 @@ const originalValues=[],newValues=[];
 const readFX=()=>Array.from({length:7},(_,j)=>Array.from({length:counts[j+1]},(_,k)=>e.web_ud_fx_value(j+1,k)));
 const orig=readFX();
 for(let p=1;p<8;p++){
- button(0);assert.equal(e.web_ud_fx_page(),p);
+ e.web_enc(0,1);run(20);assert.equal(e.web_ud_fx_page(),p);
  for(let k=0;k<4;k++){
    const old=e.web_ud_fx_value(p,k);
    if(k>=counts[p]){assert.equal(old,-32768);continue;}
@@ -130,8 +130,24 @@ for(let p=1;p<8;p++){
 const edited=readFX();assert.notDeepEqual(edited,orig);
 assert.equal(e.web_ud_track_get(0,0,0,12),origPad+25,'global editing must not edit sends');
 button(0);assert.equal(e.web_ud_fx_page(),0);
-e.web_enc(2,7);run(20);assert.equal(e.web_ud_fx_page(),7);
+const initialPad=e.web_ud_ui_state(3),initialLayer=e.web_ud_ui_state(4);
+e.web_enc(2,3);run(20);assert.equal(e.web_ud_fx_page(),0);assert.equal(e.web_ud_ui_state(3),initialPad+3);
+e.web_enc(1,1);run(20);assert.equal(e.web_ud_ui_state(4),1);assert.equal(e.web_ud_fx_page(),0);
+e.web_enc(0,1);run(20);assert.equal(e.web_ud_fx_page(),1);
+e.web_enc(2,7);run(20);assert.equal(e.web_ud_fx_page(),1);assert.equal(e.web_ud_ui_state(3),initialPad+3);
+e.web_enc(1,1);run(20);assert.equal(e.web_ud_fx_page(),2);
+e.web_enc(1,1);run(20);assert.equal(e.web_ud_fx_page(),5);
+e.web_enc(1,1);run(20);assert.equal(e.web_ud_fx_page(),7);
+for(let p=7;p>=1;p--){
+ assert.equal(e.web_ud_fx_page(),p);
+ e.web_enc(2,-2);run(20);assert.equal(e.web_ud_fx_page(),p);assert.equal(e.web_ud_ui_state(3),initialPad+3);
+ e.web_enc(0,-1);run(20);
+}
+assert.equal(e.web_ud_fx_page(),0);assert.equal(e.web_ud_ui_state(4),1);
+e.web_enc(2,-3);run(20);e.web_enc(1,-1);run(20);
+assert.equal(e.web_ud_ui_state(3),initialPad);assert.equal(e.web_ud_ui_state(4),initialLayer);
 button(1);button(0);assert.equal(e.web_ud_fx_page(),0);
+console.log('PASS: SELECT only pages, PRESETS only pad on page one, ALGORITHM layer/group navigation');
 console.log('PASS: eight FX pages, original parameters, separate layer sends and global controls');
 for(let t=0;t<4;t++)assert.equal(e.web_ud_capture_track(t,t,0),0);
 assert.equal(e.web_ud_capture_project(0,0),0);

@@ -523,14 +523,28 @@ static int ud_ui_input(uint32_t pressed)
         return 1;
     }
     if(ud_ui_page==UDUI_FX){
-        int32_t d=panel_enc(EN_PRESET);
+        /* SELECT is exclusively page navigation throughout FX.
+         * PRESETS selects pad only on PAD FX; ALGORITHM selects layer
+         * there and jumps between effect groups on global pages. */
+        int32_t d=panel_enc(EN_SELECT);
         if(d){ud_fx_page=clamp((int32_t)ud_fx_page+d,0,UD_FX_PAGES-1);ud_ui_dirty=1;}
-        if(ud_fx_page){
-            d=panel_enc(EN_SELECT);if(d){ud_fx_page=clamp((int32_t)ud_fx_page+d,0,UD_FX_PAGES-1);ud_ui_dirty=1;}
-            d=panel_enc(EN_ALGO);
-            if(d){static const uint8_t heads[]={0,1,2,5,7};uint32_t g=ud_fx_page>=7?4:ud_fx_page>=5?3:ud_fx_page>=2?2:1;ud_fx_page=heads[clamp((int32_t)g+d,0,4)];ud_ui_dirty=1;}
-            if(ud_fx_page){for(uint32_t k=0;k<4;++k){d=panel_enc(EN_K1+k);if(d)ud_fx_turn(k,d);}return 1;}
+        int32_t pad=panel_enc(EN_PRESET);
+        d=panel_enc(EN_ALGO);
+        if(!ud_fx_page){
+            if(pad){ud_ui_pad=clamp((int32_t)ud_ui_pad+pad,0,15);ud_ui_dirty=1;}
+            if(d){ud_ui_layer=clamp((int32_t)ud_ui_layer+d,0,1);ud_ui_dirty=1;}
+        }else if(d){
+            static const uint8_t heads[]={0,1,2,5,7};
+            uint32_t g=ud_fx_page>=7?4:ud_fx_page>=5?3:ud_fx_page>=2?2:1;
+            ud_fx_page=heads[clamp((int32_t)g+d,0,4)];ud_ui_dirty=1;
         }
+        for(uint32_t k=0;k<4;++k){
+            d=panel_enc(EN_K1+k);
+            if(!d)continue;
+            if(ud_fx_page)ud_fx_turn(k,d);
+            else{ud_ui_hot=k;ud_ui_change(ud_ui_fx[k].field,d);}
+        }
+        return 1;
     }
     int32_t d=panel_enc(EN_SELECT);
     if(d){ud_ui_pad=clamp((int32_t)ud_ui_pad+d,0,15);ud_ui_sub=0;ud_ui_dirty=1;}
