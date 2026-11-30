@@ -97,11 +97,12 @@ static void ud_fx_turn(uint32_t k,int32_t delta){
     int16_t *vp;const param_desc_t *pd=ud_fx_desc(ud_fx_page,k,&vp);
     if(!pd||!vp)return;
     uint32_t lock=irq_save();
+    int32_t previous=*vp;
     *vp=(int16_t)param_turn(pd,*vp,delta);
-    if(ud_fx_page==5&&k==0){
+    if(ud_fx_page==5&&k==0&&previous!=*vp){
         /* Match the original model-dependent PITCH/FOLLOW and PRE/AIR. */
         if(*vp==3){song.g[G_RDAMP]=0;song.g[G_RPRE]=0;}
-        else{if(song.g[G_RDAMP]<=4)song.g[G_RDAMP]=GP[G_RDAMP].def;song.g[G_RPRE]=clamp(song.g[G_RPRE],*vp==2||*vp==4?-24:0,*vp==2||*vp==4?24:100);}
+        else{if(previous==3)song.g[G_RDAMP]=GP[G_RDAMP].def;song.g[G_RPRE]=clamp(song.g[G_RPRE],*vp==2||*vp==4?-24:0,*vp==2||*vp==4?24:100);}
     }
     irq_restore(lock);ud_ui_hot=k;ud_ui_dirty=1;
 }
@@ -726,7 +727,7 @@ static void ud_ui_edit_draw(void){
             if(!pd||!vp){if(full)lcd_fill(3+(k&1)*119,27+(k>>1)*96,115,94,T_BG);continue;}
             const char *unit;param_format(pd,*vp,v,&unit);str_cpy(v+str_len(v),unit,sizeof v-str_len(v));
             int32_t ratio=pd->max>pd->min?(enum_rank(pd,*vp)-pd->min)*1000/(pd->max-pd->min):-1;
-            draw_engine_grid_cell(k,pd->name,v,T_VALUE,ratio,k==ud_ui_hot);continue;
+            draw_engine_grid_cell(k,pd->label,v,T_VALUE,ratio,k==ud_ui_hot);continue;
         }
         uint32_t i=k+4u*ud_ui_sub;
         if(i>=count){if(full)lcd_fill(3+(k&1)*119,27+(k>>1)*96,115,94,T_BG);continue;}

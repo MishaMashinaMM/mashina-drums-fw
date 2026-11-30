@@ -106,3 +106,57 @@ e.web_enc(3,-1);run(20);
 e.web_enc(5,100);run(20);assert.equal(e.web_ud_track_get(pt,pp,pl,2),22);
 e.web_enc(6,15);run(20);assert.equal(e.web_ud_track_get(pt,pp,pl,3),15);
 console.log('PASS: HOME menu press/hold, About navigation, SEL four original grid controls');
+
+ // Actual panel workflow for all eight FX screens.
+e=await boot();run(900);button(0);
+assert.equal(e.web_ud_fx_pages(),8);assert.equal(e.web_ud_fx_page(),0);
+const origPad=e.web_ud_track_get(0,0,0,12);
+e.web_enc(3,25);run(20);assert.equal(e.web_ud_track_get(0,0,0,12),origPad+25);
+const counts=[0,3,4,4,2,4,4,3];
+const originalValues=[],newValues=[];
+const readFX=()=>Array.from({length:7},(_,j)=>Array.from({length:counts[j+1]},(_,k)=>e.web_ud_fx_value(j+1,k)));
+const orig=readFX();
+for(let p=1;p<8;p++){
+ button(0);assert.equal(e.web_ud_fx_page(),p);
+ for(let k=0;k<4;k++){
+   const old=e.web_ud_fx_value(p,k);
+   if(k>=counts[p]){assert.equal(old,-32768);continue;}
+   e.web_enc(3+k,1);run(20);
+   let now=e.web_ud_fx_value(p,k);
+   if(now===old){e.web_enc(3+k,-1);run(20);now=e.web_ud_fx_value(p,k);}
+   assert.notEqual(now,old,'global FX knob '+p+'/'+k);
+ }
+}
+const edited=readFX();assert.notDeepEqual(edited,orig);
+assert.equal(e.web_ud_track_get(0,0,0,12),origPad+25,'global editing must not edit sends');
+button(0);assert.equal(e.web_ud_fx_page(),0);
+e.web_enc(2,7);run(20);assert.equal(e.web_ud_fx_page(),7);
+button(1);button(0);assert.equal(e.web_ud_fx_page(),0);
+console.log('PASS: eight FX pages, original parameters, separate layer sends and global controls');
+for(let t=0;t<4;t++)assert.equal(e.web_ud_capture_track(t,t,0),0);
+assert.equal(e.web_ud_capture_project(0,0),0);
+e.web_ud_device_store(1);run(200);assert.equal(e.web_ud_device_store_status(),2);
+const image=new Uint8Array(e.memory.buffer,e.web_nor(),e.web_nor_size()).slice();
+e=await boot(image);assert.deepEqual(readFX(),edited,'global FX persist in complete performance');
+run(900);button(0);button(0);
+e.web_enc(3,5);run(20);assert.notDeepEqual(readFX(),edited);
+assert.equal(e.web_ud_project_recall(0,0),0);assert.deepEqual(readFX(),edited,'global FX recall with section');
+console.log('PASS: global FX survive power cycle and project section recall without changing record sizes');
+// Test all six distortion types via actual audio rather than a stored value.
+const captureDist=async type=>{
+ e=await boot();run(900);button(0);button(0);
+ e.web_enc(3,100);run(20);e.web_enc(4,type);run(20);
+ assert.equal(e.web_ud_fx_value(1,1),type);
+ e.web_ud_device_midi(1,0x99,36,120);
+ const pcm=[];
+ for(let i=0;i<48;i++){e.web_render(128);pcm.push(...new Float32Array(e.memory.buffer,e.web_out_l(),128));}
+ assert.ok(pcm.some(x=>Math.abs(x)>0.00001));assert.ok(pcm.every(Number.isFinite));
+ return pcm;
+};
+const wave=[];
+for(let t=0;t<6;t++)wave.push(await captureDist(t));
+for(let t=1;t<6;t++){
+ let diff=0;for(let i=0;i<wave[t].length;i++)diff+=Math.abs(wave[t][i]-wave[0][i]);
+ assert.ok(diff>0.001,'distortion algorithm '+t);
+}
+console.log('PASS: all six global distortion types change actual audio');
