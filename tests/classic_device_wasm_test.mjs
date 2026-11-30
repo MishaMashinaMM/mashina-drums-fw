@@ -181,7 +181,8 @@ console.log('PASS: all six global distortion types change actual audio');
 e=await boot();run(900);button(2);
 assert.equal(e.web_ud_ui_state(0),1);
 e.web_enc(0,1);run(20);assert.equal(e.web_ud_ui_state(3),1);
-const rgb=(r,g,b)=>((r>>3)<<11)|((g>>2)<<5)|(b>>3);
+// The emulator framebuffer stores RGB565 in LCD byte order.
+const rgb=(r,g,b)=>{const c=((r>>3)<<11)|((g>>2)<<5)|(b>>3);return ((c&255)<<8)|(c>>8);};
 let envScreen=screen();
 const pix=(s,p,l)=>s[(31+16*l+1)*240+8+14*p+1];
 assert.equal(pix(envScreen,1,0),rgb(242,66,12));
