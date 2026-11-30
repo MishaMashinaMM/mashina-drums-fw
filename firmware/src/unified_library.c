@@ -320,6 +320,11 @@ static int udl_capture_track(uint32_t track,uint32_t slot,uint32_t allow)
     return rc;
 }
 static void udl_ui_meta_poll(void){
+#if defined(MASHINA_BLE_EXPERIMENT) && MASHINA_BLE_EXPERIMENT
+    /* Automatic kit-name reads are not urgent: avoid the radio's first
+     * second of operation, just as with deferred settings persistence. */
+    if(mel_ble_startup_settling())return;
+#endif
     if(ud_ui_meta_scan>=26||!ud_layout_ready||ui.menu||ud_store_req)return;
     if(ud_ui_page!=UDUI_SAVE){
         if(ud_ui_page!=UDUI_GLO)return;

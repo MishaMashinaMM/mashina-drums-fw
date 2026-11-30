@@ -237,22 +237,39 @@ static void mb_drop_peer(uint32_t slot,int forget)
     if(forget){ble_store_forget(&p->store);mb_saved.flags&=~MB_FRESH(slot);mb_save_peer(slot);mb_dirty();}
     mashina_proto_select(0);
 }
-static int mel_ble_set(int on)
+/* Prepare RF and both protocol instances without enabling the radio's
+ * interrupts or starting discovery. On DRUMS cold boot this runs before
+ * the audio interrupt and core 1 are started. */
+static int mel_ble_prepare(void)
 {
-    if(on&&!mb.cal)return 0;
-    if(on&&!mb.started){
+    if(!mb.cal)return 0;
+    if(!mb.started){
         if(!mb_saved.valid){
             for(uint32_t i=0;i<6u;i++)mb_saved.addr[i]=(uint8_t)fm1_ble_rng32();
             mb_saved.addr[5]|=0xC0u;mb_saved.valid=1;mb_dirty();
         }
         mel_ble_radio_start(&mb.trims);
+#if FELUCCA_UNIFIED_DRUMS
+        felucca_dbg.stage=0xB3u; /* protocol bank initialization */
+#endif
         for(uint32_t i=0;i<2u;i++){mashina_proto_select(i);ble_init(mb_saved.addr,1);}
         mashina_proto_select(0);mb.started=1;
 #if FELUCCA_UNIFIED_DRUMS
         mb.radio_started_ms=fm1_ms;
 #endif
     }
+    return 1;
+}
+static int mel_ble_set(int on)
+{
+    if(on&&!mel_ble_prepare())return 0;
     if(!mb.started)return 1;
+#if FELUCCA_UNIFIED_DRUMS
+    if(on&&!mb.on){
+        mb.radio_started_ms=fm1_ms; /* settle after activation, not just RF setup */
+        felucca_dbg.stage=0xB4u;
+    }
+#endif
     mb_lock();
     if(!on){mb_scan_stop();mb_drop_peer(0,0);mb_drop_peer(1,0);}
     mb.on=!!on;

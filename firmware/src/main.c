@@ -299,6 +299,17 @@ static void fm1_main(void)
     fm1_adc_init();
     panel_init();
     felucca_init();
+#if FELUCCA_UNIFIED_DRUMS && defined(MASHINA_BLE_EXPERIMENT) && MASHINA_BLE_EXPERIMENT
+    /* Saved Bluetooth ON: isolate first RF/protocol initialization from
+     * concurrent audio, LCD DMA and the secondary processor. Discovery
+     * and interrupts are still enabled only by the normal post-splash poll.
+     * A failed boot must retain the existing recovery path. */
+    if(!bootguard.failed&&(mb_saved.flags&MB_RADIO)){
+        fm1_irq_off();
+        (void)mel_ble_prepare();
+        fm1_wdt_feed();
+    }
+#endif
     master_boot();
     kb_boot_hold = 1;                         /* #137: no notes from the keys before the UI (seq.c keyboard_block) */
     audio_init();
