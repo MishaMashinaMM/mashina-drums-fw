@@ -301,7 +301,12 @@ static int udl_capture_track(uint32_t track,uint32_t slot,uint32_t allow)
     return rc;
 }
 static void udl_ui_meta_poll(void){
-    if(ud_ui_meta_scan>=26||!ud_layout_ready||ud_ui_page!=UDUI_SAVE||ud_store_req)return;
+    if(ud_ui_meta_scan>=26||!ud_layout_ready||ui.menu||ud_store_req)return;
+    if(ud_ui_page!=UDUI_SAVE){
+        if(ud_ui_page!=UDUI_GLO)return;
+        uint32_t assigned=0;for(uint32_t t=0;t<UD_TRACKS;++t)assigned|=ud_device.kit_ref[t];
+        if(!assigned)return;
+    }
     uint32_t i=ud_ui_meta_scan++,bank=i<22?i:UDL_PROJECT_BANK_ID+i-22,seq;int copy;
     int rc=udl_read_bank(bank,&copy,&seq);
     if(i<22)for(uint32_t j=0;j<3&&i*3+j<64;++j){

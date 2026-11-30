@@ -418,10 +418,23 @@ static void ui_leds(void)
      * Keep PLAY and OCT indicators independent of the legacy octave LEDs. */
     {
         const uint8_t ids[]={B_PLAY,B_OCTDN,B_OCTUP};
+        uint32_t oct_status=oct_leds();
         for(uint32_t j=0;j<3;++j){
             uint32_t id=panel.btn[ids[j]];
             led_clear(nl,id);led_clear(nd,id);led_clear(nb,id);led_clear(nm,id);
-            led_put(nl,id,ud_device.bank_on&&(!j||ud_device.bank_pick==j));
+            if(!j)led_put(nl,id,ud_device.bank_on);
+            else if(ui.menu||cm_ui_open){
+                led_put(nl,id,j==1?(oct_status&1u):(oct_status&2u));
+                led_put(nb,id,j==1?(oct_status&OCT_BREATH_DN):(oct_status&OCT_BREATH));
+            }else if(ud_ui_page==UDUI_SAVE){
+                /* Match the original action/name dialog: steady cancel,
+                 * breathing confirmation whenever an action is selected. */
+                if(j==1)led_put(nl,id,1);
+                else led_put(nb,id,ud_store_status!=1&&(ud_ui_name_on||ud_ui_allow||
+                    (ud_ui_save_mode==UDSV_USER?ud_ui_save_action>=2:
+                     ud_ui_save_mode==UDSV_PRESETS?ud_ui_save_action==3:
+                     ud_ui_save_mode==UDSV_TOOLS?ud_ui_save_action!=0:ud_ui_save_action>=3)));
+            }else led_put(nl,id,ud_device.bank_on&&ud_device.bank_pick==j);
         }
         nl[LED_PLAY_GREEN>>3]&=(uint8_t)~(1u<<(LED_PLAY_GREEN&7u));
         if(!ui.menu&&ud_ui_page==UDUI_BANK){led_clear(nb,panel.btn[B_SEQ]);led_put(nl,panel.btn[B_SEQ],1);}

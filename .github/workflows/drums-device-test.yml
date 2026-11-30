@@ -8,6 +8,8 @@ on:
       - '.github/workflows/drums-device-test.yml'
       - 'tools/package_drums_device_test.py'
       - 'tools/build.py'
+      - 'tools/gen_aa_font.py'
+      - 'firmware/src/**'
       - 'web/drums-installer.html'
       - 'web/drums-installer.mjs'
 permissions:

@@ -733,7 +733,11 @@ static void draw_engine_grid_cell_sized(uint32_t c, const char *label, const cha
         const char *p = val;
         int numeric = *p != 0;
         for (; *p; ++p)
-            if (!(*p >= '0' && *p <= '9') && *p != '.' && *p != '-' && *p != '+')
+            if (!(*p >= '0' && *p <= '9') && *p != '.' && *p != '-' && *p != '+' 
+#if FELUCCA_UNIFIED_DRUMS
+                && !(*p == '%' && p != val && !p[1])
+#endif
+                )
                 numeric = 0;
         if (numeric && ink_w(&AF_N, val) <= w - 8)
             vf = &AF_N;

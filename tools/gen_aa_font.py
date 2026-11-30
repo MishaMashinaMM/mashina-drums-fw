@@ -82,7 +82,7 @@ def preset(name):
                 ("L", v + "@700", 18, (32, 32),
                  [ord(c) for c in L_CHARS[1:]], 0.0, PHASES_L),
                 ("N", v + "@700", 32, (32, 32),
-                 [ord(c) for c in "0123456789.-+"], 0.0, PHASES_L),
+                 [ord(c) for c in "0123456789.-+%"], 0.0, PHASES_L),
                 ("V", v + "@700", 21, (32, 32),
                  [ord(c) for c in L_CHARS[1:]], 0.0, PHASES_L),
                 ("Q", v + "@750", 17, (32, 32),
