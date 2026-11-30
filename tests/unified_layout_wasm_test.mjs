@@ -16,8 +16,8 @@ const legacy=blank.slice();
 for(const a of [0x97000,0x9f000,0xa0000,0xa1000,0xcb000,0xcc000,0xd0000,0xd1000,0xd5000,0xd6000,0xd7000,0xd8000,0xd9000,0xda000,0xdb000,0xdc000,0xe0000,0xe5000,0xe7000,0xfc000,0xfd000,0xfe000])legacy[a+333]=0x42;
 const fresh=await boot(legacy);
 assert.equal(fresh.web_ud_layout_ready(),1);
-for(const a of [0xa0000,0xa1000,0xcb000,0xcc000,0xcd000,0xce000,0xcf000,0xd0000,0xd1000,0xd8000,0xd9000,0xda000,0xdb000,0xfc000,0xfd000])assert.ok(nor(fresh).slice(a,a+4096).every(v=>v===255));
-for(const [lo,hi] of [[0,0xa0000],[0xd2000,0xd6000],[0xdc000,0xfc000],[0xfe000,0x100000]])assert.deepEqual(nor(fresh).slice(lo,hi),legacy.slice(lo,hi));
+for(const a of [0xa0000,0xa1000,0xcb000,0xcc000,0xcd000,0xce000,0xcf000,0xd0000,0xd1000,0xd2000,0xd3000,0xd4000,0xd5000,0xd8000,0xd9000,0xda000,0xdb000,0xfc000,0xfd000])assert.ok(nor(fresh).slice(a,a+4096).every(v=>v===255));
+for(const [lo,hi] of [[0,0xa0000],[0xdc000,0xfc000],[0xfe000,0x100000]])assert.deepEqual(nor(fresh).slice(lo,hi),legacy.slice(lo,hi));
 assert.equal(new TextDecoder().decode(nor(fresh).slice(0xd6000,0xd6004)),'UDM1');
 assert.equal(new TextDecoder().decode(nor(fresh).slice(0xd7000,0xd7004)),'UDM1');
 console.log('PASS: clean transition formats only exact owned sectors; settings/BLE and current kit reset; reserve, loader and OTA untouched');
@@ -54,7 +54,7 @@ assert.equal(clean.web_ud_library_read(3),3);
 function crc32(a){let c=0xffffffff;for(const b of a){c^=b;for(let i=0;i<8;i++)c=(c>>>1)^((c&1)?0xedb88320:0);}return (~c)>>>0;}
 const newer=saved.slice(),dv=new DataView(newer.buffer);
 const markerVersion=dv.getUint32(0xd6000+4,true);
-assert.equal(markerVersion,5,'four-track storage ABI');
+assert.equal(markerVersion,6,'four-track storage ABI');
 for(const a of [0xd6000,0xd7000]){dv.setUint32(a+4,markerVersion-1,true);dv.setUint32(a+24,crc32(newer.subarray(a,a+24)),true);}
 const incompatible=await boot(newer);
 assert.equal(incompatible.web_ud_layout_ready(),1);
@@ -70,7 +70,7 @@ for(let n=0;n<19;n++){
  assert.ok(nor(recovered).slice(0xda000,0xdc000).every(v=>v===255));
  assert.ok(nor(recovered).slice(0xfc000,0xfe000).every(v=>v===255));
  assert.deepEqual(nor(recovered).slice(0xdc000,0xfc000),legacy.slice(0xdc000,0xfc000));
- assert.deepEqual(nor(recovered).slice(0xd2000,0xd6000),legacy.slice(0xd2000,0xd6000));
+ assert.ok(nor(recovered).slice(0xd2000,0xd6000).every(v=>v===255));
  assert.equal(recovered.web_ud_library_read(0),3);
 }
 console.log('PASS: interrupted initialization resumes safely at injected write boundaries');

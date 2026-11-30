@@ -12,7 +12,7 @@ async function boot(flash){
 const e=await boot();
 const nor=e=>new Uint8Array(e.memory.buffer,e.web_nor(),e.web_nor_size());
 const entry=e=>new Uint8Array(e.memory.buffer,e.web_ud_library_entry(),e.web_ud_library_entry_size());
-const project=e=>new Uint8Array(e.memory.buffer,e.web_ud_project_entry(),152);
+const project=e=>new Uint8Array(e.memory.buffer,e.web_ud_project_entry(),380);
 const name=(r,s)=>r.set(new TextEncoder().encode(s),4);
 function kit(e,slot,fx){
  e.web_ud_device_set(0,0,12,fx);

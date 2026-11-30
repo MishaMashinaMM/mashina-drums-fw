@@ -467,6 +467,8 @@ EXPORT uint32_t web_ud_library_read(uint32_t slot){return udl_slot_read(slot,udl
 EXPORT uint32_t web_ud_library_write(uint32_t slot,uint32_t allow){return udl_slot_write(slot,udl_entry,allow);}
 EXPORT uint32_t web_ud_library_recall(uint32_t slot){return udl_recall(slot);}
 EXPORT uint8_t *web_ud_project_entry(void){return udl_project;}
+EXPORT uint32_t web_ud_macro_state(uint32_t f){return f==0?cm_count:f==1?cm_ui_open:f==2?cm_wait:f==3?live_recall_on:f==4?ud_live_muted:cm_pick;}
+EXPORT uint8_t *web_ud_macro_rows(void){return &cm_rows[0][0];}
 EXPORT uint32_t web_ud_project_read(uint32_t p,uint32_t s){return udl_project_read(p,s,udl_project);}
 EXPORT uint32_t web_ud_project_write(uint32_t p,uint32_t s){return udl_project_write(p,s,udl_project);}
 EXPORT uint32_t web_ud_project_recall(uint32_t p,uint32_t s){return udl_project_recall(p,s);}

@@ -25,3 +25,5 @@ Current format: four consecutive 1164-byte UDK3 kits followed individually by 32
 No whole-backup atomicity: a sequence of verified record operations is not one flash transaction. A future restore UI must preflight all records/references and report precisely what committed if interrupted.
 
 Current metadata byte 26 carries the associated kit reference (0 unassigned, 1–64 corresponding to slot 0–63); project track metadata keeps this byte zero because the four references are explicit in the project header. Current kits remain complete snapshots, including unsaved edits.
+
+Protocol 5 supersedes version 4: current record 5020 bytes; project record 380 bytes; kit record 1184 bytes unchanged. Appended 228 bytes consist of count, 32 seven-byte macro rows and three zero bytes.
