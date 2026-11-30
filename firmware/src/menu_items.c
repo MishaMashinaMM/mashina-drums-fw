@@ -41,20 +41,20 @@ static const char *const MI_NAME[MI_COUNT] = {"COLOR", "SKIN", "SCOPE", "STYLE",
  * Legacy metronome rows retain stable IDs for editor/settings compatibility,
  * but are not displayed. Empty cells use MI_NONE and are already handled by UI. */
 enum { MTAB_SCREEN, MTAB_AUDIO, MTAB_MIDI, MTAB_USB, MTAB_SYSTEM, MTAB_COUNT };
-static const char *const MTAB_NAME[MTAB_COUNT] = {"SCREEN", "AUDIO", "MIDI", "USB", "SYSTEM"};
 #if FELUCCA_UNIFIED_DRUMS
-#define MP_COUNT 5u
+/* Keep stable editor tab IDs; only three tabs have physical pages. */
+static const char *const MTAB_NAME[MTAB_COUNT] = {"CONTROLS", "AUDIO", "MIDI", "USB", "SYSTEM"};
+#define MP_COUNT 3u
 #else
+static const char *const MTAB_NAME[MTAB_COUNT] = {"SCREEN", "AUDIO", "MIDI", "USB", "SYSTEM"};
 #define MP_COUNT 6u
 #endif
 typedef struct { char name[9]; uint8_t tab, row[4]; } menu_page_t;
 static const menu_page_t MPAGE[MP_COUNT] = {   /* (a page opens on its first setting: a value, never an action) */
 #if FELUCCA_UNIFIED_DRUMS
-    {"SCREEN", MTAB_SCREEN, {MI_SCROFF, MI_LEDS, MI_NONE, MI_NONE}},
-    {"AUDIO", MTAB_AUDIO, {MI_LOWCUT, MI_LOAD, MI_NONE, MI_NONE}},
-    {"USB", MTAB_USB, {MI_SERIAL, MI_USB, MI_NONE, MI_NONE}},
-    {"CONTROLS", MTAB_SYSTEM, {MI_HOLD, MI_ACCEL, MI_NONE, MI_PANEL}},
-    {"SYSTEM", MTAB_SYSTEM, {MI_CPU, MI_CLOCK, MI_NONE, MI_ABOUT}},
+    {"CONTROLS", MTAB_SCREEN, {MI_SCROFF, MI_LEDS, MI_HOLD, MI_ACCEL}},
+    {"AUDIO", MTAB_AUDIO, {MI_LOWCUT, MI_LOAD, MI_SERIAL, MI_USB}},
+    {"SYSTEM", MTAB_SYSTEM, {MI_CPU, MI_CLOCK, MI_PANEL, MI_ABOUT}},
 #else
     {"SCREEN", MTAB_SCREEN, {MI_SCOPE, MI_SCROFF, MI_LEDS, MI_SCLLED}},
     {"AUDIO", MTAB_AUDIO, {MI_LOWCUT, MI_TRACKS, MI_LOAD, MI_BPMLOCK}},

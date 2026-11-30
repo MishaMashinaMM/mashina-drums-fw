@@ -75,12 +75,27 @@ const screen=()=>new Uint16Array(e.memory.buffer,e.web_screen(),240*240).slice()
 const oldPage=e.web_ud_ui_state(0);
 button(6);assert.equal(e.web_ud_ui_state(1),1);
 const hp=e.web_ud_ui_state(2);const hs=screen();
-e.web_enc(0,1);run(20);assert.equal(e.web_ud_ui_state(2),Math.min(hp+1,4));assert.notDeepEqual(screen(),hs);
+e.web_enc(0,1);run(20);assert.equal(e.web_ud_ui_state(2),Math.min(hp+1,2));assert.notDeepEqual(screen(),hs);
 e.web_buttons(1<<6);run(400);assert.equal(e.web_ud_ui_state(1),0);
 e.web_buttons(0);run(20);assert.equal(e.web_ud_ui_state(0),oldPage);
 e.web_buttons(1<<6);run(400);assert.equal(e.web_ud_ui_state(1),1);
 e.web_buttons(0);run(20);assert.equal(e.web_ud_ui_state(1),1);
-e.web_enc(0,10);run(20);assert.equal(e.web_ud_ui_state(2),4);
+// Three complete pages, each with four unique settings/actions.
+e.web_enc(0,-10);run(20);assert.equal(e.web_ud_ui_state(2),0);
+const menuRows=[];
+for(let p=0;p<3;p++){
+ assert.equal(e.web_ud_ui_state(2),p);
+ for(let k=0;k<4;k++){
+  const row=e.web_ud_menu_row(p,k);assert.ok(row<255);menuRows.push(row);
+ }
+ if(p<2){e.web_enc(0,1);run(20);}
+}
+assert.equal(new Set(menuRows).size,12);
+assert.equal(e.web_ud_menu_row(3,0),255);
+e.web_enc(0,10);run(20);assert.equal(e.web_ud_ui_state(2),2);
+e.web_enc(1,-1);run(20);assert.equal(e.web_ud_ui_state(2),1);
+e.web_enc(1,-1);run(20);assert.equal(e.web_ud_ui_state(2),0);
+e.web_enc(1,2);run(20);assert.equal(e.web_ud_ui_state(2),2);
 e.web_enc(6,1);run(20);button(13);assert.equal(e.web_ud_ui_state(1),2);
 button(12);assert.equal(e.web_ud_ui_state(1),1);
 button(1);assert.equal(e.web_ud_ui_state(1),0);assert.equal(e.web_ud_ui_state(0),0);
