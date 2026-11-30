@@ -228,7 +228,7 @@ static int udl_recall_track(uint32_t track,uint32_t slot)
     /* Decode before locking the audio IRQ. Preserve sounding snapshots:
      * new hits use recalled settings; existing tails finish normally. */
     if(ud_kit_decode(&ud_store_stage,udl_entry+20,UD_KIT_WIRE))return UDL_INVALID;
-    uint32_t f=irq_save();*ud_track_kit(&ud_device,track)=ud_store_stage;ud_device.kit_ref[track]=slot+1;irq_restore(f);
+    uint32_t f=irq_save();*ud_track_kit(&ud_device,track)=ud_store_stage;ud_device.alt_phase[track]=0;ud_device.kit_ref[track]=slot+1;irq_restore(f);
     return UDL_OK;
 }
 static int udl_recall(uint32_t slot){return udl_recall_track(0,slot);}
@@ -246,7 +246,7 @@ static int udl_project_recall(uint32_t project,uint32_t section)
     uint32_t f=irq_save();ud_panic(&ud_device);
     for(uint32_t t=0;t<UD_TRACKS;++t){
         const uint8_t *p=ud_store_wire+t*(UD_KIT_WIRE+UDS_META);
-        ud_kit_decode(ud_track_kit(&ud_device,t),p,UD_KIT_WIRE);
+        ud_kit_decode(ud_track_kit(&ud_device,t),p,UD_KIT_WIRE);ud_device.alt_phase[t]=0;
         uds_meta_load(&ud_device.tracks[t],p+UD_KIT_WIRE);
         ud_device.kit_ref[t]=udl_project[1+t]+1;
     }

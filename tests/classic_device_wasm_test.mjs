@@ -422,3 +422,50 @@ e.web_ud_device_store(1);run(200);assert.equal(e.web_ud_device_store_status(),2)
 const bankFlash=new Uint8Array(e.memory.buffer,e.web_nor(),e.web_nor_size()).slice();
 e=await boot(bankFlash);run(900);checkBanks();bankState(0,0);
 console.log('PASS: bank mode panel, LEDs, global layer filtering, disabled layers, kit/project/NOR persistence');
+
+// ARP: per-layer HUMANIZE, per-pad ALTERNATE, exact UDK7 persistence.
+e=await boot();run(900);for(let track=0;track<4;track++)e.web_ud_track_rx(track,track+1);
+button(8);assert.equal(e.web_ud_ui_state(0),10);
+assert.deepEqual([56,57,58].map(f=>get(0,0,0,f)),[0,25,0]);
+e.web_enc(3,1);run(20);assert.equal(get(0,0,0,56),1);assert.equal(get(0,0,1,56),0);
+e.web_enc(0,1);run(20);assert.equal(e.web_ud_ui_state(0),11);
+assert.deepEqual([59,60,61,62].map(f=>get(0,0,0,f)),[100,100,100,100]);
+e.web_enc(1,1);run(20);e.web_enc(4,-25);run(20);assert.equal(get(0,0,0,60),75);
+assert.equal(get(0,0,1,60),75);button(8);assert.equal(e.web_ud_ui_state(0),10);button(8);assert.equal(e.web_ud_ui_state(0),11);
+for(let l=0;l<2;l++){set(0,0,l,1,1);set(0,0,l,7,80);set(0,0,l,56,0);}
+for(const [f,v] of [[59,100],[60,0],[61,0],[62,55]])set(0,0,0,f,v);
+const strike=(note=36,vel=100)=>{e.web_ud_device_panic();run(4);e.web_ud_device_midi(1,0x90,note,vel);run(1);};
+const hit=(l,f=0)=>e.web_ud_hit_state(0,0,l,f);
+strike();assert.equal(hit(0),100);assert.equal(hit(1),-9999);
+strike(37);strike();assert.equal(hit(0),-9999);assert.equal(hit(1),55);
+strike();assert.equal(hit(0),100);
+set(0,0,0,59,0);set(0,0,0,61,100);set(0,0,0,62,0);
+strike();assert.equal(e.web_ud_track_busy(0),0);strike();assert.equal(hit(0),100,'silent hit advances');
+for(const [f,v] of [[59,100],[60,100],[61,100],[62,100]])set(0,0,0,f,v);
+set(0,0,1,1,0);set(0,0,0,5,0);set(0,0,0,6,0);set(0,0,0,8,0);set(0,0,0,48,0);
+set(0,0,0,56,1);set(0,0,0,57,100);set(0,0,0,58,0);
+const beforeTone=get(0,0,0,18),seen=[new Set(),new Set(),new Set(),new Set()];
+for(let k=0;k<24;k++){strike();for(let f=1;f<=4;f++)seen[f-1].add(hit(0,f));assert.ok(hit(0,1)>=-16&&hit(0,1)<=16);assert.ok(hit(0,2)>=80&&hit(0,2)<=120);assert.ok(Math.abs(hit(0,4)-beforeTone)<=32);}
+assert.ok(seen.every(s=>s.size>1),'all four dimensions vary');assert.equal(get(0,0,0,18),beforeTone);
+set(0,0,0,58,1);for(let k=0;k<6;k++){strike();assert.equal(hit(0,2),100);assert.equal(hit(0,4),beforeTone);}
+set(0,0,0,56,0);strike();assert.equal(hit(0,1),0);assert.equal(hit(0,2),100);assert.equal(hit(0,4),beforeTone);
+e.web_ud_device_panic();run(20);
+const fields7=[53,54,55,56,57,58,59,60,61,62,6,5,9,10,47,48,49,50,51,52];
+const snap7=[];
+for(let track=0;track<4;track++){
+ for(let p=0;p<16;p++){
+  for(let l=0;l<2;l++){
+   for(const [f,v] of [[53,(p+l)&1],[54,(p+track)&1],[55,(p+l+track+1)&1],[56,(p+l)&1],[57,1+(p*7+l)%100],[58,(p+track+l)%5],[6,(p*3+l)%49-24],[5,(p*9+l)%129-64],[9,1+p],[10,127-p],[47,p&1],[48,p*7+l],[49,p%8],[50,(p+l)%10],[51,p*3+l],[52,p*7+l]])set(track,p,l,f,v);
+  }
+  for(let f=59;f<=62;f++)set(track,p,0,f,(p*9+f*7+track)%101);
+  for(let l=0;l<2;l++)snap7.push(fields7.map(f=>get(track,p,l,f)));
+ }
+ assert.equal(e.web_ud_capture_track(track,track,0),0);
+}
+assert.equal(e.web_ud_capture_project(0,0),0);
+function check7(){let q=0;for(let track=0;track<4;track++)for(let p=0;p<16;p++)for(let l=0;l<2;l++)assert.deepEqual(fields7.map(f=>get(track,p,l,f)),snap7[q++]);}
+set(0,0,0,57,100);assert.equal(e.web_ud_project_recall(0,0),0);check7();
+e.web_ud_device_store(1);run(200);assert.equal(e.web_ud_device_store_status(),2);
+const arpFlash=new Uint8Array(e.memory.buffer,e.web_nor(),e.web_nor_size()).slice();
+e=await boot(arpFlash);check7();
+console.log('PASS: ARP pages, alternate gain snapshots and silent rows, humanization ranges and targets, UDK7 project/NOR roundtrip');

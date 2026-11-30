@@ -52,6 +52,7 @@ typedef struct {
     uint8_t vsound; /* velocity-to-timbre depth, 0..127 */
     uint8_t lfo_dest,lfo_shape,lfo_rate,lfo_depth;
     uint8_t banks; /* bit 0 MODE; bit 1 BANK A; bit 2 BANK B */
+    uint8_t human_mode,human_depth,alt[2]; /* on bit, target bits; depth and hit gains */
 } ud_layer_t;
 typedef struct {
     uint8_t note,enabled,channel,choke; /* channel 0=omni, 1..16; choke 0=off, 1..7 */
@@ -77,7 +78,7 @@ typedef struct {
     int32_t lfo_tone;
     uint16_t lfo_step;
     uint8_t active,started,pad,layer,velocity,fade,source,channel;
-    uint8_t choke,track;
+    uint8_t choke,track,hit_gain;
     int16_t pitch16;
     uint16_t loudness,rendered; /* recent post-level signal, rendered block age */
 } ud_voice_t;
@@ -92,6 +93,7 @@ typedef struct {
     uint32_t sequence,stolen,hard_steals,lfo_clock;
     uint8_t limit, tight; /* budget pressure prevents adding fade work */
     uint8_t bank_on,bank_pick; /* global live state: 0 neutral, 1 A, 2 B */
+    uint16_t alt_phase[UD_TRACKS];
 } ud_machine_t;
 
 static void ud_layer_init(ud_layer_t *l,uint32_t model,uint32_t kind)
@@ -99,6 +101,7 @@ static void ud_layer_init(ud_layer_t *l,uint32_t model,uint32_t kind)
     static const uint8_t clones[]={DV_KICK,DV_SNARE,DV_HATO,DV_TOM};
     memset(l,0,sizeof *l);
     l->enabled=1;l->model=(uint8_t)model;l->level=100;l->vmin=1;l->vmax=127;
+    l->human_depth=25;l->alt[0]=l->alt[1]=100;
     if(model==ENGI_DRUM){
         l->kind=(uint8_t)(kind%DV_NLANE12);
         uint32_t k=l->kind<DV_NLANE?l->kind:clones[l->kind-DV_NLANE];
@@ -298,10 +301,8 @@ static void ud_choke(ud_machine_t *d,uint32_t track,uint32_t groups)
 }
 /* Snapshot-only timbre modulation: MIDI strike strength, independent of volume curve.
  * A depth of zero preserves existing sounds; midpoint velocity is neutral. */
-static void ud_velocity_sound(ud_layer_t *l,uint32_t velocity)
+static void ud_tone_delta(ud_layer_t *l,int32_t delta)
 {
-    if(!l->vsound)return;
-    int32_t delta=((int32_t)velocity-64)*(int32_t)l->vsound/127;
     switch(l->model){
     case ENGI_DRUM:l->patch.x.tone=clamp((int32_t)l->patch.x.tone+delta,0,127);break;
     case ENGI_DRUMLAB:l->patch.lab.tone=clamp((int32_t)l->patch.lab.tone+delta,0,127);break;
@@ -310,10 +311,43 @@ static void ud_velocity_sound(ud_layer_t *l,uint32_t velocity)
     default:if(ud_is_classic(l->model))l->patch.classic[3]=clamp((int32_t)l->patch.classic[3]+delta,0,127);break;
     }
 }
+static void ud_velocity_sound(ud_layer_t *l,uint32_t velocity)
+{if(l->vsound)ud_tone_delta(l,((int32_t)velocity-64)*(int32_t)l->vsound/127);}
+enum { UDH_ALL,UDH_PITCH,UDH_VELOCITY,UDH_TIMING,UDH_TONE };
+static uint32_t ud_human_random(uint32_t *state)
+{
+    uint32_t x=*state;x^=x<<13;x^=x>>17;x^=x<<5;*state=x;return x>>24;
+}
+static int32_t ud_human_delta(uint32_t *state,int32_t range,uint32_t depth)
+{return ((int32_t)ud_human_random(state)-128)*range*(int32_t)depth/12800;}
+/* Per-hit randomization only; always use the unmodified kit for eligibility. */
+static uint32_t ud_humanize(ud_voice_t *v)
+{
+    const ud_layer_t *l=&v->cfg;
+    if(!(l->human_mode&1u))return 0;
+    uint32_t target=l->human_mode>>1,depth=l->human_depth;
+    uint32_t rng=(v->age*0x9e3779b9u)^0x48554d41u;if(!rng)rng=1;
+    if(!target||target==UDH_PITCH)v->pitch16+=ud_human_delta(&rng,16,depth);
+    if(!target||target==UDH_VELOCITY)v->velocity=clamp((int32_t)v->velocity+ud_human_delta(&rng,v->velocity/5,depth),1,127);
+    if(!target||target==UDH_TONE)ud_tone_delta(&v->cfg,ud_human_delta(&rng,32,depth));
+    if(!target||target==UDH_TIMING)return ud_human_random(&rng)*20u*depth/25500u;
+    return 0;
+}
+static uint32_t ud_alt_row(const ud_machine_t *d,const ud_pad_t *p,uint32_t track,uint32_t pad)
+{
+    return (p->layer[0].alt[0]!=p->layer[0].alt[1]||p->layer[1].alt[0]!=p->layer[1].alt[1])?((d->alt_phase[track]>>pad)&1u):0;
+}
+static int ud_alt_audible(const ud_machine_t *d,const ud_pad_t *p,uint32_t velocity,uint32_t row)
+{return (p->layer[0].alt[row]&&ud_layer_accepts(d,&p->layer[0],velocity))||(p->layer[1].alt[row]&&ud_layer_accepts(d,&p->layer[1],velocity));}
 static uint32_t ud_trigger_pad(ud_machine_t *d,uint32_t track,uint32_t p,uint32_t velocity,uint32_t source,uint32_t channel)
 {
     uint32_t n=0;
     const ud_pad_t *pad=&ud_track_kit(d,track)->pad[p];
+    uint32_t row=ud_alt_row(d,pad,track,p);
+    /* Even a silent alternate row consumes the strike. No choke or restart
+     * if neither layer will actually sound. */
+    d->alt_phase[track]^=(uint16_t)(1u<<p);
+    if(!ud_alt_audible(d,pad,velocity,row))return 0;
     if(d->multi)ud_reso_note[track]=pad->note+1u;
     if(pad->retrigger)for(uint32_t k=0;k<UD_VOICES;++k){
         ud_voice_t *old=&d->voice[k];
@@ -321,17 +355,17 @@ static uint32_t ud_trigger_pad(ud_machine_t *d,uint32_t track,uint32_t p,uint32_
     }
         for(uint32_t j=0;j<UD_LAYERS;++j){
             const ud_layer_t *l=&pad->layer[j];
-            if(!ud_layer_accepts(d,l,velocity))continue;
+            if(!l->alt[row]||!ud_layer_accepts(d,l,velocity))continue;
             uint32_t slot=ud_allocate(d);
             ud_voice_t *v=&d->voice[slot];memset(v,0,sizeof *v);
-            v->cfg=*l;ud_velocity_sound(&v->cfg,velocity);v->track=(uint8_t)track;v->pitch16=l->pitch*16;v->choke=pad->choke;v->age=++d->sequence;v->pad=(uint8_t)p;v->layer=(uint8_t)j;
+            v->cfg=*l;v->hit_gain=l->alt[row];ud_velocity_sound(&v->cfg,velocity);v->track=(uint8_t)track;v->pitch16=l->pitch*16;v->choke=pad->choke;v->age=++d->sequence;v->pad=(uint8_t)p;v->layer=(uint8_t)j;
             uint32_t vel=velocity;
             if(l->curve==DPERF_SOFT)vel=127-(127-vel)*(127-vel)/127;
             else if(l->curve==DPERF_HARD)vel=(vel*vel+63)/127;
             else if(l->curve==DPERF_FIXED)vel=100;
             v->velocity=(uint8_t)(vel?vel:1);v->loudness=65535u;v->active=1;v->source=(uint8_t)source;v->channel=(uint8_t)channel;
             /* Block-quantized for the prototype; independent layer timing. */
-            uint32_t ms=l->delay;
+            uint32_t ms=l->delay+ud_humanize(v);
             if(d->multi){
                 const udg_track_t *r=&d->tracks[track];
                 v->pitch16+=(int32_t)r->trn*16+(int32_t)r->fine*16/100;
@@ -352,7 +386,7 @@ static uint32_t ud_hit_track_pad(ud_machine_t *d,uint32_t track,uint32_t p,uint3
     if(ud_live_muted||track>=UD_TRACKS||p>=UD_PADS||!velocity||velocity>127)return 0;
     const ud_pad_t *pad=&ud_track_kit(d,track)->pad[p];
     if(!ud_pad_accepts(d,pad,velocity))return 0;
-    if(pad->choke)ud_choke(d,track,1u<<pad->choke);
+    if(pad->choke&&ud_alt_audible(d,pad,velocity,ud_alt_row(d,pad,track,p)))ud_choke(d,track,1u<<pad->choke);
     return ud_trigger_pad(d,track,p,velocity,0,0);
 }
 static uint32_t ud_hit_pad(ud_machine_t *d,uint32_t p,uint32_t velocity)
@@ -368,7 +402,7 @@ static uint32_t ud_hit_from(ud_machine_t *d,uint32_t note,uint32_t velocity,uint
         for(uint32_t p=0;p<UD_PADS;++p){
             const ud_pad_t *pad=&kit->pad[p];
             if(pad->note!=note||(pad->channel&&pad->channel!=channel+1)||!ud_pad_accepts(d,pad,velocity))continue;
-            match|=1u<<p;if(pad->choke)groups|=1u<<pad->choke;
+            match|=1u<<p;if(pad->choke&&ud_alt_audible(d,pad,velocity,ud_alt_row(d,pad,t,p)))groups|=1u<<pad->choke;
         }
         ud_choke(d,t,groups);
         for(uint32_t p=0;p<UD_PADS;++p)if(match&(1u<<p))n+=ud_trigger_pad(d,t,p,velocity,source,channel);
@@ -528,6 +562,7 @@ static uint32_t ud_render_range(ud_machine_t *d,int32_t *left,int32_t *right,
                 y[i]=x+(x-v->lfo_tone)*mod/256;}
         }
         int32_t gain=level*level*(ud_is_classic(l->model)?127:v->velocity); /* classic source already implements velocity */
+        if(v->hit_gain!=100)gain=gain*v->hit_gain/100;
         uint32_t dist=l->fx[3],cs=l->fx[0],ds=l->fx[1],rs=l->fx[2];
         if(l->lfo_depth){int32_t a=mod*100/127;
             switch(l->lfo_dest){case UDLFO_DIST:dist=clamp((int32_t)dist+a,0,100);break;
@@ -632,6 +667,10 @@ static uint32_t ud_set_track(ud_machine_t *d,uint32_t track,uint32_t pad,uint32_
     case 51:l->lfo_rate=(uint8_t)clamp(value,0,63);break;
     case 52:l->lfo_depth=(uint8_t)clamp(value,0,127);break;
     case 53:case 54:case 55:{uint32_t bit=1u<<(field-53);l->banks=(l->banks&~bit)|(value>0?bit:0);ud_bank_refresh(d);break;}
+    case 56:l->human_mode=(l->human_mode&~1u)|(value>0);break;
+    case 57:l->human_depth=(uint8_t)clamp(value,1,100);break;
+    case 58:l->human_mode=(l->human_mode&1u)|(clamp(value,0,4)<<1);break;
+    case 59:case 60:case 61:case 62:{uint32_t f=field-59;uint8_t *a=&p->layer[f&1u].alt[f>>1];uint8_t v=clamp(value,0,100);if(*a!=v){*a=v;d->alt_phase[track]&=(uint16_t)~(1u<<pad);}break;}
     default:{
         if(field<16)return 1;
         uint32_t i=field-16;
@@ -677,6 +716,10 @@ static int32_t ud_get_track(const ud_machine_t *d,uint32_t track,uint32_t pad,ui
     if(field==51)return l->lfo_rate;
     if(field==52)return l->lfo_depth;
     if(field>=53&&field<=55)return (l->banks>>(field-53))&1u;
+    if(field==56)return l->human_mode&1u;
+    if(field==57)return l->human_depth;
+    if(field==58)return l->human_mode>>1;
+    if(field>=59&&field<=62){uint32_t f=field-59;return p->layer[f&1u].alt[f>>1];}
     if(field>=12&&field<=15)return l->fx[field-12];
     if(field<16)return -1;
     uint32_t i=field-16;
@@ -716,8 +759,8 @@ static int32_t ud_get(const ud_machine_t *d,uint32_t pad,uint32_t layer,uint32_t
 _Static_assert(sizeof(dx_lane_t)==11u,"DX patch wire size");
 _Static_assert(sizeof(dlab_patch_t)==11u,"LAB patch wire size");
 _Static_assert(sizeof(ud_patch_t)==21u,"layer patch wire size");
-_Static_assert(sizeof(ud_layer_t)==41u,"layer RAM size");
-_Static_assert(sizeof(ud_pad_t)==87u,"pad RAM size");
+_Static_assert(sizeof(ud_layer_t)==45u,"layer RAM size");
+_Static_assert(sizeof(ud_pad_t)==95u,"pad RAM size");
 #define UD_LAYER_WIRE 35u
 static uint32_t ud_crc(const uint8_t *p,uint32_t n)
 {
@@ -730,7 +773,7 @@ static void ud_put32(uint8_t *p,uint32_t n){for(uint32_t i=0;i<4;++i)p[i]=(uint8
 static int ud_layer_valid(const ud_layer_t *l)
 {
     if(l->enabled>1||l->level>127||l->pan<-64||l->pan>64||l->pitch<-24||l->pitch>24||
-       l->delay>100||l->curve>3||l->vsound>127||l->lfo_dest>7||l->lfo_shape>9||l->lfo_rate>63||l->lfo_depth>127||l->banks>7||l->vmin<1||l->vmax>127||l->vmin>l->vmax)return 0;
+       l->delay>100||l->curve>3||l->vsound>127||l->lfo_dest>7||l->lfo_shape>9||l->lfo_rate>63||l->lfo_depth>127||l->banks>7||l->human_mode>9||l->human_depth<1||l->human_depth>100||l->alt[0]>100||l->alt[1]>100||l->vmin<1||l->vmax>127||l->vmin>l->vmax)return 0;
     for(uint32_t i=0;i<4;++i)if(l->fx[i]>100)return 0;
     if(l->model==ENGI_DRUM){
         if(l->kind>=12||((l->patch.x.patch.mode>>2)&3u)>2||l->patch.x.hands>15)return 0;
@@ -774,15 +817,68 @@ static void ud_lfo_unpack(ud_layer_t *l,const uint8_t *w)
     for(uint32_t i=0;i<4;++i)l->fx[i]&=127u;
     l->lfo_dest=b&7u;l->lfo_shape=(b>>3)&15u;l->lfo_rate=(b>>7)&63u;l->lfo_depth=b>>13;
 }
+/* UDK7: exact 280 bits per layer, no larger records. Joint ranges
+ * compress pan/pitch and velocity zones; all synthesis data is retained.
+ * Only kits using new controls use this encoding. Earlier canonical bytes
+ * remain unchanged for backwards-readable kits with default new settings. */
+static const uint8_t ud7_models[]={ENGI_DRUM,ENGI_DRUMLAB,ENGI_DRUMAC,ENGI_DRUMIND
+#if UD_CLASSIC
+,UD_CLASSIC_808,UD_CLASSIC_909
+#endif
+};
+static int ud7_needed(const ud_layer_t *l)
+{return l->human_mode||l->human_depth!=25||l->alt[0]!=100||l->alt[1]!=100;}
+static void ud7_put(uint8_t *w,uint32_t *pos,uint32_t value,uint32_t bits)
+{
+    for(uint32_t j=0;j<bits;++j,++*pos)w[*pos>>3]|=((value>>j)&1u)<<(*pos&7u);
+}
+static uint32_t ud7_get(const uint8_t *w,uint32_t *pos,uint32_t bits)
+{
+    uint32_t v=0;for(uint32_t j=0;j<bits;++j,++*pos)v|=((w[*pos>>3]>>(*pos&7u))&1u)<<j;return v;
+}
+static void ud7_pack_layer(const ud_layer_t *l,uint8_t *w,uint32_t retrigger)
+{
+    uint32_t pos=0,m=0;memset(w,0,35);
+    while(m+1<sizeof ud7_models&&ud7_models[m]!=l->model)++m;
+#define P(v,b) ud7_put(w,&pos,(uint32_t)(v),b)
+    P(l->enabled,1);P(m,3);P(l->kind,4);P(l->level,7);
+    P((l->pan+64)*49+l->pitch+24,13);P(l->delay,7);P(l->curve,2);
+    P(l->vmax*(l->vmax-1)/2+l->vmin-1,13);
+    const uint8_t *p=(const uint8_t *)&l->patch;
+    P(p[0],8);for(uint32_t k=1;k<=17;++k)P(p[k],7);P(p[18],8);P(p[19],8);P(p[20],4);
+    for(uint32_t k=0;k<4;++k)P(l->fx[k],7);
+    P(l->vsound,7);P(l->lfo_dest,3);P(l->lfo_shape,4);P(l->lfo_rate,6);P(l->lfo_depth,7);
+    P(l->banks,3);P(l->human_mode*100u+l->human_depth-1u,10);
+    P(l->alt[0],7);P(l->alt[1],7);P(retrigger,1);
+#undef P
+}
+static int ud7_unpack_layer(ud_layer_t *l,const uint8_t *w,uint32_t *retrigger)
+{
+    uint32_t pos=0,m,x;
+#define G(b) ud7_get(w,&pos,b)
+    l->enabled=G(1);m=G(3);if(m>=sizeof ud7_models)return 1;l->model=ud7_models[m];l->kind=G(4);l->level=G(7);
+    x=G(13);if(x>=129u*49u)return 1;l->pan=(int8_t)((int32_t)(x/49u)-64);l->pitch=(int8_t)((int32_t)(x%49u)-24);
+    l->delay=G(7);l->curve=G(2);x=G(13);if(x>=8128)return 1;
+    uint32_t vmax=1;while(x>=vmax){x-=vmax;++vmax;}l->vmax=vmax;l->vmin=x+1;
+    uint8_t *p=(uint8_t *)&l->patch;
+    p[0]=G(8);for(uint32_t k=1;k<=17;++k)p[k]=G(7);p[18]=G(8);p[19]=G(8);p[20]=G(4);
+    for(uint32_t k=0;k<4;++k)l->fx[k]=G(7);
+    l->vsound=G(7);l->lfo_dest=G(3);l->lfo_shape=G(4);l->lfo_rate=G(6);l->lfo_depth=G(7);
+    l->banks=G(3);x=G(10);if(x>=1000)return 1;l->human_mode=x/100;l->human_depth=x%100+1;
+    l->alt[0]=G(7);l->alt[1]=G(7);*retrigger=G(1);
+#undef G
+    return 0;
+}
 static void ud_kit_pack(const ud_kit_t *kit,uint8_t *out)
 {
-    uint32_t extended=0,performance=0,modulation=0,banks=0;
-    for(uint32_t i=0;i<UD_PADS;++i)for(uint32_t j=0;j<UD_LAYERS;++j)banks|=kit->pad[i].layer[j].banks;
+    uint32_t extended=0,performance=0,modulation=0,banks=0,newer=0;
+    for(uint32_t i=0;i<UD_PADS;++i)for(uint32_t j=0;j<UD_LAYERS;++j){banks|=kit->pad[i].layer[j].banks;newer|=ud7_needed(&kit->pad[i].layer[j]);}
     for(uint32_t i=0;i<UD_PADS;++i){
         const ud_pad_t *p=&kit->pad[i];uint8_t *q=out+12+i*72u;
         uint32_t meta=p->channel|((uint32_t)p->choke<<5);
         extended|=meta;
         q[0]=p->note|((meta&1u)<<7);q[1]=p->enabled|(meta&254u);
+        if(newer){ud7_pack_layer(&p->layer[0],q+2,p->retrigger);ud7_pack_layer(&p->layer[1],q+37,0);continue;}
         for(uint32_t j=0;j<UD_LAYERS;++j){
             uint8_t *w=q+2+j*UD_LAYER_WIRE;const ud_layer_t *l=&p->layer[j];
             memcpy(w,l,UD_LAYER_WIRE);
@@ -796,12 +892,12 @@ static void ud_kit_pack(const ud_kit_t *kit,uint8_t *out)
         q[2+7]|=p->retrigger<<2; /* spare bit in layer A curve byte */
         performance|=p->retrigger;
     }
-    memcpy(out,banks?"UDK6":modulation?"UDK5":performance?"UDK4":extended?"UDK3":"UDK2",4);ud_put32(out+4,UD_KIT_PAYLOAD);
+    memcpy(out,newer?"UDK7":banks?"UDK6":modulation?"UDK5":performance?"UDK4":extended?"UDK3":"UDK2",4);ud_put32(out+4,UD_KIT_PAYLOAD);
 }
 static void ud_kit_finish(uint8_t *out){ud_put32(out+8,ud_crc(out+12,UD_KIT_PAYLOAD));}
 static void ud_kit_save(const ud_machine_t *d,uint8_t *out)
 {ud_kit_pack(&d->kit,out);ud_kit_finish(out);}
-static void ud_decode_pad(ud_pad_t *p,const uint8_t *in,uint32_t version)
+static int ud_decode_pad(ud_pad_t *p,const uint8_t *in,uint32_t version)
 {
     memset(p,0,sizeof *p);
     p->note=in[0];p->enabled=in[1];
@@ -809,8 +905,10 @@ static void ud_decode_pad(ud_pad_t *p,const uint8_t *in,uint32_t version)
         uint32_t meta=(in[0]>>7)|(in[1]&254u);
         p->note&=127u;p->enabled&=1u;p->channel=meta&31u;p->choke=meta>>5;
     }
+    if(version==7){uint32_t a,b;if(ud7_unpack_layer(&p->layer[0],in+2,&a)||ud7_unpack_layer(&p->layer[1],in+37,&b)||b)return 1;p->retrigger=a;return 0;}
     uint32_t layer=version==1?31u:35u;
     memcpy(&p->layer[0],in+2,layer);memcpy(&p->layer[1],in+2+layer,layer);
+    for(uint32_t j=0;j<2;++j){p->layer[j].human_depth=25;p->layer[j].alt[0]=p->layer[j].alt[1]=100;}
     if(version>=4){
         for(uint32_t j=0;j<UD_LAYERS;++j){ud_layer_t *l=&p->layer[j];l->vsound=l->enabled>>1;l->enabled&=1u;
             if(version>=5)ud_lfo_unpack(l,in+2+j*UD_LAYER_WIRE);
@@ -819,20 +917,22 @@ static void ud_decode_pad(ud_pad_t *p,const uint8_t *in,uint32_t version)
                 ((uint8_t *)&l->patch)[1]&=127u;}}
         p->retrigger=(p->layer[0].curve>>2)&1u;p->layer[0].curve&=(uint8_t)~4u;
     }
+    return 0;
 }
 static int ud_kit_decode(ud_kit_t *out,const uint8_t *in,uint32_t n)
 {
     if(n<12u)return 1;
-    uint32_t version=!memcmp(in,"UDK1",4)?1u:!memcmp(in,"UDK2",4)?2u:!memcmp(in,"UDK3",4)?3u:!memcmp(in,"UDK4",4)?4u:!memcmp(in,"UDK5",4)?5u:!memcmp(in,"UDK6",4)?6u:0u;
-    uint32_t size=version==1?UD_KIT_V1_PAYLOAD:UD_KIT_PAYLOAD,stride=version==1?64u:72u,extended=0,performance=0,modulation=0,banks=0;
+    uint32_t version=!memcmp(in,"UDK1",4)?1u:!memcmp(in,"UDK2",4)?2u:!memcmp(in,"UDK3",4)?3u:!memcmp(in,"UDK4",4)?4u:!memcmp(in,"UDK5",4)?5u:!memcmp(in,"UDK6",4)?6u:!memcmp(in,"UDK7",4)?7u:0u;
+    uint32_t size=version==1?UD_KIT_V1_PAYLOAD:UD_KIT_PAYLOAD,stride=version==1?64u:72u,extended=0,performance=0,modulation=0,banks=0,newer=0;
     if(!version||n!=12u+size||ud_le32(in+4)!=size||ud_le32(in+8)!=ud_crc(in+12,size))return 1;
     for(uint32_t i=0;i<UD_PADS;++i){
-        ud_pad_t p;ud_decode_pad(&p,in+12+i*stride,version);
+        ud_pad_t p;if(ud_decode_pad(&p,in+12+i*stride,version))return 2;
         if(p.note>127||p.enabled>1||p.channel>16||p.choke>7||!ud_layer_valid(&p.layer[0])||!ud_layer_valid(&p.layer[1]))return 2;
         extended|=p.channel|p.choke;
         performance|=p.retrigger|p.layer[0].vsound|p.layer[1].vsound;
-        for(uint32_t j=0;j<2;++j){const ud_layer_t *l=&p.layer[j];modulation|=l->lfo_dest|l->lfo_shape|l->lfo_rate|l->lfo_depth;banks|=l->banks;}
+        for(uint32_t j=0;j<2;++j){const ud_layer_t *l=&p.layer[j];modulation|=l->lfo_dest|l->lfo_shape|l->lfo_rate|l->lfo_depth;banks|=l->banks;newer|=ud7_needed(l);}
     }
+    if(version==7&&!newer)return 2;
     if(version==6&&!banks)return 2;
     if(version==5&&!modulation)return 2;
     if(version==4&&!performance)return 2;
@@ -843,7 +943,7 @@ static int ud_kit_decode(ud_kit_t *out,const uint8_t *in,uint32_t n)
 static int ud_kit_load(ud_machine_t *d,const uint8_t *in,uint32_t n)
 {
     int rc=ud_kit_decode(&d->kit,in,n);
-    if(!rc)ud_panic(d);
+    if(!rc){ud_panic(d);d->alt_phase[0]=0;}
     return rc;
 }
 

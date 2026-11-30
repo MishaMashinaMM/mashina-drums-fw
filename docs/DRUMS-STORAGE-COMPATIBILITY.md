@@ -25,3 +25,5 @@ Compatibility version 6 (protocol 5): 32 seven-byte CC macros plus count/padding
 UDK4/UDK5 add retrigger, V>S and layer LFO using spare bits in the same kit record. Earlier kit encodings remain accepted with zero new modulation settings. No incompatible geometry change for existing DRUMS preview data.
 
 UDK6 adds layer bank membership while retaining the exact existing wire and flash geometry; older encodings remain readable. Runtime bank mode starts neutral/off after boot.
+
+UDK7 adds HUMANIZE and ALTERNATE in the same portable kit size and flash geometry. Existing UDK1–6 kits decode with neutral new settings. Humanize and alternate settings persist, but the alternating hit counter resets on kit/project recall.

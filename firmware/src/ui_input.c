@@ -425,6 +425,7 @@ static void ui_leds(void)
         }
         nl[LED_PLAY_GREEN>>3]&=(uint8_t)~(1u<<(LED_PLAY_GREEN&7u));
         if(!ui.menu&&ud_ui_page==UDUI_BANK){led_clear(nb,panel.btn[B_SEQ]);led_put(nl,panel.btn[B_SEQ],1);}
+        if(!ui.menu&&ud_ui_arp()){led_clear(nb,panel.btn[B_ARP]);led_put(nl,panel.btn[B_ARP],1);}
     }
 #endif
     fm1_led_dim_level(mode == LEDS_DIM_LO);
@@ -2274,7 +2275,7 @@ static void ui_input_frame(void)
      * Keep the last performance page so HOME can return to it. */
     {
         uint32_t home_edge=pressed&(1u<<panel.btn[B_HOME]);
-        uint32_t sections=(1u<<panel.btn[B_SCL])|(1u<<panel.btn[B_GLO])|(1u<<panel.btn[B_EDIT])|(1u<<panel.btn[B_ENV])|(1u<<panel.btn[B_LFO])|(1u<<panel.btn[B_FX])|(1u<<panel.btn[B_SEQ])|(1u<<panel.btn[B_SAVE]);
+        uint32_t sections=(1u<<panel.btn[B_SCL])|(1u<<panel.btn[B_GLO])|(1u<<panel.btn[B_EDIT])|(1u<<panel.btn[B_ENV])|(1u<<panel.btn[B_LFO])|(1u<<panel.btn[B_FX])|(1u<<panel.btn[B_SEQ])|(1u<<panel.btn[B_ARP])|(1u<<panel.btn[B_SAVE]);
         if(home_edge){
             cm_ui_open=cm_wait=cm_delete=0;
             if(ui.menu){

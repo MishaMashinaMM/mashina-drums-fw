@@ -155,7 +155,7 @@ static void uds_apply(void)
     for(uint32_t t=0;t<UD_TRACKS;++t){
         const uint8_t *p=ud_store_wire+t*(UD_KIT_WIRE+UDS_META);
         /* All records already validated. Decode direct, no second RAM copy. */
-        ud_kit_decode(ud_track_kit(&ud_device,t),p,UD_KIT_WIRE);
+        ud_kit_decode(ud_track_kit(&ud_device,t),p,UD_KIT_WIRE);ud_device.alt_phase[t]=0;
         uds_meta_load(&ud_device.tracks[t],p+UD_KIT_WIRE);
         ud_device.kit_ref[t]=p[UD_KIT_WIRE+26];
     }
