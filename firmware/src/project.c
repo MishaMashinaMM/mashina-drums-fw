@@ -3395,7 +3395,7 @@ static void settings_poll(void)
     /* Radio ON can mark its persistent flags dirty in the same main-loop
      * iteration as the RF bring-up. Keep flash transactions away from that
      * transition; pairing and radio state are still saved normally later. */
-    if(mb.started&&(uint32_t)(fm1_ms-mb.radio_started_ms)<1000u)return;
+    if(mel_ble_startup_settling())return;
 #endif
     if(mb_revision!=mb_committed){
         if(!autosave_quiet())return;

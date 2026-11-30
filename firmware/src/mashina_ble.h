@@ -40,6 +40,9 @@ static uint32_t mel_ble_code(void);
 static uint32_t mel_ble_signature(void);
 static int mel_ble_flash_read(void *, uint32_t, uint8_t *, uint32_t);
 static void mel_ble_radio_start(const struct ble_rf_trims *);
+#if FELUCCA_UNIFIED_DRUMS
+static int mel_ble_startup_settling(void);
+#endif
 
 /* A tagged settings header extension. PER6 payload and offsets remain unchanged.
  * Both settings copies and their existing CRC/commit protect the two bonds. */

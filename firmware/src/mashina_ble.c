@@ -45,6 +45,12 @@ static struct {
     uint8_t idx[BLE_SCAN_N],count,on,started,cal,scanning,scan_slot,start_req,pick,auto_scan,next_scan;
 } mb __attribute__((section(".lowbuf"),aligned(4)));
 
+#if FELUCCA_UNIFIED_DRUMS
+static int mel_ble_startup_settling(void)
+{
+    return mb.started&&(uint32_t)(fm1_ms-mb.radio_started_ms)<1000u;
+}
+#endif
 static void mb_dirty(void){mb_saved.magic=MEL_BLE_MAGIC;mb_revision++;}
 static void mb_save_peer(uint32_t slot)
 {
