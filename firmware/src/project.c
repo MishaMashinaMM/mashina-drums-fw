@@ -3391,6 +3391,12 @@ static void settings_poll(void)
 #if FELUCCA_FLASH
     persist_t p;
 #if defined(MASHINA_BLE_EXPERIMENT) && MASHINA_BLE_EXPERIMENT
+#if FELUCCA_UNIFIED_DRUMS
+    /* Radio ON can mark its persistent flags dirty in the same main-loop
+     * iteration as the RF bring-up. Keep flash transactions away from that
+     * transition; pairing and radio state are still saved normally later. */
+    if(mb.started&&(uint32_t)(fm1_ms-mb.radio_started_ms)<1000u)return;
+#endif
     if(mb_revision!=mb_committed){
         if(!autosave_quiet())return;
         if(!persist_pending)persist_pending=1;

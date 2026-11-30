@@ -39,6 +39,9 @@ static struct {
     struct ble_rf_trims trims;
     struct ble_scan_tab found;
     uint32_t aged;
+#if FELUCCA_UNIFIED_DRUMS
+    uint32_t radio_started_ms;
+#endif
     uint8_t idx[BLE_SCAN_N],count,on,started,cal,scanning,scan_slot,start_req,pick,auto_scan,next_scan;
 } mb __attribute__((section(".lowbuf"),aligned(4)));
 
@@ -239,6 +242,9 @@ static int mel_ble_set(int on)
         mel_ble_radio_start(&mb.trims);
         for(uint32_t i=0;i<2u;i++){mashina_proto_select(i);ble_init(mb_saved.addr,1);}
         mashina_proto_select(0);mb.started=1;
+#if FELUCCA_UNIFIED_DRUMS
+        mb.radio_started_ms=fm1_ms;
+#endif
     }
     if(!mb.started)return 1;
     mb_lock();
