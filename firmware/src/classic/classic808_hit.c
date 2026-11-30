@@ -5,8 +5,10 @@
 #include <stddef.h>
 /* Target libc already provides these; no SDK C-library headers required. */
 void *memset(void *, int, size_t);
-int strcmp(const char *, const char *);
+static int classic_cmp(const char *a,const char *b){while(*a&&*a==*b){a++;b++;}return (unsigned char)*a-(unsigned char)*b;}
+#define strcmp classic_cmp
 #include "classic_hit.h"
+#include "classic_api.h"
 #include "drum808.c"
 #include "classic_edit.h"
 static const uint8_t c8_track[C8_COUNT]={D8_BD,D8_SD,D8_LT,D8_MT,D8_HT,D8_LT,D8_MT,D8_HT,D8_RS,D8_RS,D8_CP,D8_CP,D8_CB,D8_CH,D8_OH,D8_CY};
@@ -39,7 +41,7 @@ static void classic8_setup_one(drum808_t *d,unsigned kind,unsigned track,unsigne
     }
 }
 #endif
-static void classic8_start_impl(classic8_hit_t *h,classic_setup_t *scratch,unsigned kind,unsigned vel,uint32_t seed,const int8_t *pots,unsigned n,const uint8_t *edit)
+static void classic8_start_impl(classic8_hit_t *h,classic_setup_t *scratch,unsigned kind,unsigned vel,uint32_t seed,const int8_t *pots,unsigned n,const uint8_t *edit,int32_t pitch16)
 {
     memset(h,0,sizeof *h);if(kind>=C8_COUNT||!vel)return;
     drum808_t *d=&scratch->eight;
@@ -62,11 +64,11 @@ static void classic8_start_impl(classic8_hit_t *h,classic_setup_t *scratch,unsig
     if(edit){
         unsigned snd=track_sound(d,t);
         // Tune in semitones for pitched circuits, ratio for metallic oscillators.
-        if(edit[CE_TUNE]!=64){
+        if(edit[CE_TUNE]!=64||pitch16){
             float tune=d->potv[snd][D8P_TUNE];
             if(snd==D8S_CB||snd==D8S_CH||snd==D8S_OH||snd==D8S_CY)
-                tune*=ce_ratio(edit[CE_TUNE],1.0f);
-            else tune+=12.0f*ce_bip(edit[CE_TUNE]);
+                tune=ce_limit(tune*fm_exp2f(ce_limit(ce_bip(edit[CE_TUNE])+(float)pitch16/192.0f,-4.0f,4.0f)),0.125f,8.0f);
+            else tune=ce_limit(tune+12.0f*ce_bip(edit[CE_TUNE])+(float)pitch16/16.0f,-36.0f,36.0f);
             d->potv[snd][D8P_TUNE]=tune;
         }
         // Some circuits consume raw pot positions (kick, snare, clave).
@@ -100,8 +102,8 @@ static void classic8_start_impl(classic8_hit_t *h,classic_setup_t *scratch,unsig
     default:h->v.cym.cym=d->cy;h->v.cym.bank=d->bank;break;
     }
 }
-void classic8_start(classic8_hit_t *h,classic_setup_t *s,unsigned k,unsigned v,uint32_t seed,const int8_t *p,unsigned n){classic8_start_impl(h,s,k,v,seed,p,n,0);}
-void classic8_start_edit(classic8_hit_t *h,classic_setup_t *s,unsigned k,unsigned v,uint32_t seed,const uint8_t *p){classic8_start_impl(h,s,k,v,seed,0,0,p);}
+void classic8_start(classic8_hit_t *h,classic_setup_t *s,unsigned k,unsigned v,uint32_t seed,const int8_t *p,unsigned n){classic8_start_impl(h,s,k,v,seed,p,n,0,0);}
+void classic8_start_edit(classic8_hit_t *h,classic_setup_t *s,unsigned k,unsigned v,uint32_t seed,const uint8_t *p){classic8_start_impl(h,s,k,v,seed,0,0,p,0);}
 int classic8_render(classic8_hit_t *h,float *out,unsigned n)
 {
     if(n>CLASSIC_BLOCK)n=CLASSIC_BLOCK;
@@ -131,4 +133,17 @@ int classic8_render(classic8_hit_t *h,float *out,unsigned n)
     ce_process(&h->edit,out,n);
     if(h->quiet>882&&h->peak>1e-2f)h->active=0;
     return h->active;
+}
+
+_Static_assert(sizeof(classic8_hit_t)<=sizeof(ud_classic_state_t),"classic state capacity");
+_Static_assert(_Alignof(classic8_hit_t)<=_Alignof(ud_classic_state_t),"classic state alignment");
+extern classic_setup_t ud_classic_scratch;
+void ud_classic_start8(void *state,unsigned kind,unsigned velocity,uint32_t seed,const uint8_t *patch,int32_t pitch16){
+    classic8_start_impl((classic8_hit_t*)state,&ud_classic_scratch,kind,velocity,seed,0,0,patch,pitch16);
+}
+int ud_classic_render8(void *state,int32_t *out,unsigned n){
+    float buf[CLASSIC_BLOCK];if(n>CLASSIC_BLOCK)n=CLASSIC_BLOCK;
+    int live=classic8_render((classic8_hit_t*)state,buf,n);
+    for(unsigned i=0;i<n;++i)out[i]=(int32_t)(ce_limit(buf[i],-4.0f,4.0f)*16000.0f);
+    return live;
 }

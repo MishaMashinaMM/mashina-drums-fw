@@ -21,17 +21,24 @@ enum { UDUI_MAP,UDUI_MIX,UDUI_VEL,UDUI_FX,UDUI_EDIT,UDUI_SAVE,UDUI_GLO };
 static uint8_t ud_ui_active=1,ud_ui_page=UDUI_GLO,ud_ui_pad,ud_ui_layer,ud_ui_sub,ud_ui_dirty=1;
 #define udg_track (ud_device.selected)
 #define udg_tracks (ud_device.tracks)
-static const uint8_t ud_ui_models[]={ENGI_DRUM,ENGI_DRUMLAB,ENGI_DRUMAC,ENGI_DRUMIND};
-static const char *const ud_ui_model_names[]={"DRUM-X","DRUM-LAB","DRUM-AC","DRUM-IND"};
-static const char *const ud_ui_sounds[4][12]={
+static const uint8_t ud_ui_models[]={ENGI_DRUM,ENGI_DRUMLAB,ENGI_DRUMAC,ENGI_DRUMIND
+#if UD_CLASSIC
+,UD_CLASSIC_808,UD_CLASSIC_909
+#endif
+};
+#define UD_UI_MODELS (sizeof ud_ui_models/sizeof ud_ui_models[0])
+static const char *const ud_ui_model_names[]={"DRUM-X","DRUM-LAB","DRUM-AC","DRUM-IND","DRUM-808","DRUM-909"};
+static const char *const ud_ui_sounds[6][16]={
     {"KICK","SNARE","CLAP","C-HAT","O-HAT","TOM","RIM","BELL","KICK 2","SNARE 2","O-HAT 2","TOM 2"},
     {"KICK","SNARE","HEAVY SNARE","CLAP","C-HAT","O-HAT","TOM","METAL","CRASH","NOISE TOM"},
     {"KICK","SNARE","CRASH","C-HAT","O-HAT","FLOOR TOM","LOW TOM","MID TOM","HIGH TOM","CLAP","RIDE BELL","RIDE SPLASH"},
-    {"CLANG","ANVIL","METAL","SCRAPE","WHISTLE","SCREECH","BUZZ","LIGHTNING","ENGINE","WHOOSH","MOTOR","EXPLOSION"}
+    {"CLANG","ANVIL","METAL","SCRAPE","WHISTLE","SCREECH","BUZZ","LIGHTNING","ENGINE","WHOOSH","MOTOR","EXPLOSION"},
+    {"KICK","SNARE","LOW TOM","MID TOM","HIGH TOM","LOW CONGA","MID CONGA","HIGH CONGA","RIM","CLAVES","MARACAS","CLAP","COWBELL","C-HAT","O-HAT","CYMBAL"},
+    {"KICK","SNARE","LOW TOM","MID TOM","HIGH TOM","RIM","CLAP","C-HAT","O-HAT","CRASH","RIDE","BOOM KICK","BRIGHT SNARE","PEDAL HAT","RIDE BELL","SPLASH"}
 };
 static uint32_t ud_ui_model(void){
     uint32_t e=ud_track_kit(&ud_device,udg_track)->pad[ud_ui_pad].layer[ud_ui_layer].model;
-    for(uint32_t i=0;i<4;++i)if(ud_ui_models[i]==e)return i;
+    for(uint32_t i=0;i<UD_UI_MODELS;++i)if(ud_ui_models[i]==e)return i;
     return 0;
 }
 typedef struct{const char *name;uint8_t field;} ud_ui_control_t;
@@ -48,6 +55,7 @@ static const ud_ui_control_t ud_ui_x[]={
 static const ud_ui_control_t ud_ui_lab[]={{"PITCH",16},{"SWEEP",17},{"BODY",18},{"SNAP",19},{"NOISE",20},{"TONE",21},{"DRIVE",22},{"WIRES",23},{"WEIGHT",24},{"METAL",25}};
 static const ud_ui_control_t ud_ui_ac[]={{"TUNE",16},{"DAMP",17},{"BODY",18},{"HIT",19},{"WIRES",20},{"BRIGHT",21},{"METAL",22},{"RING",23}};
 static const ud_ui_control_t ud_ui_ind[]={{"GRAIN",16},{"DECAY",17},{"WEIGHT",18},{"STRIKE",19},{"MOTION",20},{"AIR",21},{"CRUNCH",22},{"TAIL",23}};
+static const ud_ui_control_t ud_ui_classic[]={{"TUNE",16},{"DECAY",17},{"ATTACK",18},{"TONE",19},{"BODY",20},{"SNAP",21},{"DRIVE",22},{"GRAIN",23}};
 static const ud_ui_control_t *ud_ui_fields(uint32_t *count)
 {
     *count=4;
@@ -56,7 +64,7 @@ static const ud_ui_control_t *ud_ui_fields(uint32_t *count)
     case UDUI_EDIT:switch(ud_ui_model()){
         case 0:*count=sizeof ud_ui_x/sizeof *ud_ui_x;return ud_ui_x;
         case 1:*count=sizeof ud_ui_lab/sizeof *ud_ui_lab;return ud_ui_lab;
-        case 2:return *count=8,ud_ui_ac;default:return *count=8,ud_ui_ind;
+        case 2:return *count=8,ud_ui_ac;case 3:return *count=8,ud_ui_ind;default:return *count=8,ud_ui_classic;
     }
     default:*count=0;return ud_ui_map;
     }
@@ -64,9 +72,9 @@ static const ud_ui_control_t *ud_ui_fields(uint32_t *count)
 static void ud_ui_change(uint32_t f,int32_t delta)
 {
     int32_t old=ud_get_track(&ud_device,udg_track,ud_ui_pad,ud_ui_layer,f),v=old+delta;
-    if(f==2)v=ud_ui_models[clamp((int32_t)ud_ui_model()+delta,0,3)];
+    if(f==2)v=ud_ui_models[clamp((int32_t)ud_ui_model()+delta,0,UD_UI_MODELS-1)];
     if(f==1||f==11)v=clamp(v,0,1);
-    if(f==3)v=clamp(v,0,ud_ui_model()==1?9:11);
+    if(f==3)v=clamp(v,0,ud_kind_count(ud_ui_models[ud_ui_model()])-1);
     uint32_t lock=irq_save();ud_set_track(&ud_device,udg_track,ud_ui_pad,ud_ui_layer,f,v);irq_restore(lock);
     if(f==2)ud_ui_sub=0;
     ud_ui_dirty=1;
@@ -505,7 +513,7 @@ static const char *ud_ui_value(char *b,uint32_t field,int32_t v)
 {
     if(field==1||field==11)return v?"ON":"OFF";
     if(field==2)return ud_ui_model_names[ud_ui_model()];
-    if(field==3)return ud_ui_sounds[ud_ui_model()][clamp(v,0,11)];
+    if(field==3)return ud_ui_sounds[ud_ui_model()][clamp(v,0,ud_kind_count(ud_ui_models[ud_ui_model()])-1)];
     if(field==8){static const char *const s[]={"LINEAR","SOFT","HARD","FIXED"};return s[clamp(v,0,3)];}
     fmt_int(b,v);if(field>=12&&field<=15)str_cpy(b+str_len(b),"%",2);
     return b;

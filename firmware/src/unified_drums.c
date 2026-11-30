@@ -21,6 +21,14 @@ static int ud_write_allowed(uint32_t off,uint32_t n)
     return ud_layout_ready&&(ud_range(off,n,0xDA000u,0xDC000u)||ud_range(off,n,0xFC000u,0xFE000u));
 }
 #endif
+#ifndef UD_CLASSIC
+#define UD_CLASSIC 0
+#endif
+#if UD_CLASSIC
+#include "classic/classic_api.h"
+#endif
+static int ud_is_classic(uint32_t model){return UD_CLASSIC&&(model==21u||model==22u);}
+static uint32_t ud_kind_count(uint32_t model){return ud_is_classic(model)?16u:model==ENGI_DRUMLAB?DLAB_KIND_COUNT:12u;}
 #define UD_PADS 16u
 #define UD_LAYERS 2u
 #define UD_TRACKS 4u
@@ -31,6 +39,7 @@ _Static_assert(UD_VOICES>=12u&&UD_VOICES+UD_FADE_VOICES<=32u,"voice partition ma
 typedef union {
     struct { dx_lane_t patch; uint8_t morph,tune,tone,decay,noise,fm,fold,layer,colour,hands; } x;
     dlab_patch_t lab;
+    uint8_t classic[8];
     struct { uint8_t patch[8],origin[8]; } noise;
 } ud_patch_t;
 typedef struct {
@@ -48,7 +57,11 @@ typedef struct {
     ud_pad_t pad[UD_PADS];
 } ud_kit_t;
 typedef struct {
-    drum_voice_state_t state;
+    union {drum_voice_state_t legacy;
+#if UD_CLASSIC
+        ud_classic_state_t classic;
+#endif
+    } state;
     ud_layer_t cfg; /* sounding notes retain their own settings on edit */
     uint32_t age,wait;
     uint8_t active,started,pad,layer,velocity,fade,source,channel;
@@ -86,6 +99,9 @@ static void ud_layer_init(ud_layer_t *l,uint32_t model,uint32_t kind)
         const preset_t *p=model==ENGI_DRUMAC?AC_PRESETS:IND_PRESETS;
         for(uint32_t i=0;i<8;++i)l->patch.noise.patch[i]=l->patch.noise.origin[i]=(uint8_t)p[0].e[i];
         if(model==ENGI_DRUMAC&&l->kind==AC_SNARE)l->patch.noise.patch[4]=l->patch.noise.origin[4]=43;
+    }else if(ud_is_classic(model)){
+        static const uint8_t defaults[8]={64,64,0,64,64,64,0,0};
+        l->kind=(uint8_t)(kind%16u);memcpy(l->patch.classic,defaults,8);
     }else l->enabled=0;
 }
 static ud_kit_t *ud_track_kit(ud_machine_t *d,uint32_t t){return t?&d->extra[t-1]:&d->kit;}
@@ -93,7 +109,7 @@ static void ud_init_kit(ud_kit_t *kit,uint32_t model)
 {
     for(uint32_t p=0;p<UD_PADS;++p){
         kit->pad[p].enabled=1;kit->pad[p].note=(uint8_t)(36+p);
-        ud_layer_init(&kit->pad[p].layer[0],model,p%12u);
+        ud_layer_init(&kit->pad[p].layer[0],model,p%ud_kind_count(model));
         ud_layer_init(&kit->pad[p].layer[1],ENGI_DRUMLAB,DLAB_KICK);
         kit->pad[p].layer[1].enabled=0;
     }
@@ -128,22 +144,26 @@ static void ud_start(ud_voice_t *v)
     uint32_t seed=0x13579BDFu^(v->age*0x9e3779b9u);
     v->started=1;
     switch(l->model){
-    case ENGI_DRUM: v->state.dx.x.rng=(int32_t)seed;dx_trigger(&v->state.dx.x);break;
+    case ENGI_DRUM: v->state.legacy.dx.x.rng=(int32_t)seed;dx_trigger(&v->state.legacy.dx.x);break;
     case ENGI_DRUMLAB:{
         dlab_patch_t p=l->patch.lab;p.kind=l->kind;
-        dlab_trigger(&v->state.lab,&p,seed);
+        dlab_trigger(&v->state.legacy.lab,&p,seed);
         int32_t note=(24+(int32_t)p.pitch*60/127)*16+v->pitch16;
-        v->state.lab.base_inc=pitch_inc((uint32_t)clamp(note,0,127*16));
+        v->state.legacy.lab.base_inc=pitch_inc((uint32_t)clamp(note,0,127*16));
         break;
     }
     case ENGI_DRUMAC:
-        v->state.ac.voice.kind=l->kind;v->state.ac.voice.seed=seed?seed:1;
-        v->state.ac.voice.body=v->state.ac.voice.transient=1<<24;
-        v->state.ac.voice.active=1;break;
+        v->state.legacy.ac.voice.kind=l->kind;v->state.legacy.ac.voice.seed=seed?seed:1;
+        v->state.legacy.ac.voice.body=v->state.legacy.ac.voice.transient=1<<24;
+        v->state.legacy.ac.voice.active=1;break;
     case ENGI_DRUMIND:
-        v->state.ind.kind=l->kind;v->state.ind.rng=seed?seed:1;
-        v->state.ind.amp=v->state.ind.hit=1<<24;
-        v->state.ind.active=1;break;
+        v->state.legacy.ind.kind=l->kind;v->state.legacy.ind.rng=seed?seed:1;
+        v->state.legacy.ind.amp=v->state.legacy.ind.hit=1<<24;
+        v->state.legacy.ind.active=1;break;
+ #if UD_CLASSIC
+    case UD_CLASSIC_808:ud_classic_start8(&v->state.classic,l->kind,v->velocity,seed,l->patch.classic,v->pitch16);break;
+    case UD_CLASSIC_909:ud_classic_start9(&v->state.classic,l->kind,v->velocity,seed,l->patch.classic,v->pitch16);break;
+ #endif
     default:v->active=0;break;
     }
 }
@@ -203,7 +223,7 @@ static int ud_layer_accepts(const ud_layer_t *l,uint32_t velocity)
 {
     return l->enabled&&velocity>=l->vmin&&velocity<=l->vmax&&l->level&&
         ((l->model==ENGI_DRUM&&l->kind<12)||(l->model==ENGI_DRUMLAB&&l->kind<DLAB_KIND_COUNT)||
-        ((l->model==ENGI_DRUMAC||l->model==ENGI_DRUMIND)&&l->kind<12));
+        ((l->model==ENGI_DRUMAC||l->model==ENGI_DRUMIND)&&l->kind<12)||(ud_is_classic(l->model)&&l->kind<16));
 }
 static int ud_pad_accepts(const ud_pad_t *p,uint32_t velocity)
 {return p->enabled&&(ud_layer_accepts(&p->layer[0],velocity)||ud_layer_accepts(&p->layer[1],velocity));}
@@ -347,33 +367,37 @@ static uint32_t ud_render_range(ud_machine_t *d,int32_t *left,int32_t *right,
         int32_t kit[8]={0},origin[8];
         switch(l->model){
         case ENGI_DRUM:
-            dx_run_core(&l->patch.x.patch,l->kind,&v->state.dx.x,l->patch.x.morph,
+            dx_run_core(&l->patch.x.patch,l->kind,&v->state.legacy.dx.x,l->patch.x.morph,
               v->pitch16+((int32_t)l->patch.x.tune-64)*3,
               (int32_t)l->patch.x.decay-64,(int32_t)l->patch.x.tone-64,
               (int32_t)l->patch.x.noise-64,l->patch.x.fold,l->patch.x.fm,y,CTL,
               l->patch.x.layer,l->patch.x.colour,l->patch.x.hands);
-            v->active=v->state.dx.x.live||v->state.dx.x.trig;break;
+            v->active=v->state.legacy.dx.x.live||v->state.legacy.dx.x.trig;break;
         case ENGI_DRUMLAB:{
             dlab_patch_t p=l->patch.lab;p.kind=l->kind;
-            if(p.kind==DLAB_HEAVY_SNARE)dlab_run_heavy_snare(&v->state.lab,&p,y,CTL);
-            else if(p.kind==DLAB_KICK||p.kind==DLAB_SNARE)dlab_run(&v->state.lab,&p,y,CTL);
-            else dlab_run_extra(&v->state.lab,&p,y,CTL);
-            v->active=v->state.lab.active;break;
+            if(p.kind==DLAB_HEAVY_SNARE)dlab_run_heavy_snare(&v->state.legacy.lab,&p,y,CTL);
+            else if(p.kind==DLAB_KICK||p.kind==DLAB_SNARE)dlab_run(&v->state.legacy.lab,&p,y,CTL);
+            else dlab_run_extra(&v->state.legacy.lab,&p,y,CTL);
+            v->active=v->state.legacy.lab.active;break;
         }
         case ENGI_DRUMAC:
             for(uint32_t f=0;f<8;++f)origin[f]=l->patch.noise.origin[f];
-            ac_render_core(&v->state.ac.voice,v->state.ac.plate,l->patch.noise.patch,
+            ac_render_core(&v->state.legacy.ac.voice,v->state.legacy.ac.plate,l->patch.noise.patch,
                 origin,kit,ud_ratio(v->pitch16),v->pitch16/16,32768,0,0,0,y,CTL,&m);
-            v->active=v->state.ac.voice.active;break;
+            v->active=v->state.legacy.ac.voice.active;break;
         case ENGI_DRUMIND:
             for(uint32_t f=0;f<8;++f)origin[f]=l->patch.noise.origin[f];
-            ind_render_core(&v->state.ind,l->patch.noise.patch,origin,kit,
+            ind_render_core(&v->state.legacy.ind,l->patch.noise.patch,origin,kit,
                 ud_ratio(v->pitch16),32768,0,0,0,y,CTL,&m);
-            v->active=v->state.ind.active;break;
+            v->active=v->state.legacy.ind.active;break;
+ #if UD_CLASSIC
+        case UD_CLASSIC_808:v->active=ud_classic_render8(&v->state.classic,y,CTL);break;
+        case UD_CLASSIC_909:v->active=ud_classic_render9(&v->state.classic,y,CTL);break;
+ #endif
         default:v->active=0;break;
         }
         int32_t level=clamp(l->level,0,127),pan=clamp(l->pan,-64,64);
-        int32_t gain=level*level*v->velocity;
+        int32_t gain=level*level*(ud_is_classic(l->model)?127:v->velocity); /* classic source already implements velocity */
         uint32_t dist=l->fx[3],cs=l->fx[0],ds=l->fx[1],rs=l->fx[2];
         if(d->multi){
             const udg_track_t *r=&d->tracks[v->track];
@@ -417,13 +441,14 @@ static uint32_t ud_split_mask(const ud_machine_t *d,uint32_t fx_cost)
     uint32_t weights[UD_VOICES+UD_FADE_VOICES],mask=0,c0=0,c1=fx_cost;
     for(uint32_t k=0;k<UD_VOICES+UD_FADE_VOICES;++k){
         const ud_voice_t *v=k<UD_VOICES?&d->voice[k]:&d->tail[k-UD_VOICES];
-        weights[k]=(!v->active||(!v->started&&v->wait))?0:
-            (v->cfg.model==ENGI_DRUMAC?4u:v->cfg.model==ENGI_DRUMIND?3u:2u)
+        /* Pending classic onsets use core 0's shared setup workspace, never core 1. */
+        weights[k]=(!v->active||(!v->started&&(v->wait||ud_is_classic(v->cfg.model))))?0:
+            (ud_is_classic(v->cfg.model)?5u:v->cfg.model==ENGI_DRUMAC?4u:v->cfg.model==ENGI_DRUMIND?3u:2u)
             +(v->cfg.fx[3]!=0||(d->multi&&d->tracks[v->track].fx[0]!=0));
     }
     /* Five possible costs; bounded passes preserve the previous descending
      * weight / ascending index tie order without repeated maximum searches. */
-    for(uint32_t w=5;w;--w)for(uint32_t k=0;k<UD_VOICES+UD_FADE_VOICES;++k)if(weights[k]==w){
+    for(uint32_t w=6;w;--w)for(uint32_t k=0;k<UD_VOICES+UD_FADE_VOICES;++k)if(weights[k]==w){
         if(c1<c0){mask|=1u<<k;c1+=w;}else c0+=w;
     }
     return mask;
@@ -446,10 +471,10 @@ static uint32_t ud_set_track(ud_machine_t *d,uint32_t track,uint32_t pad,uint32_
     case 0:p->note=(uint8_t)clamp(value,0,127);break;
     case 1:l->enabled=value!=0;break;
     case 2:
-        if(value!=ENGI_DRUM&&value!=ENGI_DRUMLAB&&value!=ENGI_DRUMAC&&value!=ENGI_DRUMIND)return 1;
+        if(value!=ENGI_DRUM&&value!=ENGI_DRUMLAB&&value!=ENGI_DRUMAC&&value!=ENGI_DRUMIND&&!ud_is_classic(value))return 1;
         {ud_layer_t n;ud_layer_init(&n,(uint32_t)value,0);l->model=n.model;l->kind=n.kind;l->patch=n.patch;}break;
     case 3:
-        if(value<0||value>=(l->model==ENGI_DRUMLAB?DLAB_KIND_COUNT:12))return 1;
+        if(value<0||(uint32_t)value>=ud_kind_count(l->model))return 1;
         {ud_layer_t n;ud_layer_init(&n,l->model,(uint32_t)value);l->kind=n.kind;l->patch=n.patch;}break;
     case 4:l->level=(uint8_t)clamp(value,0,127);break;
     case 5:l->pan=(int8_t)clamp(value,-64,64);break;
@@ -467,6 +492,7 @@ static uint32_t ud_set_track(ud_machine_t *d,uint32_t track,uint32_t pad,uint32_
         uint32_t i=field-16;
         if(l->model==ENGI_DRUMLAB&&i<10)((uint8_t *)&l->patch.lab)[i+1]=(uint8_t)clamp(value,0,127);
         else if((l->model==ENGI_DRUMAC||l->model==ENGI_DRUMIND)&&i<8)l->patch.noise.patch[i]=(uint8_t)clamp(value,0,127);
+        else if(ud_is_classic(l->model)&&i<8)l->patch.classic[i]=(uint8_t)clamp(value,0,127);
         else if(l->model==ENGI_DRUM){
             uint8_t *x=&l->patch.x.patch.mode;
             if(i<7)((uint8_t *)&l->patch.x)[sizeof(dx_lane_t)+i]=(uint8_t)clamp(value,0,127);
@@ -504,6 +530,7 @@ static int32_t ud_get_track(const ud_machine_t *d,uint32_t track,uint32_t pad,ui
     uint32_t i=field-16;
     if(l->model==ENGI_DRUMLAB&&i<10)return ((const uint8_t *)&l->patch.lab)[i+1];
     if((l->model==ENGI_DRUMAC||l->model==ENGI_DRUMIND)&&i<8)return l->patch.noise.patch[i];
+    if(ud_is_classic(l->model)&&i<8)return l->patch.classic[i];
     if(l->model!=ENGI_DRUM)return -1;
     if(i<7)return ((const uint8_t *)&l->patch.x)[sizeof(dx_lane_t)+i];
     if(i==7)return l->patch.x.layer;
@@ -562,6 +589,10 @@ static int ud_layer_valid(const ud_layer_t *l)
     }else if(l->model==ENGI_DRUMAC||l->model==ENGI_DRUMIND){
         if(l->kind>=12)return 0;
         for(uint32_t i=0;i<8;++i)if(l->patch.noise.patch[i]>127||l->patch.noise.origin[i]>127)return 0;
+    }else if(ud_is_classic(l->model)){
+        if(l->kind>=16)return 0;
+        for(uint32_t i=0;i<8;++i)if(l->patch.classic[i]>127)return 0;
+        for(uint32_t i=8;i<sizeof l->patch;++i)if(((const uint8_t *)&l->patch)[i])return 0;
     }else return 0;
     return 1;
 }

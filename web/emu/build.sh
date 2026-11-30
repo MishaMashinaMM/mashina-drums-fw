@@ -28,6 +28,12 @@ else
     [ -z "${EMU_VERSION:-}" ] || VERSION="$EMU_VERSION"
 fi
 mkdir -p build/emu/fonts
+CLASSIC_FLAGS=""
+CLASSIC_SOURCES=""
+if [ "${UD_CLASSIC:-0}" = 1 ]; then
+    CLASSIC_FLAGS="-DUD_CLASSIC=1 -fno-strict-aliasing -Ibuild/upstream-x0x/firmware/src/dsp -Ibuild/classic-gen -Ifirmware/src/classic"
+    CLASSIC_SOURCES="firmware/src/classic/classic808_hit.c firmware/src/classic/classic909_hit.c"
+fi
 # shellcheck disable=SC2086
 emcc ${EMU_OPT:--O2} -ffp-contract=off -std=gnu99 -w ${EMU_CFLAGS:-} \
     "-DFELUCCA_NO_SEQUENCER=${FELUCCA_NO_SEQUENCER:-1}" \
@@ -38,7 +44,7 @@ emcc ${EMU_OPT:--O2} -ffp-contract=off -std=gnu99 -w ${EMU_CFLAGS:-} \
     "-DMASHINA_EMU_BLE=${MASHINA_EMU_BLE:-0}" \
     "-DFELUCCA_VERSION=\"$VERSION\"" -Ibuild/gen -Ifirmware/src \
     --no-entry -sSTANDALONE_WASM -sSTACK_SIZE=1048576 -sINITIAL_MEMORY=33554432 -sFILESYSTEM=0 \
-    -o build/emu/felucca.wasm web/emu/felucca_web.c
+    $CLASSIC_FLAGS -o build/emu/felucca.wasm web/emu/felucca_web.c $CLASSIC_SOURCES
 [ "${EMU_PREVIEW:-1}" = 0 ] && PREVIEW='' || PREVIEW=' (preview)'
 # Ship the navigation and translation assets with the isolated artifact.
 # Installed Pages sites may have these in the parent folder; downloaded
@@ -51,7 +57,8 @@ sed -e "s/@VERSION@/$VERSION/g" -e "s/@PREVIEW@/$PREVIEW/g" -e "s/@LIBRARY_SLOTS
     -e "s/@FACTORY_STORE_SUFFIX@/${EMU_STORE_SUFFIX:-}/g" \
     web/emu/index.html > build/emu/index.html
 cp web/mashina-nav.css web/mashina-nav.js web/mashina-emu-locale.js build/emu/
-cp web/emu/unified.html web/emu/unified-worklet.js build/emu/
+sed "s/@CLASSIC@/${UD_CLASSIC:-0}/g" web/emu/unified.html > build/emu/unified.html
+cp web/emu/unified-worklet.js build/emu/
 cp web/emu/worklet.js web/emu/emulator-flash-backup.mjs web/emu/stems.js web/emu/sample-bank.js web/fm1backup.js build/emu/
 cp web/factory-voices.json web/factory-samples.json build/emu/
 cp web/emu/fonts/DotGothic16-subset.woff web/emu/fonts/OFL.txt build/emu/fonts/

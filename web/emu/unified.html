@@ -22,6 +22,8 @@ const kinds=[
 ["Kick","Snare","Heavy snare","Clap","Closed hat","Open hat","Tom","Metal","Crash","Noise tom"],
 ["Kick","Snare","Crash","Closed hat","Open hat","Floor tom","Low tom","Mid tom","High tom","Clap","Ride bell","Ride splash"],
 ["Clang","Anvil","Metal","Scrape","Whistle","Screech","Buzz","Lightning","Engine","Whoosh","Motor","Explosion"]];
+// Enabled by build.sh only for the six-engine emulator.
+if("@CLASSIC@"==="1"){models.push(21,22);names.push("DRUM-808","DRUM-909");kinds.push(["Kick","Snare","Low tom","Mid tom","High tom","Low conga","Mid conga","High conga","Rim","Claves","Maracas","Clap","Cowbell","Closed hat","Open hat","Cymbal"],["Kick","Snare","Low tom","Mid tom","High tom","Rim","Clap","Closed hat","Open hat","Crash","Ride","Boom kick","Bright snare","Pedal hat","Ride bell","Splash"]);}
 let ctx,node,ready=false,selected=0;
 let requestToken=0;
 const patchFields={
@@ -31,6 +33,7 @@ const patchFields={
  15:["Pitch","Sweep","Body","Snap","Noise","Tone","Drive","Wires","Weight","Metal"].map((n,i)=>[16+i,n,127]),
  19:["Tune","Damp","Body","Hit","Wires","Bright","Metal","Ring"].map((n,i)=>[16+i,n,127]),
  20:["Grain","Decay","Weight","Strike","Motion","Air","Crunch","Tail"].map((n,i)=>[16+i,n,127])};
+for(const m of [21,22])patchFields[m]=["Tune","Decay","Attack","Tone","Body","Snap","Drive","Grain"].map((n,i)=>[16+i,n,127]);
 const openPatch=[false,false];
 function requestPatch(j){if(!ready)return;
  const el=document.getElementById("patch-"+j);if(!el)return;

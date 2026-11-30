@@ -5,9 +5,11 @@
 #include <stddef.h>
 /* Target libc already provides these; no SDK C-library headers required. */
 void *memset(void *, int, size_t);
-int strcmp(const char *, const char *);
+static int classic_cmp(const char *a,const char *b){while(*a&&*a==*b){a++;b++;}return (unsigned char)*a-(unsigned char)*b;}
+#define strcmp classic_cmp
 #define X0X_DRUM_TABLES_DEFINE
 #include "classic_hit.h"
+#include "classic_api.h"
 #include "drum909.c"
 #include "classic_edit.h"
 static const uint8_t c9_base[C9_COUNT]={DR_BD,DR_SD,DR_LT,DR_MT,DR_HT,DR_RS,DR_CP,DR_CH,DR_OH,DR_CR,DR_RD,DR_BD,DR_SD,DR_CH,DR_RD,DR_CR};
@@ -125,7 +127,7 @@ static void c9_pot(drum909_t *d,int voice,const char *name,int value)
 {
     for(int i=0;i<drum909_nparams(voice);++i)if(!strcmp(drum909_param(voice,i)->name,name))drum909_set(d,voice,i,value);
 }
-static void classic9_start_impl(classic9_hit_t *h,classic_setup_t *scratch,unsigned kind,unsigned vel,uint32_t seed,const int8_t *pots,unsigned n,const uint8_t *edit)
+static void classic9_start_impl(classic9_hit_t *h,classic_setup_t *scratch,unsigned kind,unsigned vel,uint32_t seed,const int8_t *pots,unsigned n,const uint8_t *edit,int32_t pitch16)
 {
     memset(h,0,sizeof *h);if(kind>=C9_COUNT||!vel)return;
     drum909_t *d=&scratch->nine;unsigned v=c9_base[kind];
@@ -148,32 +150,32 @@ static void classic9_start_impl(classic9_hit_t *h,classic_setup_t *scratch,unsig
     }
     float tune=1.0f,decay=1.0f;
     if(edit){
-        tune=ce_ratio(edit[CE_TUNE],1.0f);
+        tune=fm_exp2f(ce_limit(ce_bip(edit[CE_TUNE])+(float)pitch16/192.0f,-4.0f,4.0f));
         decay=ce_ratio(edit[CE_DECAY],2.0f);
         float snap=ce_bip(edit[CE_SNAP]);
         if(v<=DR_HT){
             d9_bt_t *b=&d->bt[v];
-            if(v!=DR_BD&&edit[CE_TUNE]!=64)b->tune*=tune;
+            if(v!=DR_BD&&(edit[CE_TUNE]!=64||pitch16))b->tune=ce_limit(b->tune*tune,10.0f,4000.0f);
             if(edit[CE_DECAY]!=64){b->decay=ce_limit(b->decay*decay,10.0f,6000.0f);if(v==DR_SD)b->noise_decay=ce_limit(b->noise_decay*decay,20.0f,6000.0f);}
             if(edit[CE_SNAP]!=64){
                 if(v==DR_SD)b->snappy=ce_limit(b->snappy+snap*0.75f,0.0f,1.5f);
                 else b->attack=ce_limit(b->attack+snap*0.7f,0.0f,1.0f);
             }
         }else if(v==DR_RS){
-            if(edit[CE_TUNE]!=64){d->rim.tune*=tune;d->rim.tune2=d->rim.tune*2.286f;d9_rim_retune(&d->rim);}
+            if((edit[CE_TUNE]!=64||pitch16)){d->rim.tune=ce_limit(d->rim.tune*tune,20.0f,3500.0f);d->rim.tune2=d->rim.tune*2.286f;d9_rim_retune(&d->rim);}
         }else if(v==DR_CP){
-            if(edit[CE_TUNE]!=64){d->clap.tune*=tune;d9_clap_retune(&d->clap);}
+            if((edit[CE_TUNE]!=64||pitch16)){d->clap.tune=ce_limit(d->clap.tune*tune,80.0f,8000.0f);d9_clap_retune(&d->clap);}
             if(edit[CE_DECAY]!=64)d->clap.tail_decay=ce_limit(d->clap.tail_decay*decay,20.0f,4000.0f);
             if(edit[CE_SNAP]!=64)d->clap.spread=12.0f+snap*8.0f;
         }else{
             d9_smp_t *s=&d->smp[v-DR_CH];
-            if(edit[CE_TUNE]!=64){s->pitch=ce_limit(s->pitch*tune,0.125f,8.0f);d9_smp_rate(s);}
+            if((edit[CE_TUNE]!=64||pitch16)){s->pitch=ce_limit(s->pitch*tune,0.125f,8.0f);d9_smp_rate(s);}
             if(edit[CE_DECAY]!=64)s->decay=ce_limit(s->decay*decay,5.0f,6000.0f);
         }
         ce_init(&h->edit,edit);
     }
     drum909_trigger(d,v,(float)(vel>127?127:vel)/127.0f);
-    if(edit&&v==DR_BD&&edit[CE_TUNE]!=64){d->bt[v].bd_base*=tune;d->bt[v].bd_df*=tune;}
+    if(edit&&v==DR_BD&&(edit[CE_TUNE]!=64||pitch16)){d->bt[v].bd_base*=tune;d->bt[v].bd_df*=tune;}
     if(edit&&v==DR_RS&&edit[CE_DECAY]!=64){
         d9_rim_t *r=&d->rim;r->decay=200.0f*decay;d9_env_set(&r->amp,1.0f);
         d9_env_exp(&r->amp,0.00001f,r->decay*D9_MS);r->mute=d9_ceil((r->decay+20.0f)*D9_MS);
@@ -186,8 +188,8 @@ static void classic9_start_impl(classic9_hit_t *h,classic_setup_t *scratch,unsig
     default:h->v.smp=d->smp[v-DR_CH];break;
     }
 }
-void classic9_start(classic9_hit_t *h,classic_setup_t *s,unsigned k,unsigned v,uint32_t seed,const int8_t *p,unsigned n){classic9_start_impl(h,s,k,v,seed,p,n,0);}
-void classic9_start_edit(classic9_hit_t *h,classic_setup_t *s,unsigned k,unsigned v,uint32_t seed,const uint8_t *p){classic9_start_impl(h,s,k,v,seed,0,0,p);}
+void classic9_start(classic9_hit_t *h,classic_setup_t *s,unsigned k,unsigned v,uint32_t seed,const int8_t *p,unsigned n){classic9_start_impl(h,s,k,v,seed,p,n,0,0);}
+void classic9_start_edit(classic9_hit_t *h,classic_setup_t *s,unsigned k,unsigned v,uint32_t seed,const uint8_t *p){classic9_start_impl(h,s,k,v,seed,0,0,p,0);}
 int classic9_render(classic9_hit_t *h,float *out,unsigned n)
 {
     if(n>CLASSIC_BLOCK)n=CLASSIC_BLOCK;
@@ -212,4 +214,17 @@ int classic9_render(classic9_hit_t *h,float *out,unsigned n)
     }
     ce_process(&h->edit,out,n);
     return h->active;
+}
+
+_Static_assert(sizeof(classic9_hit_t)<=sizeof(ud_classic_state_t),"classic state capacity");
+_Static_assert(_Alignof(classic9_hit_t)<=_Alignof(ud_classic_state_t),"classic state alignment");
+classic_setup_t ud_classic_scratch __attribute__((section(".pool")));
+void ud_classic_start9(void *state,unsigned kind,unsigned velocity,uint32_t seed,const uint8_t *patch,int32_t pitch16){
+    classic9_start_impl((classic9_hit_t*)state,&ud_classic_scratch,kind,velocity,seed,0,0,patch,pitch16);
+}
+int ud_classic_render9(void *state,int32_t *out,unsigned n){
+    float buf[CLASSIC_BLOCK];if(n>CLASSIC_BLOCK)n=CLASSIC_BLOCK;
+    int live=classic9_render((classic9_hit_t*)state,buf,n);
+    for(unsigned i=0;i<n;++i)out[i]=(int32_t)(ce_limit(buf[i],-4.0f,4.0f)*9000.0f);
+    return live;
 }
