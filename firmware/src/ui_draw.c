@@ -2588,7 +2588,8 @@ static void draw_cc_macro_cell(uint32_t i, uint32_t row, uint32_t col)
         case 1u: fmt_int(b, (r[1] & 15u) + 1u); break;
         case 2u:
  #if FELUCCA_UNIFIED_DRUMS
-            if((engine&7)==6){value=ud_cm_label(engine,id);break;}
+            if((engine&7)==6){value="GLOBAL FX";break;}
+            if((engine&7)==7){if(id>=26){value="GLOBAL EQ";break;}b[0]='T';b[1]='1'+ti;b[2]=0;break;}
             b[0]='T';b[1]='1'+ti;b[2]=':';b[3]='P';fmt_int(b+4,((engine>>3)&15)+1);
             str_cpy(b+str_len(b),engine&128?"B":"A",2);break;
  #else

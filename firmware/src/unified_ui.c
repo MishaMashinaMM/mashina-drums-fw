@@ -97,7 +97,14 @@ static const param_desc_t *ud_fx_desc(uint32_t pg,uint32_t k,int16_t **vp){
     return 0;
 }
 /* REC destination byte: engine index (3 bits), pad (4), layer (1).
- * Engine index 6 denotes a shared FX parameter. */
+ * Engine index 6 denotes a shared FX parameter, 7 a GLO destination. */
+static int ud_cm_glo_range(uint32_t f,int32_t *lo,int32_t *hi){
+    *lo=0;*hi=100;
+    if(f==0)*hi=16;else if(f==1)*hi=127;else if(f==2){*lo=-64;*hi=64;}
+    else if(f==3){*lo=-36;*hi=36;}else if(f==4){*lo=-50;*hi=50;}else if(f==5)*hi=50;
+    else if(f>=26&&f<=28){*lo=-15;*hi=15;}else if(f==29)*hi=1;else if(f>=30)return 0;
+    return 1;
+}
 static int ud_cm_range(uint32_t model,uint32_t field,int32_t *lo,int32_t *hi){
     *lo=0;*hi=127;
     if(field==1||field==11)*hi=1;
@@ -130,6 +137,8 @@ static void ud_cm_capture(uint32_t target,uint32_t field){
     ud_cm_settle=1;ud_cm_settle_ms=fm1_ms;irq_restore(lock);ui.force=1;ud_ui_dirty=1;
 }
 static const char *ud_cm_label(uint32_t target,uint32_t field){
+    if((target&7)==7){static const char *const names[]={"MIDI RX","TRACK LEVEL","TRACK PAN","TRANSPOSE","FINE","TRACK OFFSET","CHORUS","DELAY","REVERB","DIST"};
+        if(field<10)return names[field];if(field<26)return "PAD MIXER LEVEL";if(field<30)return G_EQ_DESC[field-26].label;return "?";}
     if((target&7)==6){int16_t *vp;const param_desc_t *pd=ud_fx_desc(field/4,field%4,&vp);return pd?pd->label:"FX";}
     const ud_ui_control_t *groups[]={ud_ui_map,ud_ui_mix,ud_ui_vel,ud_ui_fx};
     for(uint32_t i=0;i<4;++i)for(uint32_t j=0;j<4;++j)if(groups[i][j].field==field)return groups[i][j].name;
@@ -141,6 +150,7 @@ static const char *ud_cm_label(uint32_t target,uint32_t field){
 static int ud_cm_compatible(const uint8_t *r){
     uint32_t m=r[2]&7,t=r[1]>>4,p=(r[2]>>3)&15,l=r[2]>>7;
     if(m==6){int16_t *v;return ud_fx_desc(r[3]/4,r[3]%4,&v)!=0;}
+    if(m==7){int32_t lo,hi;return t<UD_TRACKS&&ud_cm_glo_range(r[3],&lo,&hi);}
     return m<UD_UI_MODELS&&t<UD_TRACKS&&ud_get_track(&ud_device,t,p,l,2)==ud_ui_models[m];
 }
 static void ud_cm_fx_adjust(uint32_t previous){
@@ -159,6 +169,11 @@ static void ud_cm_receive(uint32_t ch,uint32_t cc,uint32_t value){
         if(m==6){int16_t *vp;const param_desc_t *pd=ud_fx_desc(r[3]/4,r[3]%4,&vp);
             if(!pd||!vp)continue;uint32_t prev=song.g[G_RTYPE];
             *vp=pd->min+((int32_t)out*(pd->max-pd->min)+63)/127;ud_cm_fx_adjust(prev);
+        }else if(m==7){
+            int32_t lo,hi;uint32_t f=r[3];if(!ud_cm_glo_range(f,&lo,&hi))continue;
+            int32_t v=lo+((int32_t)out*(hi-lo)+63)/127;udg_track_t *t=&udg_tracks[r[1]>>4];
+            if(f==0)t->rx=v;else if(f==1)t->level=v;else if(f==2)t->pan=v;else if(f==3)t->trn=v;else if(f==4)t->fine=v;else if(f==5)t->delay=v;
+            else if(f<10)t->fx[f-6]=v;else if(f<26)t->pad[f-10]=v;else if(f<29)global_eq_gain[f-26]=v;else global_eq_on=v;
         }else{
             int32_t lo,hi;if(!ud_cm_range(m,r[3],&lo,&hi))continue;
             ud_set_track(&ud_device,r[1]>>4,(r[2]>>3)&15,r[2]>>7,r[3],lo+((int32_t)out*(hi-lo)+63)/127);
@@ -234,6 +249,14 @@ static void udg_input(void)
     udg_track_t *t=&udg_tracks[udg_track];
     for(uint32_t k=0;k<4;++k){
         d=panel_enc(EN_K1+k);if(!d)continue;
+        if(cm_wait==2){uint32_t f=255;
+            if(udg_page==UDG_MIX&&k<3)f=k;
+            else if(udg_page==UDG_PADS)f=10+udg_group*4+k;
+            else if(udg_page==UDG_TUNE&&k<3)f=3+k;
+            else if(udg_page==UDG_SEND)f=6+k;
+            else if(udg_page==UDG_EQ)f=26+k;
+            if(f!=255){ud_cm_capture(7,f);break;}continue;
+        }
         uint32_t lock=irq_save();
         switch(udg_page){
         case UDG_MIX:
@@ -773,7 +796,7 @@ static void ud_ui_save_draw(void){
         for(uint32_t k=0;k<16;++k){uint32_t x=8+(k%8)*28,y=109+(k/8)*24;uint16_t c=k==ud_ui_name_pos?T_VALUE:RGB(45,45,45);b[0]=ud_ui_name[k];b[1]=0;lcd_fill(x,y,26,22,c);draw_text_line(x,y+3,26,&AF_M,b,k==ud_ui_name_pos?T_INK:T_TEXT,c,1);}
         draw_text_line(8,167,224,&AF_X,"SELECT: CURSOR / K1-4: CHAR",T_TEXT,RGB(30,30,30),1);
         draw_text_line(8,184,224,&AF_X,"OCT+ OK / OCT- CANCEL",T_TEXT,RGB(30,30,30),1);
-    }else if(ud_ui_allow||ud_store_status||ud_ui_meta_scan<24){
+    }else if(ud_ui_allow||ud_store_status||ud_ui_meta_scan<26){
         const char *msg=ud_ui_allow?"CONFIRM: OCT+ / OCT- CANCEL":ud_store_status?states[ud_store_status<18?ud_store_status:7]:"READING LIBRARY";
         if(ud_store_bad_track&&!ud_ui_allow){b[0]='T';b[1]='0'+ud_store_bad_track;b[2]=':';b[3]=' ';str_cpy(b+4,ud_store_status==17?"KIT DIFFERS FROM SLOT":ud_store_status==10?"ASSIGN KIT FIRST":"KIT ERROR",sizeof b-4);msg=b;}
         draw_text_line(2,208,236,&AF_X,msg,T_VALUE,T_BG,1);

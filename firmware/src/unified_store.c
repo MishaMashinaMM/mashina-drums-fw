@@ -116,6 +116,7 @@ static int uds_cm_valid(const uint8_t *p){
         if(i>=p[0]){for(uint32_t j=0;j<CM_ROW_SIZE;++j)if(r[j])return 0;continue;}
         if(r[0]>127||!ml_free_cc(r[0])||(r[1]>>4)>=UD_TRACKS||r[4]>7||r[5]>127||r[6]>127)return 0;
         uint32_t m=r[2]&7;if(m==6){int16_t *v;if(r[2]!=6||!ud_fx_desc(r[3]/4,r[3]%4,&v))return 0;}
+        else if(m==7){int32_t lo,hi;if(r[2]!=7||!ud_cm_glo_range(r[3],&lo,&hi))return 0;}
         else{int32_t lo,hi;if(!ud_cm_range(m,r[3],&lo,&hi))return 0;}
     }
     for(uint32_t i=1+CM_N*CM_ROW_SIZE;i<UDS_CM_BYTES;++i)if(p[i])return 0;

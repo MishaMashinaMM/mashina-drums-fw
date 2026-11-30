@@ -299,3 +299,48 @@ assert.equal(e.web_ud_ui_state(6),0);
 e.web_enc(0,1);run(20);assert.equal(e.web_ud_ui_state(6),1);
 assert.equal(e.web_ud_ui_state(3),0);assert.equal(e.web_ud_ui_state(4),1);
 console.log('PASS: shared EDIT matrix and encoders, all six engines and 69 controls, disabled layers and page bounds');
+
+ // REC: original capture and range/toggle/reverse/on-off workflows on real MIDI queue.
+e=await boot();run(900);button(1);
+e.web_ud_track_set(0,0,0,2,21);
+button(11);assert.equal(e.web_ud_macro_state(1),1);
+button(13);assert.equal(e.web_ud_macro_state(2),1);
+// CC 3 is unreserved, capture channel 2 over USB.
+e.web_ud_device_midi(1,0xb1,3,37);run(20);assert.equal(e.web_ud_macro_state(2),2);assert.equal(e.web_ud_macro_state(1),0);
+button(4);e.web_enc(3,1);run(100);assert.equal(e.web_ud_macro_state(0),1);assert.equal(e.web_ud_macro_state(1),1);
+const macros=()=>new Uint8Array(e.memory.buffer,e.web_ud_macro_rows(),224).slice();
+assert.deepEqual(Array.from(macros().slice(0,7)),[3,1,4,16,4,0,127]);
+const dest=()=>e.web_ud_track_get(0,0,0,16);
+e.web_ud_device_midi(2,0xb1,3,97);run(20);assert.equal(dest(),97);
+e.web_ud_device_midi(3,0xb0,3,11);run(20);assert.equal(dest(),97);
+e.web_ud_device_midi(4,0xb1,3,23);run(20);assert.equal(dest(),23);
+// Endpoints 20/100, range then toggle+reverse, enable and disable.
+e.web_enc(4,20);run(20);e.web_enc(5,-27);run(20);
+assert.equal(macros()[5],20);assert.equal(macros()[6],100);
+e.web_ud_device_midi(1,0xb1,3,127);run(20);assert.equal(dest(),100);
+e.web_enc(3,1);run(20);e.web_enc(6,1);run(20);
+e.web_ud_device_midi(1,0xb1,3,10);run(20);assert.equal(dest(),100);
+e.web_ud_device_midi(1,0xb1,3,100);run(20);assert.equal(dest(),20);
+e.web_enc(1,-1);run(20);e.web_ud_device_midi(1,0xb1,3,0);run(20);assert.equal(dest(),20);
+e.web_enc(1,1);run(20);e.web_ud_device_midi(1,0xb1,3,0);run(20);assert.equal(dest(),100);
+e.web_ud_track_set(0,0,0,2,22);const different=dest();
+e.web_ud_device_midi(1,0xb1,3,100);run(20);assert.equal(dest(),different);
+e.web_ud_track_set(0,0,0,2,21);
+e.web_ud_device_midi(1,0xb1,3,0);run(20);assert.equal(dest(),100);
+const captured=macros();
+e.web_ud_device_store(1);button(11);run(200);assert.equal(e.web_ud_device_store_status(),2);
+const savedMacroFlash=new Uint8Array(e.memory.buffer,e.web_nor(),e.web_nor_size()).slice();
+e=await boot(savedMacroFlash);run(900);assert.deepEqual(macros(),captured);
+for(let t=0;t<4;t++)assert.equal(e.web_ud_capture_track(t,t,0),0);
+assert.equal(e.web_ud_capture_project(0,0),0);
+button(11);button(12);button(13);assert.equal(e.web_ud_macro_state(0),0);
+assert.equal(e.web_ud_project_recall(0,0),0);assert.deepEqual(macros(),captured);
+button(11); // close REC if still open
+button(1);
+e.web_buttons(1<<11);run(400);e.web_buttons(0);run(30);
+assert.equal(e.web_ud_macro_state(3),1);
+button(1);assert.equal(e.web_ud_macro_state(4),1); // empty section B: mute
+button(0);assert.equal(e.web_ud_macro_state(4),0); // section A
+assert.deepEqual(macros(),captured);
+e.web_buttons(1<<11);run(400);e.web_buttons(0);run(30);assert.equal(e.web_ud_macro_state(3),0);
+console.log('PASS: REC capture, channel/transport isolation, range/toggle/reverse, enable, engine suspension, persistent macros and live recall');

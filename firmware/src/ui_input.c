@@ -2158,6 +2158,8 @@ static int ud_cm_input(uint32_t *edges,uint32_t sections){
     uint32_t pressed=*edges;int32_t s;
     static uint32_t rec_started;static uint8_t rec_long;
     uint32_t rb=1u<<panel.btn[B_REC],held=fm1_in.buttons&rb;
+    /* SAVE owns its existing REC load/cancel shortcut. */
+    if(ud_ui_page==UDUI_SAVE&&!cm_ui_open&&!rec_started&&!live_recall_on)return 0;
     if(pressed&rb){rec_started=fm1_ms|1u;rec_long=0;}
     if(held&&rec_started&&!rec_long&&fm1_ms-(rec_started&~1u)>=700u){
         rec_long=1;live_recall_on^=1;cm_ui_open=cm_wait=cm_delete=0;
