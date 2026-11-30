@@ -10,12 +10,45 @@ int strcmp(const char *, const char *);
 #include "drum808.c"
 static const uint8_t c8_track[C8_COUNT]={D8_BD,D8_SD,D8_LT,D8_MT,D8_HT,D8_LT,D8_MT,D8_HT,D8_RS,D8_RS,D8_CP,D8_CP,D8_CB,D8_CH,D8_OH,D8_CY};
 static const uint8_t c8_lane[C8_COUNT]={L_BD,L_SD,L_T0,L_T1,L_T2,L_T0,L_T1,L_T2,L_RS,L_CL,L_MA,L_CP,L_CB,L_CH,L_OH,L_CY};
+/* Selected-voice initialization from X0X drum808_init. */
+#ifndef CLASSIC_FULL_SETUP
+static void classic8_setup_one(drum808_t *d,unsigned kind,unsigned track,unsigned alt){
+    memset(d,0,sizeof *d);
+    d->sw[track]=alt;unsigned s=track_sound(d,track);
+    for(int k=0;k<D8P_NUM;++k)set_pot(d,s,k,k_spec[s][k].def);
+    d->kpot[0]=100;d->kpot[1]=127;kit_apply(d);
+    switch(kind){
+    case C8_KICK:bd_reset(&d->bd);break;
+    case C8_SNARE:rng_seed(&d->sd.rng,0x808D51Eu);sd_reset(&d->sd);break;
+    case C8_LT:case C8_MT:case C8_HT:case C8_LC:case C8_MC:case C8_HC:
+        rng_seed(&d->tom[track-D8_LT].rng,0x808704Du);tom_reset(&d->tom[track-D8_LT]);break;
+    case C8_RIM:rng_seed(&d->rs.rng,0x8081DDAu);sc_peak_set(&d->rs.peak,464.0f,0.44f,1.584893192f);break;
+    case C8_CLAP:rng_seed(&d->cp.rng,0x808C1A7u);bp_set(&d->cp.bp,CP_F,CP_Q);sc_hpf_set(&d->cp.hp,720.0f);break;
+    case C8_MARACAS:rng_seed(&d->ma.rng,0x808AAAC5u);ma_tune(&d->ma,1.0f);break;
+    case C8_COWBELL:case C8_CH:case C8_OH:case C8_CYM:
+        for(int k=0;k<6;++k)d->bank.ph[k]=(uint32_t)(k&3)<<30;
+        d->bank.pend_wrap=(1u<<4)|(1u<<5);
+        rng_seed(&d->bank.rng,0x808D51F7u);bank_ratio(&d->bank,1.0f);
+        if(kind==C8_COWBELL)cb_init(&d->cb);
+        else if(kind==C8_CYM)cy_init(&d->cy);
+        else if(kind==C8_CH)hat_init(&d->ch,0);
+        else hat_init(&d->oh,1);
+        break;
+    default:break;
+    }
+}
+#endif
 void classic8_start(classic8_hit_t *h,classic_setup_t *scratch,unsigned kind,unsigned vel,uint32_t seed,const int8_t *pots,unsigned n)
 {
     memset(h,0,sizeof *h);if(kind>=C8_COUNT||!vel)return;
-    drum808_t *d=&scratch->eight;drum808_init(d);
+    drum808_t *d=&scratch->eight;
     unsigned t=c8_track[kind],l=c8_lane[kind];
     unsigned alt=(kind>=C8_LC&&kind<=C8_HC)||kind==C8_CLAVE||kind==C8_MARACAS;
+#ifdef CLASSIC_FULL_SETUP
+    drum808_init(d);
+#else
+    classic8_setup_one(d,kind,t,alt);
+#endif
     for(int i=0;i<drum808_nparams(t);++i){
         const x0x_param_t *p=drum808_param(t,i);
         if(!strcmp(p->name,"Sound"))drum808_set(d,t,i,alt);

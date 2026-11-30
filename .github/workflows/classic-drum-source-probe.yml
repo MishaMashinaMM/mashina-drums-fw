@@ -34,7 +34,10 @@ jobs:
           set -eu
           dsp=build/upstream-x0x/firmware/src/dsp
           cc -std=c99 -O2 -ffp-contract=off -I"$dsp" -Ibuild/classic-gen -Ifirmware/src/classic tests/classic_hit_test.c firmware/src/classic/classic808_hit.c firmware/src/classic/classic909_hit.c -lm -o build/classic-hit-test
-          build/classic-hit-test
+          build/classic-hit-test | tee build/classic-fast.txt
+          cc -std=c99 -O2 -ffp-contract=off -DCLASSIC_FULL_SETUP -I"$dsp" -Ibuild/classic-gen -Ifirmware/src/classic tests/classic_hit_test.c firmware/src/classic/classic808_hit.c firmware/src/classic/classic909_hit.c -lm -o build/classic-full-test
+          build/classic-full-test > build/classic-full.txt
+          diff -u build/classic-full.txt build/classic-fast.txt
   target-objects:
     runs-on: ubuntu-24.04
     timeout-minutes: 20

@@ -10,6 +10,116 @@ int strcmp(const char *, const char *);
 #include "classic_hit.h"
 #include "drum909.c"
 static const uint8_t c9_base[C9_COUNT]={DR_BD,DR_SD,DR_LT,DR_MT,DR_HT,DR_RS,DR_CP,DR_CH,DR_OH,DR_CR,DR_RD,DR_BD,DR_SD,DR_CH,DR_RD,DR_CR};
+/* Adapted from the pinned X0X drum909_init; initialize only selected voice. */
+#ifndef CLASSIC_FULL_SETUP
+static void classic9_setup_one(drum909_t *d,unsigned voice)
+{
+    uint8_t *p = (uint8_t *)d;
+    for (unsigned i = 0; i < sizeof(*d); ++i)
+        p[i] = 0;
+    /* The independent hit has no upstream pan or sends. */
+    d->noise = 0xC0FFEEu;
+    d->nz_pos = DR_NZ_HIST;
+
+    for (int i = 0; i < 5; ++i) {
+        if((unsigned)i!=voice)continue;
+        d9_bt_t *b = &d->bt[i];
+        b->drive = 2.0f; b->level = 0.8f; b->click_tone = 3000.0f;
+        switch (i) {
+        case 0:
+            b->tune = 13.0f; b->sweep_depth = 0.0f; b->pitch_mod = 1.0f;
+            b->decay = 1380.0f; b->amp_hold = 40.0f;
+            b->attack = 0.10f; b->click_tone = 2500.0f;
+            b->drive = 0.2f; b->level = 1.0f;
+            break;
+        case 1:
+            b->tune = 205.0f; b->tune2 = 325.0f; b->osc2_mix = 0.40f;
+            b->sweep_depth = 1.045f; b->sweep_time = 30.0f;
+            b->decay = 340.0f; b->attack = 0.15f;
+            b->snappy = 0.5f; b->noise_decay = 1200.0f; b->noise_hp = 1000.0f;
+            b->drive = 1.8f; b->level = 0.62f;
+            break;
+        case 2:
+            b->tune = 68.0f; b->sweep_depth = 1.12f; b->sweep_time = 200.0f;
+            b->decay = 1700.0f; b->attack = 0.18f; b->level = 0.55f;
+            break;
+        case 3:
+            b->tune = 102.0f; b->sweep_depth = 1.12f; b->sweep_time = 180.0f;
+            b->decay = 1050.0f; b->attack = 0.18f; b->level = 0.55f;
+            break;
+        default:
+            b->tune = 132.0f; b->sweep_depth = 1.12f; b->sweep_time = 160.0f;
+            b->decay = 1100.0f; b->attack = 0.18f; b->level = 0.55f;
+            break;
+        }
+        d9_bt_init(b);
+    }
+    for (int i = 0; i < 3; ++i) {
+        if((unsigned)(i+DR_LT)!=voice)continue;
+        d9_tom_t *t = &d->tom[i];
+        for (int j = 0; j < 3; ++j)
+            d9_env_set(&t->env[j], 0.0f);
+        d9_env_set(&t->pitch, 100.0f);
+        d9_env_set(&t->noise_env, 0.0f);
+        d9_biquad_set(&t->noise_bp, D9_BP, 1200.0f, 1.2f);
+        d9_biquad_set(&t->dc_block, D9_HP, 20.0f, 0.7071f);
+    }
+
+    if(voice==DR_RS){
+    d9_rim_t *r = &d->rim;
+    r->tune = 210.0f; r->tune2 = 480.0f; r->res = 10.0f;
+    r->decay = 200.0f; r->noise_mix = 0.35f;
+    r->drive = 1.4f; r->dist_type = 0; r->level = 1.1f;
+    d9_biquad_set(&r->bp1, D9_BP, r->tune, r->res);
+    d9_biquad_set(&r->bp2, D9_BP, r->tune2, r->res * 1.1f);
+    d9_biquad_set(&r->hp, D9_HP, 120.0f, 0.7071f);
+    d9_env_set(&r->amp, 0.0f);
+    r->accent = 1.0f;
+    d9_shape_prep(&r->shape, r->drive, r->dist_type);
+
+    }
+    if(voice==DR_CP){
+    d9_clap_t *c = &d->clap;
+    c->tune = 950.0f; c->res = 2.0f;
+    c->spread = 12.0f; c->burst_decay = 50.0f;
+    c->tail_decay = 345.0f; c->tail_level = 0.58f;
+    c->drive = 1.6f; c->dist_type = 0; c->level = 1.3f;
+    d9_biquad_set(&c->bp, D9_BP, c->tune, c->res);
+    d9_biquad_set(&c->hp, D9_HP, 400.0f, 0.7071f);
+    d9_env_set(&c->burst, 0.0f);
+    d9_env_set(&c->tail, 0.0f);
+    c->pulse_index = 4;
+    c->accent = 1.0f;
+    d9_shape_prep(&c->shape, c->drive, c->dist_type);
+
+    }
+    /* CH OH CR RD (9W9 orders them ohh rc cr chh) */
+    static const float vols[4] = { 0.95f, 0.85f, 0.5f, 0.45f };
+    static const float decs[4] = { 110.0f, 450.0f, 1800.0f, 1800.0f };
+    for (int i = 0; i < 4; ++i) {
+        if((unsigned)(i+DR_CH)!=voice)continue;
+        d9_smp_t *s = &d->smp[i];
+        s->volume = vols[i];
+        s->decay = decs[i];
+        s->drive = 0.2f;
+        s->dist_type = 0;
+        s->pitch = 1.0f;
+        d9_smp_rate(s);
+        d9_env_set(&s->out, 0.0f);
+        d9_shape_prep(&s->shape, s->drive, s->dist_type);
+        if (i == 2) { s->buf = x0x_smp_crash; s->len = X0X_SMP_CRASH_LEN; }
+        else if (i == 3) { s->buf = x0x_smp_ride; s->len = X0X_SMP_RIDE_LEN; }
+        else { s->buf = x0x_smp_hh; s->len = X0X_SMP_HH_LEN; }
+    }
+
+    d->accent = 2.0f;
+    d->vel_depth = 1.0f;
+
+    for (int v = 0; v <= DR_KIT; ++v)
+        if((unsigned)v==voice||v==DR_KIT)for (int i = 0; i < d9_nspec[v]; ++i)
+            d->pots[v][i] = d9_specs[v][i].ui.def;
+}
+#endif
 static void c9_pot(drum909_t *d,int voice,const char *name,int value)
 {
     for(int i=0;i<drum909_nparams(voice);++i)if(!strcmp(drum909_param(voice,i)->name,name))drum909_set(d,voice,i,value);
@@ -17,8 +127,12 @@ static void c9_pot(drum909_t *d,int voice,const char *name,int value)
 void classic9_start(classic9_hit_t *h,classic_setup_t *scratch,unsigned kind,unsigned vel,uint32_t seed,const int8_t *pots,unsigned n)
 {
     memset(h,0,sizeof *h);if(kind>=C9_COUNT||!vel)return;
-    drum909_t *d=&scratch->nine;drum909_init(d);
-    unsigned v=c9_base[kind];
+    drum909_t *d=&scratch->nine;unsigned v=c9_base[kind];
+#ifdef CLASSIC_FULL_SETUP
+    drum909_init(d);
+#else
+    classic9_setup_one(d,v);
+#endif
     switch(kind){
     case C9_KICK2:c9_pot(d,v,"Decay",112);c9_pot(d,v,"Attack",4);c9_pot(d,v,"Pitch",32);break;
     case C9_SNARE2:c9_pot(d,v,"Tune",83);c9_pot(d,v,"Snappy",102);c9_pot(d,v,"Tone",102);c9_pot(d,v,"Decay",27);break;
