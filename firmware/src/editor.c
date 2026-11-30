@@ -377,23 +377,39 @@ static void ed_handle(const uint8_t *f, uint32_t n)   /* f: the bytes between F0
 {
     if (n < 4u)
         return;
-    uint32_t cmd = f[3], i;
+    uint32_t cmd = f[3];
     const uint8_t *a = f + 4;
     uint32_t na = n - 4u;
-    int16_t *vp;
-    const param_desc_t *d;
-#if FELUCCA_UNIFIED_DRUMS && FELUCCA_FLASH
-    /* Dedicated protocol: do not route to legacy backup/preset handlers. */
+#if FELUCCA_UNIFIED_DRUMS
+    /* DRUMS uses its own kit/section protocol. The inherited synth editor
+     * cannot address the independent layers and is not a supported editor.
+     * Retain device discovery, ping and system/UI settings only. Never enter
+     * the legacy sequencer, synth preset, project or WATCH handlers. */
+#if FELUCCA_FLASH
     if(cmd==UDW_CMD){
         ed_begin(cmd);
         ed_n+=udw_reply(a,na,ed_out+ed_n,fm1_ms,usb.resets);
         ed_send();return;
     }
-    /* Only dedicated library commands can access persistent music data.
-     * The old editor's instrument backup/restore is not compatible. */
-    if((cmd>=ED_BACKUP_LIST&&cmd<=ED_BACKUP_PUT)||(cmd>=89u&&cmd<=109u)||
-       cmd==ED_PROJECT||(cmd>=ED_UP_LIST&&cmd<=ED_UP_ERASE))return;
 #endif
+    if(cmd==ED_INFO&&!na){
+        ed_begin(cmd);ed_str("MASHINA DRUMS " FELUCCA_VERSION,24);
+        /* Legacy discovery only; no legacy engine/parameter capabilities. */
+        for(uint32_t i=0;i<5;++i)ed_b(0);
+        ed_b(4);ed_b(0);ed_b(0x55);ed_b(1);ed_b(ed_ui_caps());
+        ed_b(0x4e);ed_b(1);ed_b(ED_MENU_N);ed_send();return;
+    }
+    if(cmd==ED_PING&&!na){ed_begin(cmd);ed_b(0);ed_send();return;}
+    if((cmd==ED_UI_STATE&&!na)||(cmd==ED_UI_PALETTES&&!na)||cmd==ED_UI_SET){
+        ed_begin(cmd);if(ed_ui_handle(cmd,a,na))ed_send();return;
+    }
+    if((cmd==ED_MENU_DESC&&na==1u)||(cmd==ED_MENU_SET&&na==3u)){
+        ed_begin(cmd);if(ed_menu_handle(cmd,a,na))ed_send();return;
+    }
+#else
+    uint32_t i;
+    int16_t *vp;
+    const param_desc_t *d;
     if (!ed_args_ok(cmd, a, na))
         return;
     if (cmd >= ED_BACKUP_LIST && cmd <= ED_BACKUP_PUT)
@@ -797,6 +813,7 @@ static void ed_handle(const uint8_t *f, uint32_t n)   /* f: the bytes between F0
         return;
     }
     ed_send();
+#endif
 }
 
 /* main loop: editor frames first; anything else stays for ota_service() */
@@ -804,10 +821,14 @@ static void ed_service(void)
 {
     const uint8_t *p;
     uint32_t n;
+#if !FELUCCA_UNIFIED_DRUMS
     ed_sync();                                             /* v2 pushes (while watched) */
+#endif
     if (!ota_frame_get(&p, &n) || n < 4u || p[0] != ED_HDR0 || p[1] != ED_HDR1 || p[2] != ED_HDR2)
         return;
+#if !FELUCCA_UNIFIED_DRUMS
     ed_w.last_ms = fm1_ms;                                 /* any request keeps WATCH alive */
+#endif
     if (p[3] >= ED_UP_LIST) {                              /* large frames: handled in place, then freed */
         ed_handle(p, n);
         ota_frame_done();

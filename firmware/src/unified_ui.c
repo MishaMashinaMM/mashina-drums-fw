@@ -929,27 +929,6 @@ static void ud_ui_draw(void)
     if(status!=ud_store_status){status=ud_store_status;ud_ui_dirty=1;}
     if(!ud_ui_dirty&&!ui.force)return;
     ud_ui_dirty=0;ui.force=0;
-    const uint16_t accent=T_VALUE,white=0xFFFF,black=0;
-    char b[32],v[24];uint32_t count,model=ud_ui_model();
-    const ud_layer_t *l=&ud_track_kit(&ud_device,udg_track)->pad[ud_ui_pad].layer[ud_ui_layer];
-    static const char *const pages[]={"PAD MAP","LAYER MIX","VELOCITY","LAYER FX","SYNTH EDIT","KIT STORAGE"};
-    lcd_fill(0,0,240,240,black);
-    b[0]='T';b[1]='1'+udg_track;b[2]=' ';str_cpy(b+3,"PAD ",sizeof b-3);fmt_int(b+7,ud_ui_pad+1);str_cpy(b+str_len(b),ud_ui_layer?" / B":" / A",5);
-    draw_text_line(0,5,240,&AF_L,b,accent,black,1);
-    draw_text_line(0,30,240,&AF_M,ud_ui_model_names[model],white,black,1);
-    draw_text_line(0,51,240,&AF_M,ud_ui_sounds[model][l->kind],white,black,1);
-    const ud_ui_control_t *fields=ud_ui_fields(&count);
-    if(ud_ui_page==UDUI_SAVE){ud_ui_save_draw();return;
-    }else for(uint32_t k=0;k<4;++k){
-        uint32_t i=k+(ud_ui_page==UDUI_EDIT?4u*ud_ui_sub:0),x=(k%2)*120,y=78+(k/2)*64;
-        if(i>=count)continue;
-        b[0]='K';b[1]='1'+k;b[2]=' ';b[3]=0;str_cpy(b+3,fields[i].name,sizeof b-3);
-        draw_text_line(x,y,120,&AF_S,b,accent,black,1);
-        const char *s=ud_ui_value(v,fields[i].field,ud_get_track(&ud_device,udg_track,ud_ui_pad,ud_ui_layer,fields[i].field));
-        draw_text_line(x,y+20,120,&AF_M,s,white,black,1);
-    }
-    str_cpy(b,pages[ud_ui_page],sizeof b);
-    if(ud_ui_page==UDUI_EDIT){str_cpy(b+str_len(b)," ",2);fmt_int(b+str_len(b),ud_ui_sub+1);str_cpy(b+str_len(b),"/",2);fmt_int(b+str_len(b),(count+3)/4);}
-    draw_text_line(0,214,240,&AF_M,b,accent,black,1);
+    if(ud_ui_page==UDUI_SAVE)ud_ui_save_draw();
 }
 #endif
