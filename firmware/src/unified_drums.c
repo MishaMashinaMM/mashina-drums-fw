@@ -49,10 +49,12 @@ typedef struct {
     uint8_t delay,curve,vmin,vmax; /* ms, velocity curve, velocity range */
     ud_patch_t patch;
     uint8_t fx[4]; /* CHORUS, DELAY, REVERB, DISTORTION; each 0..100 */
+    uint8_t vsound; /* velocity-to-timbre depth, 0..127 */
 } ud_layer_t;
 typedef struct {
     uint8_t note,enabled,channel,choke; /* channel 0=omni, 1..16; choke 0=off, 1..7 */
     ud_layer_t layer[UD_LAYERS];
+    uint8_t retrigger; /* 0 overlap, 1 restart both layers */
 } ud_pad_t;
 typedef struct {
     ud_pad_t pad[UD_PADS];
@@ -245,17 +247,35 @@ static void ud_choke(ud_machine_t *d,uint32_t track,uint32_t groups)
         if(v->active&&v->track==track&&v->choke&&(groups&(1u<<v->choke)))ud_retire(d,k,!d->tight);
     }
 }
+/* Snapshot-only timbre modulation: MIDI strike strength, independent of volume curve.
+ * A depth of zero preserves existing sounds; midpoint velocity is neutral. */
+static void ud_velocity_sound(ud_layer_t *l,uint32_t velocity)
+{
+    if(!l->vsound)return;
+    int32_t delta=((int32_t)velocity-64)*(int32_t)l->vsound/127;
+    switch(l->model){
+    case ENGI_DRUM:l->patch.x.tone=clamp((int32_t)l->patch.x.tone+delta,0,127);break;
+    case ENGI_DRUMLAB:l->patch.lab.tone=clamp((int32_t)l->patch.lab.tone+delta,0,127);break;
+    case ENGI_DRUMAC:l->patch.noise.patch[5]=clamp((int32_t)l->patch.noise.patch[5]+delta,0,127);break;
+    case ENGI_DRUMIND:l->patch.noise.patch[3]=clamp((int32_t)l->patch.noise.patch[3]+delta,0,127);break;
+    default:if(ud_is_classic(l->model))l->patch.classic[3]=clamp((int32_t)l->patch.classic[3]+delta,0,127);break;
+    }
+}
 static uint32_t ud_trigger_pad(ud_machine_t *d,uint32_t track,uint32_t p,uint32_t velocity,uint32_t source,uint32_t channel)
 {
     uint32_t n=0;
     const ud_pad_t *pad=&ud_track_kit(d,track)->pad[p];
     if(d->multi)ud_reso_note[track]=pad->note+1u;
+    if(pad->retrigger)for(uint32_t k=0;k<UD_VOICES;++k){
+        ud_voice_t *old=&d->voice[k];
+        if(old->active&&old->track==track&&old->pad==p)ud_retire(d,k,!d->tight);
+    }
         for(uint32_t j=0;j<UD_LAYERS;++j){
             const ud_layer_t *l=&pad->layer[j];
             if(!ud_layer_accepts(l,velocity))continue;
             uint32_t slot=ud_allocate(d);
             ud_voice_t *v=&d->voice[slot];memset(v,0,sizeof *v);
-            v->cfg=*l;v->track=(uint8_t)track;v->pitch16=l->pitch*16;v->choke=pad->choke;v->age=++d->sequence;v->pad=(uint8_t)p;v->layer=(uint8_t)j;
+            v->cfg=*l;ud_velocity_sound(&v->cfg,velocity);v->track=(uint8_t)track;v->pitch16=l->pitch*16;v->choke=pad->choke;v->age=++d->sequence;v->pad=(uint8_t)p;v->layer=(uint8_t)j;
             uint32_t vel=velocity;
             if(l->curve==DPERF_SOFT)vel=127-(127-vel)*(127-vel)/127;
             else if(l->curve==DPERF_HARD)vel=(vel*vel+63)/127;
@@ -532,6 +552,8 @@ static uint32_t ud_set_track(ud_machine_t *d,uint32_t track,uint32_t pad,uint32_
     case 12:case 13:case 14:case 15:l->fx[field-12]=(uint8_t)clamp(value,0,100);break;
     case 45:p->channel=(uint8_t)clamp(value,0,16);break;
     case 46:p->choke=(uint8_t)clamp(value,0,7);break;
+    case 47:p->retrigger=(uint8_t)clamp(value,0,1);break;
+    case 48:l->vsound=(uint8_t)clamp(value,0,127);break;
     default:{
         if(field<16)return 1;
         uint32_t i=field-16;
@@ -570,6 +592,8 @@ static int32_t ud_get_track(const ud_machine_t *d,uint32_t track,uint32_t pad,ui
     switch(field){case 0:return p->note;case 1:return l->enabled;case 2:return l->model;case 3:return l->kind;case 4:return l->level;case 5:return l->pan;case 6:return l->pitch;case 7:return l->delay;case 8:return l->curve;case 9:return l->vmin;case 10:return l->vmax;case 11:return p->enabled;default:break;}
     if(field==45)return p->channel;
     if(field==46)return p->choke;
+    if(field==47)return p->retrigger;
+    if(field==48)return l->vsound;
     if(field>=12&&field<=15)return l->fx[field-12];
     if(field<16)return -1;
     uint32_t i=field-16;
@@ -609,8 +633,9 @@ static int32_t ud_get(const ud_machine_t *d,uint32_t pad,uint32_t layer,uint32_t
 _Static_assert(sizeof(dx_lane_t)==11u,"DX patch wire size");
 _Static_assert(sizeof(dlab_patch_t)==11u,"LAB patch wire size");
 _Static_assert(sizeof(ud_patch_t)==21u,"layer patch wire size");
-_Static_assert(sizeof(ud_layer_t)==35u,"layer wire size");
-_Static_assert(sizeof(ud_pad_t)==74u,"pad RAM size");
+_Static_assert(sizeof(ud_layer_t)==36u,"layer RAM size");
+_Static_assert(sizeof(ud_pad_t)==77u,"pad RAM size");
+#define UD_LAYER_WIRE 35u
 static uint32_t ud_crc(const uint8_t *p,uint32_t n)
 {
     uint32_t crc=~0u;
@@ -622,7 +647,7 @@ static void ud_put32(uint8_t *p,uint32_t n){for(uint32_t i=0;i<4;++i)p[i]=(uint8
 static int ud_layer_valid(const ud_layer_t *l)
 {
     if(l->enabled>1||l->level>127||l->pan<-64||l->pan>64||l->pitch<-24||l->pitch>24||
-       l->delay>100||l->curve>3||l->vmin<1||l->vmax>127||l->vmin>l->vmax)return 0;
+       l->delay>100||l->curve>3||l->vsound>127||l->vmin<1||l->vmax>127||l->vmin>l->vmax)return 0;
     for(uint32_t i=0;i<4;++i)if(l->fx[i]>100)return 0;
     if(l->model==ENGI_DRUM){
         if(l->kind>=12||((l->patch.x.patch.mode>>2)&3u)>2||l->patch.x.hands>15)return 0;
@@ -647,15 +672,22 @@ static int ud_layer_valid(const ud_layer_t *l)
  * so exact readback of earlier portable backups remains possible. */
 static void ud_kit_pack(const ud_kit_t *kit,uint8_t *out)
 {
-    uint32_t extended=0;
+    uint32_t extended=0,performance=0;
     for(uint32_t i=0;i<UD_PADS;++i){
         const ud_pad_t *p=&kit->pad[i];uint8_t *q=out+12+i*72u;
         uint32_t meta=p->channel|((uint32_t)p->choke<<5);
         extended|=meta;
         q[0]=p->note|((meta&1u)<<7);q[1]=p->enabled|(meta&254u);
-        memcpy(q+2,p->layer,sizeof p->layer);
+        for(uint32_t j=0;j<UD_LAYERS;++j){
+            uint8_t *w=q+2+j*UD_LAYER_WIRE;const ud_layer_t *l=&p->layer[j];
+            memcpy(w,l,UD_LAYER_WIRE);
+            w[0]|=l->vsound<<1; /* seven spare enable bits */
+            performance|=l->vsound;
+        }
+        q[2+7]|=p->retrigger<<2; /* spare bit in layer A curve byte */
+        performance|=p->retrigger;
     }
-    memcpy(out,extended?"UDK3":"UDK2",4);ud_put32(out+4,UD_KIT_PAYLOAD);
+    memcpy(out,performance?"UDK4":extended?"UDK3":"UDK2",4);ud_put32(out+4,UD_KIT_PAYLOAD);
 }
 static void ud_kit_finish(uint8_t *out){ud_put32(out+8,ud_crc(out+12,UD_KIT_PAYLOAD));}
 static void ud_kit_save(const ud_machine_t *d,uint8_t *out)
@@ -664,24 +696,30 @@ static void ud_decode_pad(ud_pad_t *p,const uint8_t *in,uint32_t version)
 {
     memset(p,0,sizeof *p);
     p->note=in[0];p->enabled=in[1];
-    if(version==3){
+    if(version>=3){
         uint32_t meta=(in[0]>>7)|(in[1]&254u);
         p->note&=127u;p->enabled&=1u;p->channel=meta&31u;p->choke=meta>>5;
     }
     uint32_t layer=version==1?31u:35u;
     memcpy(&p->layer[0],in+2,layer);memcpy(&p->layer[1],in+2+layer,layer);
+    if(version==4){
+        for(uint32_t j=0;j<UD_LAYERS;++j){ud_layer_t *l=&p->layer[j];l->vsound=l->enabled>>1;l->enabled&=1u;}
+        p->retrigger=(p->layer[0].curve>>2)&1u;p->layer[0].curve&=(uint8_t)~4u;
+    }
 }
 static int ud_kit_decode(ud_kit_t *out,const uint8_t *in,uint32_t n)
 {
     if(n<12u)return 1;
-    uint32_t version=!memcmp(in,"UDK1",4)?1u:!memcmp(in,"UDK2",4)?2u:!memcmp(in,"UDK3",4)?3u:0u;
-    uint32_t size=version==1?UD_KIT_V1_PAYLOAD:UD_KIT_PAYLOAD,stride=version==1?64u:72u,extended=0;
+    uint32_t version=!memcmp(in,"UDK1",4)?1u:!memcmp(in,"UDK2",4)?2u:!memcmp(in,"UDK3",4)?3u:!memcmp(in,"UDK4",4)?4u:0u;
+    uint32_t size=version==1?UD_KIT_V1_PAYLOAD:UD_KIT_PAYLOAD,stride=version==1?64u:72u,extended=0,performance=0;
     if(!version||n!=12u+size||ud_le32(in+4)!=size||ud_le32(in+8)!=ud_crc(in+12,size))return 1;
     for(uint32_t i=0;i<UD_PADS;++i){
         ud_pad_t p;ud_decode_pad(&p,in+12+i*stride,version);
         if(p.note>127||p.enabled>1||p.channel>16||p.choke>7||!ud_layer_valid(&p.layer[0])||!ud_layer_valid(&p.layer[1]))return 2;
         extended|=p.channel|p.choke;
+        performance|=p.retrigger|p.layer[0].vsound|p.layer[1].vsound;
     }
+    if(version==4&&!performance)return 2;
     if(version==3&&!extended)return 2; /* canonical representation */
     for(uint32_t i=0;i<UD_PADS;++i)ud_decode_pad(&out->pad[i],in+12+i*stride,version);
     return 0;

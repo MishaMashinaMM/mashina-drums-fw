@@ -202,3 +202,34 @@ const {instance:stored}=await WebAssembly.instantiate(readFileSync('build/emu/fe
 const y=stored.exports;y._initialize();y.web_nor_erase();new Uint8Array(y.memory.buffer,y.web_nor(),y.web_nor_size()).set(image);y.web_boot();
 for(let t=0;t<4;t++){assert.equal(y.web_ud_track_get(t,0,0,12),50+t);assert.equal(y.web_ud_track_ref(t),t+1);}
 console.log('PASS: MASHINA-style SAVE panel USER, SECTIONS and TOOLS operations and persistent associations');
+
+// ENV PERFORMANCE data: pad-wide routing and retrigger, layer-specific timbre.
+for(const [f,v] of [[45,3],[46,2],[47,1],[48,91]])assert.equal(e.web_ud_track_set(0,0,0,f,v),0);
+assert.equal(e.web_ud_track_get(0,0,1,45),3);
+assert.equal(e.web_ud_track_get(0,0,1,46),2);
+assert.equal(e.web_ud_track_get(0,0,1,47),1);
+assert.equal(e.web_ud_track_get(0,0,1,48),0);
+e.web_ud_track_set(0,0,1,48,37);
+e.web_ud_device_kit_save();const perfBytes=new Uint8Array(e.memory.buffer,e.web_ud_kit_buffer(),e.web_ud_kit_size()).slice();
+assert.equal(new TextDecoder().decode(perfBytes.subarray(0,4)),'UDK4');
+assert.equal(perfBytes.length,1164);
+for(const l of [0,1])e.web_ud_track_set(0,0,l,48,0);
+e.web_ud_track_set(0,0,0,47,0);
+new Uint8Array(e.memory.buffer,e.web_ud_kit_buffer(),perfBytes.length).set(perfBytes);
+assert.equal(e.web_ud_device_kit_load(perfBytes.length),0);
+assert.equal(e.web_ud_track_get(0,0,1,47),1);
+assert.equal(e.web_ud_track_get(0,0,0,48),91);
+assert.equal(e.web_ud_track_get(0,0,1,48),37);
+// Repeated note with two layers must replace old attacks without choking the new siblings.
+e.web_ud_device_panic();run(10);e.web_ud_track_rx(0,1);
+for(let track=1;track<4;track++)e.web_ud_track_rx(track,16);
+for(const [f,v] of [[45,0],[46,0],[47,1]])e.web_ud_track_set(0,0,0,f,v);
+for(let l=0;l<2;l++){e.web_ud_track_set(0,0,l,1,1);e.web_ud_track_set(0,0,l,4,100);e.web_ud_track_set(0,0,l,7,80);}
+e.web_ud_device_midi(1,0x90,60,100);run(1);
+assert.equal(e.web_ud_track_busy(0),2);
+e.web_ud_device_midi(1,0x90,60,100);run(1);
+assert.equal(e.web_ud_track_busy(0),2,'restart cancels both pending layers');
+e.web_ud_track_set(0,0,0,47,0);
+e.web_ud_device_midi(1,0x90,60,100);run(1);
+assert.equal(e.web_ud_track_busy(0),4,'overlap retains previous pending layers');
+console.log('PASS: pad performance scope, UDK4 roundtrip and restart/overlap');

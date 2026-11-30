@@ -20,10 +20,12 @@ Statuses: 0 OK, 1 invalid, 2 I/O, 3 empty target, 4 referenced, 5 foreign, 6 loc
 
 Writes require a verified original record, explicit prepare and commit; upload in strictly consecutive chunks. Commit rechecks target CRC before changing it, validates record and project references, then reads back exact bytes. A failed commit consumes the session. Never blindly retry. Device-side flash writes require silence and initialized layout. Current runtime restore is RAM only; SAVE persists the complete current performance separately. Performance includes load mode and global EQ; Bluetooth pairings and unrelated system settings are not exposed. The browser must independently read back and verify every write.
 
-Current format: four consecutive 1164-byte UDK3 kits followed individually by 32-byte track settings, then eight bytes of performance-global metadata. Project format: used byte, four zero-based kit references, three reserved zero bytes, 16-byte name, four 32-byte track settings. Track settings: RX, level, delay, signed pan/transpose/fine, four FX bytes, sixteen pad levels, six reserved zero bytes.
+Current format: four consecutive 1164-byte UDK2/UDK3/UDK4 kits followed individually by 32-byte track settings, then eight bytes of performance-global metadata. Project format: used byte, four zero-based kit references, three reserved zero bytes, 16-byte name, four 32-byte track settings. Track settings: RX, level, delay, signed pan/transpose/fine, four FX bytes, sixteen pad levels, six reserved zero bytes.
 
 No whole-backup atomicity: a sequence of verified record operations is not one flash transaction. A future restore UI must preflight all records/references and report precisely what committed if interrupted.
 
 Current metadata byte 26 carries the associated kit reference (0 unassigned, 1–64 corresponding to slot 0–63); project track metadata keeps this byte zero because the four references are explicit in the project header. Current kits remain complete snapshots, including unsaved edits.
 
 Protocol 5 supersedes version 4: current record 5020 bytes; project record 380 bytes; kit record 1184 bytes unchanged. Appended 228 bytes consist of count, 32 seven-byte macro rows and three zero bytes.
+
+UDK4 retains the existing 72-byte pad stride and 1164-byte kit size. The high seven bits of each layer's enable byte encode velocity-to-sound depth (0–127); bit 2 of layer A's velocity curve byte encodes pad retrigger (0 overlap, 1 restart). Earlier UDK1–3 kits default to zero depth and overlap; kits without these new settings retain their earlier canonical encoding.
