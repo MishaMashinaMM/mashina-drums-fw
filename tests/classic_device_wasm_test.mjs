@@ -189,7 +189,7 @@ assert.equal(pix(envScreen,1,0),rgb(242,66,12));
 assert.equal(pix(envScreen,0,0),rgb(82,82,82));
 assert.equal(pix(envScreen,1,1),0);
 e.web_enc(1,1);run(20);assert.equal(e.web_ud_ui_state(4),1);
-envScreen=screen();assert.equal(pix(envScreen,1,1),0);assert.equal(pix(envScreen,1,0),0);
+envScreen=screen();assert.equal(pix(envScreen,1,1),rgb(242,66,12));assert.equal(pix(envScreen,1,0),0);
 // A disabled selected layer becomes highlighted immediately upon enabling.
 e.web_enc(3,1);run(20);assert.equal(e.web_ud_track_get(0,1,1,1),1);assert.equal(pix(screen(),1,1),rgb(242,66,12));
 const mixFields=[1,4,5,6],velFields=[9,10,8,7];
@@ -234,26 +234,27 @@ e.web_enc(0,-1);run(20);assert.equal(e.web_ud_fx_page(),0);assert.deepEqual(scre
 button(1);assert.deepEqual(screen().slice(0,240*64),newHeader);
 console.log('PASS: identical SEL, ENV, PAD FX matrix pixels and shared SELECT/PRESETS/ALGORITHM roles');
 
- // OFF is represented by a black outline/background regardless of selection.
+ // OFF keeps a black outline and grey lettering, with a visible red cursor when selected.
 e=await boot();run(900);button(2);
 const border=(s,p,l)=>s[(31+16*l)*240+8+14*p];
 const cell=(s,p,l)=>Array.from({length:14},(_,y)=>Array.from(s.slice((31+16*l+y)*240+8+14*p,(31+16*l+y)*240+8+14*p+13))).flat();
 const offB=cell(screen(),0,1);
 assert.equal(border(screen(),0,1),0);
 const enabledBorder=border(screen(),0,0);assert.notEqual(enabledBorder,0);
-e.web_enc(1,1);run(20);assert.deepEqual(cell(screen(),0,1),offB);
+e.web_enc(1,1);run(20);assert.equal(pix(screen(),0,1),rgb(242,66,12));assert.equal(border(screen(),0,1),0);
+const selectedOffB=cell(screen(),0,1);assert.notDeepEqual(selectedOffB,offB);
 e.web_enc(3,1);run(20);assert.equal(pix(screen(),0,1),rgb(242,66,12));assert.equal(border(screen(),0,1),enabledBorder);
-e.web_enc(3,-1);run(20);assert.deepEqual(cell(screen(),0,1),offB);
+e.web_enc(3,-1);run(20);assert.deepEqual(cell(screen(),0,1),selectedOffB);
 e.web_enc(1,-1);run(20);e.web_enc(3,-1);run(20);
-assert.equal(border(screen(),0,0),0);assert.equal(pix(screen(),0,0),0);
-e.web_enc(2,1);run(20);assert.equal(border(screen(),0,0),0);assert.equal(pix(screen(),1,0),rgb(242,66,12));
+assert.equal(border(screen(),0,0),0);assert.equal(pix(screen(),0,0),rgb(242,66,12));
+e.web_enc(2,1);run(20);assert.equal(border(screen(),0,0),0);assert.equal(pix(screen(),0,0),0);assert.equal(pix(screen(),1,0),rgb(242,66,12));
 button(1);e.web_enc(4,-1);run(20);
-for(let l=0;l<2;l++){assert.equal(border(screen(),1,l),0);assert.equal(pix(screen(),1,l),0);}
+for(let l=0;l<2;l++){assert.equal(border(screen(),1,l),0);assert.equal(pix(screen(),1,l),l===0?rgb(242,66,12):0);}
 const muted=screen().slice(0,240*64);
 button(0);assert.deepEqual(screen().slice(0,240*64),muted);
 button(2);assert.deepEqual(screen().slice(0,240*64),muted);
 button(1);e.web_enc(4,1);run(20);assert.equal(pix(screen(),1,0),rgb(242,66,12));assert.equal(border(screen(),1,1),0);
-console.log('PASS: disabled layers and pads stay black/grey, enabling restores highlights immediately on shared matrices');
+console.log('PASS: disabled layers and pads retain black borders and grey text, selected OFF cells show red cursor');
 
  // EDIT uses exactly the same matrix as SEL/ENV, across all engines.
 e=await boot();run(900);
@@ -291,7 +292,7 @@ for(let m=0;m<6;m++){
 e.web_enc(2,-5);run(20);assert.equal(e.web_ud_ui_state(3),0);
 e.web_enc(0,5);run(20);assert.equal(e.web_ud_ui_state(6),6);
 e.web_enc(1,1);run(20);assert.equal(e.web_ud_ui_state(4),1);assert.equal(e.web_ud_ui_state(6),1);
-assert.equal(border(screen(),0,1),0);
+assert.equal(border(screen(),0,1),0);assert.equal(pix(screen(),0,1),rgb(242,66,12));
 button(2);const disabledHeader=screen().slice(0,240*64);
 button(4);assert.deepEqual(screen().slice(0,240*64),disabledHeader);
 assert.equal(e.web_ud_ui_state(6),0);

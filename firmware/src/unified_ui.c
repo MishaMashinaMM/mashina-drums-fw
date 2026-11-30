@@ -711,8 +711,8 @@ static void ud_ui_save_draw(void){
  * Track/pad/layer and sound occupy the existing header; page breadcrumb is
  * in the existing 18-pixel footer. Invalidate only on navigation. */
 /* Shared pad header and 16x2 selector matrix. Use actual palette colours for
- * selection; disabled pads/layers use black borders/background and grey
- * lettering, even when selected. The title retains navigation context. */
+ * selection; disabled pads/layers retain black borders and grey lettering
+ * but the selected cell always receives the red-orange cursor background. */
 static void ud_ui_pad_header(void){
     char b[24],n[4];
     b[0]='T';b[1]='1'+udg_track;b[2]=0;
@@ -727,7 +727,7 @@ static void ud_ui_pad_header(void){
         for(uint32_t l=0;l<2;++l){
             int32_t y=31+16*(int32_t)l;
             int enabled=kit->pad[p].enabled&&kit->pad[p].layer[l].enabled;
-            uint16_t bg=enabled&&l==ud_ui_layer?(p==ud_ui_pad?T_VALUE:RGB(82,82,82)):T_BG;
+            uint16_t bg=l==ud_ui_layer?(p==ud_ui_pad?T_VALUE:enabled?RGB(82,82,82):T_BG):T_BG;
             cv_rect(x,y,13,14,enabled?T_TEXT:T_BG);cv_rect(x+1,y+1,11,12,bg);
             cv_text_in(x+1,y+3-AF_X_CAP_Y,11,&AF_X,l?"B":"A",enabled&&l==ud_ui_layer?T_TEXT:RGB(112,112,112),bg);
         }
@@ -767,7 +767,7 @@ static void ud_ui_edit_draw(void){
         cv_rect(48,1,65,16,RGB(58,58,58));
         cv_text_in(51,1,59,&AF_S,env?(ud_ui_page==UDUI_VEL?"VELOCITY":"MIX"):fxpage?ud_fx_groups[ud_fx_page]:map?"PAD MAP":edit?ud_ui_model_names[model]:"SOUND",T_TEXT,RGB(58,58,58));
         if(fxpage&&ud_fx_page)cv_text(118,1,&AF_S,ud_fx_titles[ud_fx_page],T_VALUE);
-        if(edit)cv_text_in(116,1,87,&AF_X,ud_ui_sounds[model][l->kind],T_TEXT,T_BG);
+        if(edit)cv_text_fit(117,1,&AF_S,ud_ui_sounds[model][l->kind],T_TEXT,T_BG,94);
         fmt_int(b,env?(ud_ui_page==UDUI_VEL?2:1):fxpage?ud_fx_page+1:ud_ui_sub+1);str_cpy(b+str_len(b),"/",2);fmt_int(b+str_len(b),pages);
         cv_text_r(237,1,&AF_S,b,T_VALUE,T_BG);cv_blit(0,222);
     }
