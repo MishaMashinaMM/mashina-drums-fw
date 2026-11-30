@@ -413,6 +413,20 @@ static void ui_leds(void)
     }
     if (song.playing || (seq_counting() && cin_pos < click_beat_len() / 4u))   /* counting in: green on each beat */
         nl[LED_PLAY_GREEN >> 3] |= (uint8_t)(1u << (LED_PLAY_GREEN & 7u));
+#if FELUCCA_UNIFIED_DRUMS
+    /* Bank status must be unambiguous even in inverted/dim LED modes.
+     * Keep PLAY and OCT indicators independent of the legacy octave LEDs. */
+    {
+        const uint8_t ids[]={B_PLAY,B_OCTDN,B_OCTUP};
+        for(uint32_t j=0;j<3;++j){
+            uint32_t id=panel.btn[ids[j]];
+            led_clear(nl,id);led_clear(nd,id);led_clear(nb,id);led_clear(nm,id);
+            led_put(nl,id,ud_device.bank_on&&(!j||ud_device.bank_pick==j));
+        }
+        nl[LED_PLAY_GREEN>>3]&=(uint8_t)~(1u<<(LED_PLAY_GREEN&7u));
+        if(!ui.menu&&ud_ui_page==UDUI_BANK){led_clear(nb,panel.btn[B_SEQ]);led_put(nl,panel.btn[B_SEQ],1);}
+    }
+#endif
     fm1_led_dim_level(mode == LEDS_DIM_LO);
     for (c = 0; c < FM1_NCOL; c++) {                    /* (0.6.96) DIM HI: the idle glow at the mid level (the pulse
                                                          * alone was too dim to find the keys: ~1/30 of lit; now ~15 %),
@@ -2260,7 +2274,7 @@ static void ui_input_frame(void)
      * Keep the last performance page so HOME can return to it. */
     {
         uint32_t home_edge=pressed&(1u<<panel.btn[B_HOME]);
-        uint32_t sections=(1u<<panel.btn[B_SCL])|(1u<<panel.btn[B_GLO])|(1u<<panel.btn[B_EDIT])|(1u<<panel.btn[B_ENV])|(1u<<panel.btn[B_LFO])|(1u<<panel.btn[B_FX])|(1u<<panel.btn[B_SAVE]);
+        uint32_t sections=(1u<<panel.btn[B_SCL])|(1u<<panel.btn[B_GLO])|(1u<<panel.btn[B_EDIT])|(1u<<panel.btn[B_ENV])|(1u<<panel.btn[B_LFO])|(1u<<panel.btn[B_FX])|(1u<<panel.btn[B_SEQ])|(1u<<panel.btn[B_SAVE]);
         if(home_edge){
             cm_ui_open=cm_wait=cm_delete=0;
             if(ui.menu){

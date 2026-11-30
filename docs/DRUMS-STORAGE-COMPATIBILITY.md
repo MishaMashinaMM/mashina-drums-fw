@@ -23,3 +23,5 @@ Compatibility version 5 (protocol 4) persists the current track-to-kit associati
 Compatibility version 6 (protocol 5): 32 seven-byte CC macros plus count/padding appended to each project section (380 bytes) and current performance (5020 bytes). Four eight-section A/B banks occupy D8000/D9000, D0000/D1000, D2000/D3000 and D4000/D5000. The formerly reserved D2000–D5FFF region becomes project-owned. Kit count, format, record stride and addresses are unchanged. Incompatible preview data initializes cleanly; no physical installer is produced.
 
 UDK4/UDK5 add retrigger, V>S and layer LFO using spare bits in the same kit record. Earlier kit encodings remain accepted with zero new modulation settings. No incompatible geometry change for existing DRUMS preview data.
+
+UDK6 adds layer bank membership while retaining the exact existing wire and flash geometry; older encodings remain readable. Runtime bank mode starts neutral/off after boot.

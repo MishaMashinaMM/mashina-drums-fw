@@ -445,6 +445,7 @@ EXPORT uint32_t web_ud_fx_page(void){return ud_fx_page;}
 EXPORT int32_t web_ud_fx_value(uint32_t p,uint32_t k){int16_t *v;const param_desc_t *d=ud_fx_desc(p,k,&v);return d&&v?*v:-32768;}
 EXPORT uint32_t web_ud_fx_pages(void){return UD_FX_PAGES;}
 EXPORT uint32_t web_ud_menu_row(uint32_t page,uint32_t col){return page<MP_COUNT&&col<4?MPAGE[page].row[col]:MI_NONE;}
+EXPORT uint32_t web_ud_bank_state(void){return ud_device.bank_on|(ud_device.bank_pick<<1);}
 EXPORT uint32_t web_ud_ui_state(uint32_t field){switch(field){case 0:return ud_ui_page;case 1:return ui.menu;case 2:return ui.menu?menu_page():0;case 3:return ud_ui_pad;case 4:return ud_ui_layer;case 5:return ui.menu_sel;case 6:return ud_ui_sub;default:return 0;}}
 EXPORT uint32_t web_ud_model_count(void){return UD_UI_MODELS;}
 EXPORT uint32_t web_ud_layout_ready(void){return ud_layout_ready;}

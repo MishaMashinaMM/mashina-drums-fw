@@ -380,3 +380,45 @@ set(0,1,0,52,0);assert.equal(e.web_ud_project_recall(0,0),0);checkLfo();
 e.web_ud_device_store(1);run(200);assert.equal(e.web_ud_device_store_status(),2);
 const lfoFlash=new Uint8Array(e.memory.buffer,e.web_nor(),e.web_nor_size()).slice();
 e=await boot(lfoFlash);checkLfo();console.log('PASS: LFO timeline pan, per-layer settings, project recall and NOR restart');
+
+// BANK MODE: actual panel events, LED exclusivity and all-track audio routing.
+e=await boot();run(900);for(let track=0;track<4;track++){
+ e.web_ud_track_rx(track,track+1);
+ for(let l=0;l<2;l++){set(track,0,l,1,1);set(track,0,l,7,80);set(track,0,l,53,1);set(track,0,l,54,l===0?1:0);set(track,0,l,55,l===1?1:0);}
+}
+button(9);assert.equal(e.web_ud_ui_state(0),9);
+const bankHeader=screen().slice(0,240*64);
+e.web_enc(1,1);run(20);assert.equal(e.web_ud_ui_state(4),1);
+e.web_enc(4,1);run(20);assert.equal(get(0,0,1,54),1);e.web_enc(4,-1);run(20);
+const maskBank=(1<<10)|(1<<12)|(1<<13);
+const bankState=(v,led)=>{assert.equal(e.web_ud_bank_state(),v);assert.equal(e.web_lit_buttons()&maskBank,led);assert.equal(e.web_dim_buttons()&maskBank,0);};
+button(12);bankState(0,0);
+button(10);bankState(1,1<<10);
+function hitAll(){for(let track=0;track<4;track++)e.web_ud_device_midi(1,0x90+track,36,120);run(1);}
+function busyAll(n){for(let track=0;track<4;track++)assert.equal(e.web_ud_track_busy(track),n);}
+hitAll();busyAll(2);
+button(12);bankState(3,(1<<10)|(1<<12));busyAll(1);
+e.web_ud_device_panic();run(10);hitAll();busyAll(1);
+button(13);bankState(5,(1<<10)|(1<<13));busyAll(0);
+hitAll();busyAll(1);
+button(10);bankState(0,0);e.web_ud_device_panic();run(10);hitAll();busyAll(2);
+e.web_ud_device_panic();run(10);
+set(0,0,0,53,0);set(0,0,1,55,0);button(10);button(13);hitAll();assert.equal(e.web_ud_track_busy(0),1,'MODE OFF ignores banks');
+e.web_ud_device_panic();run(10);set(0,0,0,1,0);hitAll();assert.equal(e.web_ud_track_busy(0),0,'bank never enables a disabled layer');
+e.web_ud_device_panic();run(10);button(10);
+for(let track=0;track<4;track++){
+ for(let p=0;p<16;p++)for(let l=0;l<2;l++){
+  set(track,p,l,53,(p+l)&1);set(track,p,l,54,(p+track)&1);set(track,p,l,55,(p+l+track+1)&1);
+  set(track,p,l,6,(p*3+l)%49-24);
+ }
+ assert.equal(e.web_ud_capture_track(track,track,0),0);
+}
+assert.equal(e.web_ud_capture_project(0,0),0);
+function checkBanks(){for(let track=0;track<4;track++)for(let p=0;p<16;p++)for(let l=0;l<2;l++){
+ assert.deepEqual([53,54,55,6].map(f=>get(track,p,l,f)),[(p+l)&1,(p+track)&1,(p+l+track+1)&1,(p*3+l)%49-24]);
+}}
+set(0,0,0,54,1);assert.equal(e.web_ud_project_recall(0,0),0);checkBanks();
+e.web_ud_device_store(1);run(200);assert.equal(e.web_ud_device_store_status(),2);
+const bankFlash=new Uint8Array(e.memory.buffer,e.web_nor(),e.web_nor_size()).slice();
+e=await boot(bankFlash);run(900);checkBanks();bankState(0,0);
+console.log('PASS: bank mode panel, LEDs, global layer filtering, disabled layers, kit/project/NOR persistence');
