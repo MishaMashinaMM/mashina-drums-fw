@@ -254,3 +254,47 @@ button(0);assert.deepEqual(screen().slice(0,240*64),muted);
 button(2);assert.deepEqual(screen().slice(0,240*64),muted);
 button(1);e.web_enc(4,1);run(20);assert.equal(pix(screen(),1,0),rgb(242,66,12));assert.equal(border(screen(),1,1),0);
 console.log('PASS: disabled layers and pads stay black/grey, enabling restores highlights immediately on shared matrices');
+
+ // EDIT uses exactly the same matrix as SEL/ENV, across all engines.
+e=await boot();run(900);
+const editModels=[10,15,19,20,21,22];
+const editFields=[
+ [16,17,18,19,20,21,22,25,41,42,43,44,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40],
+ [16,17,18,19,20,21,22,23,24,25],
+ [16,17,18,19,20,21,22,23],
+ [16,17,18,19,20,21,22,23],
+ [16,17,18,19,20,21,22,23],
+ [16,17,18,19,20,21,22,23]];
+for(let m=0;m<6;m++)e.web_ud_track_set(0,m,0,2,editModels[m]);
+e.web_ud_track_set(0,0,1,2,21);
+button(1);const editHeader=screen().slice(0,240*64);
+button(4);assert.equal(e.web_ud_ui_state(0),4);assert.equal(e.web_ud_ui_state(6),0);
+assert.deepEqual(screen().slice(0,240*64),editHeader);
+for(let m=0;m<6;m++){
+ if(m){e.web_enc(2,1);run(20);}
+ assert.equal(e.web_ud_ui_state(3),m);assert.equal(e.web_ud_ui_state(4),0);
+ e.web_enc(0,-20);run(20);assert.equal(e.web_ud_ui_state(6),0);
+ const fields=editFields[m];
+ for(let p=0;p<Math.ceil(fields.length/4);p++){
+  assert.equal(e.web_ud_ui_state(6),p);
+  for(let k=0;k<4&&p*4+k<fields.length;k++){
+   let f=fields[p*4+k],old=e.web_ud_track_get(0,m,0,f);
+   e.web_enc(3+k,1);run(20);
+   if(e.web_ud_track_get(0,m,0,f)===old){e.web_enc(3+k,-1);run(20);}
+   assert.notEqual(e.web_ud_track_get(0,m,0,f),old,'EDIT model '+m+' field '+f);
+  }
+  if(p+1<Math.ceil(fields.length/4)){e.web_enc(0,1);run(20);}
+ }
+ e.web_enc(0,10);run(20);assert.equal(e.web_ud_ui_state(6),Math.ceil(fields.length/4)-1);
+ assert.equal(e.web_ud_ui_state(3),m);
+}
+e.web_enc(2,-5);run(20);assert.equal(e.web_ud_ui_state(3),0);
+e.web_enc(0,5);run(20);assert.equal(e.web_ud_ui_state(6),6);
+e.web_enc(1,1);run(20);assert.equal(e.web_ud_ui_state(4),1);assert.equal(e.web_ud_ui_state(6),1);
+assert.equal(border(screen(),0,1),0);
+button(2);const disabledHeader=screen().slice(0,240*64);
+button(4);assert.deepEqual(screen().slice(0,240*64),disabledHeader);
+assert.equal(e.web_ud_ui_state(6),0);
+e.web_enc(0,1);run(20);assert.equal(e.web_ud_ui_state(6),1);
+assert.equal(e.web_ud_ui_state(3),0);assert.equal(e.web_ud_ui_state(4),1);
+console.log('PASS: shared EDIT matrix and encoders, all six engines and 69 controls, disabled layers and page bounds');
