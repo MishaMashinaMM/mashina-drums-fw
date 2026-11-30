@@ -707,8 +707,8 @@ static void ud_ui_save_draw(void){
  * Track/pad/layer and sound occupy the existing header; page breadcrumb is
  * in the existing 18-pixel footer. Invalidate only on navigation. */
 /* Shared pad header and 16x2 selector matrix. Use actual palette colours for
- * selection; white borders and title digits regardless of enable state.
- * The selection is navigation context, not a pad/layer enable indicator. */
+ * selection; disabled pads/layers use black borders/background and grey
+ * lettering, even when selected. The title retains navigation context. */
 static void ud_ui_pad_header(void){
     char b[24],n[4];
     b[0]='T';b[1]='1'+udg_track;b[2]=0;
@@ -716,14 +716,16 @@ static void ud_ui_pad_header(void){
     str_cpy(b+str_len(b),ud_ui_layer?" / B":" / A",5);
     cv_begin(240,64,T_BG);
     cv_text_in(0,2-AF_M_CAP_Y,240,&AF_M,b,T_TEXT,T_BG);
+    const ud_kit_t *kit=ud_track_kit(&ud_device,udg_track);
     for(uint32_t p=0;p<16;++p){
         int32_t x=8+14*(int32_t)p;
         fmt_int(n,p+1);cv_text_in(x,21-AF_X_CAP_Y,13,&AF_X,n,T_TEXT,T_BG);
         for(uint32_t l=0;l<2;++l){
             int32_t y=31+16*(int32_t)l;
-            uint16_t bg=l==ud_ui_layer?(p==ud_ui_pad?T_VALUE:RGB(82,82,82)):T_BG;
-            cv_rect(x,y,13,14,T_TEXT);cv_rect(x+1,y+1,11,12,bg);
-            cv_text_in(x+1,y+3-AF_X_CAP_Y,11,&AF_X,l?"B":"A",l==ud_ui_layer?T_TEXT:RGB(112,112,112),bg);
+            int enabled=kit->pad[p].enabled&&kit->pad[p].layer[l].enabled;
+            uint16_t bg=enabled&&l==ud_ui_layer?(p==ud_ui_pad?T_VALUE:RGB(82,82,82)):T_BG;
+            cv_rect(x,y,13,14,enabled?T_TEXT:T_BG);cv_rect(x+1,y+1,11,12,bg);
+            cv_text_in(x+1,y+3-AF_X_CAP_Y,11,&AF_X,l?"B":"A",enabled&&l==ud_ui_layer?T_TEXT:RGB(112,112,112),bg);
         }
     }
     cv_blit(0,0);
@@ -763,6 +765,8 @@ static void ud_ui_edit_draw(void){
         fmt_int(b,env?(ud_ui_page==UDUI_VEL?2:1):fxpage?ud_fx_page+1:ud_ui_sub+1);str_cpy(b+str_len(b),"/",2);fmt_int(b+str_len(b),pages);
         cv_text_r(237,1,&AF_S,b,T_VALUE,T_BG);cv_blit(0,222);
     }
+    /* Enable changes redraw only the header, not the whole screen. */
+    if(compact&&!full)ud_ui_pad_header();
     ui.force=full;
     for(uint32_t k=0;k<4;++k){
         if(fxpage&&ud_fx_page){
