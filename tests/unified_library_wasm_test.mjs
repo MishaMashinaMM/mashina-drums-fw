@@ -160,3 +160,26 @@ assert.equal(dup.web_ud_capture_track(2,2,0),OK);
 assert.equal(dup.web_ud_capture_track(3,3,0),OK);
 assert.equal(dup.web_ud_capture_project(0,0),OK);
 console.log('PASS: shared-slot overwrite requires explicit authorization, exact mismatching track identified, recovery by distinct slots');
+
+const partial=await boot();
+assert.equal(partial.web_ud_capture_project(0,0),EMPTY);
+for(let count=1;count<=4;count++){
+ const track=count-1;
+ assert.equal(partial.web_ud_track_set(track,0,0,12,30+track),OK);
+ assert.equal(partial.web_ud_capture_track(track,track,0),OK);
+ assert.equal(partial.web_ud_capture_project(0,count-1),OK);
+ assert.equal(partial.web_ud_project_read(0,count-1),OK);
+ assert.deepEqual(Array.from(project(partial).subarray(1,5)),Array.from({length:4},(_,i)=>i<count?i:255));
+}
+for(let count=1;count<=4;count++){
+ assert.equal(partial.web_ud_project_recall(0,count-1),OK);
+ for(let track=0;track<4;track++){
+   assert.equal(partial.web_ud_track_ref(track),track<count?track+1:0);
+   assert.equal(partial.web_ud_track_get(track,0,0,11),track<count?1:0);
+ }
+}
+const partialReboot=await boot(nor(partial).slice());
+assert.equal(partialReboot.web_ud_project_recall(0,0),OK);
+assert.equal(partialReboot.web_ud_track_ref(0),1);
+assert.equal(partialReboot.web_ud_track_ref(3),0);
+console.log('PASS: one through four assigned kits, zero rejected, unassigned tracks silent on recall and reboot');
