@@ -23,7 +23,7 @@ void classic9_start(classic9_hit_t *h,classic_setup_t *scratch,unsigned kind,uns
     case C9_SPLASH:c9_pot(d,v,"Tune",88);c9_pot(d,v,"Decay",44);break;
     default:break;
     }
-    for(unsigned i=0;i<n&&i<(unsigned)drum909_nparams(v);++i){
+    for(unsigned i=0;pots&&i<n&&i<(unsigned)drum909_nparams(v);++i){
         const x0x_param_t *p=drum909_param(v,i);
         if(pots[i]>=0&&strcmp(p->name,"Pan")&&strcmp(p->name,"Rev")&&strcmp(p->name,"Dly"))drum909_set(d,v,i,pots[i]);
     }

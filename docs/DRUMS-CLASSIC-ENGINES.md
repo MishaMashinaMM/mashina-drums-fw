@@ -20,3 +20,7 @@ Optimist also ports the same kernels to a lane-level API, but uses one shared ma
 ## Initial probe
 
 The new host workflow checks out the pinned upstream code, generates the original compressed cymbal arrays, builds both engines, reports host object and state sizes, and renders all 27 sounds with separate silent instances as an isolation check. This is a source-validation baseline, not an FM1 port or a device build. It must pass before adapting the per-hit kernels and measuring target resource cost.
+
+## Compact independent voice prototype
+
+Both engines now expose 16 sound types in the host prototype. 808 retains all original instruments; 909 retains all 11 originals plus BOOM KICK, BRIGHT SNARE, PEDAL HAT, RIDE BELL (a pitched/shortened ride), and SPLASH (a pitched/shortened crash). The latter two are derived variants, not separately recorded cymbals. Each hit carries only its selected voice kernel and resolved state. No shared mutable render state is used by the adapter. The whole-machine setup scratch remains a prototype overhead to eliminate before real-time target integration.

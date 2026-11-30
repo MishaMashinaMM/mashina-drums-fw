@@ -17,7 +17,7 @@ void classic8_start(classic8_hit_t *h,classic_setup_t *scratch,unsigned kind,uns
         const x0x_param_t *p=drum808_param(t,i);
         if(!strcmp(p->name,"Sound"))drum808_set(d,t,i,alt);
     }
-    for(unsigned i=0;i<n&&i<(unsigned)drum808_nparams(t);++i){
+    for(unsigned i=0;pots&&i<n&&i<(unsigned)drum808_nparams(t);++i){
         const x0x_param_t *p=drum808_param(t,i);
         if(pots[i]>=0&&strcmp(p->name,"Sound")&&strcmp(p->name,"Pan")&&strcmp(p->name,"Rev")&&strcmp(p->name,"Dly"))
             drum808_set(d,t,i,pots[i]);
@@ -28,7 +28,7 @@ void classic8_start(classic8_hit_t *h,classic_setup_t *scratch,unsigned kind,uns
     rng_seed(&d->bank.rng,seed^0x808D51F7u);
     drum808_trigger(d,t,(float)(vel>127?127:vel)/127.0f);
     h->kind=kind;h->active=1;unsigned s=d->lane[l].snd;
-    h->gain=k_trim[s]*d->potv[s][D8P_LEVEL]*d->lane[l].hit*d->vol;h->shape=d->shp[s];h->dist=d->pot[s][D8P_DIST];
+    h->trim=k_trim[s];h->gain=d->potv[s][D8P_LEVEL]*d->lane[l].hit*d->vol;h->shape=d->shp[s];h->dist=d->pot[s][D8P_DIST];
     switch(kind){
     case C8_KICK:h->v.bd=d->bd;break;case C8_SNARE:h->v.sd=d->sd;break;
     case C8_LT:case C8_MT:case C8_HT:case C8_LC:case C8_MC:case C8_HC:h->v.tom=d->tom[t-D8_LT];break;
@@ -61,10 +61,8 @@ int classic8_render(classic8_hit_t *h,float *out,unsigned n)
     for(unsigned i=0;i<n;++i){
         float a=fm_fabsf(out[i]);if(a>h->peak)h->peak=a;
         if(a>h->peak*1e-3f)h->quiet=0;else h->quiet++;
-        /* Upstream shapes the trimmed signal; retain trim separately in
-         * setup via gain, and apply shape only when explicitly requested. */
-        if(h->shape.drive>=1e-3f)out[i]=shape(out[i],&h->shape,h->dist,h->crush);
-        out[i]*=h->gain;
+        if(h->shape.drive>=1e-3f)out[i]=shape(out[i]*h->trim,&h->shape,h->dist,h->crush)*h->gain;
+        else out[i]*=h->trim*h->gain;
     }
     if(h->quiet>882&&h->peak>1e-2f)h->active=0;
     return h->active;

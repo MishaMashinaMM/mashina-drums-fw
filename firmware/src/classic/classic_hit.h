@@ -18,7 +18,7 @@ typedef struct {
         struct {d8_cy_t cym;d8_bank_t bank;} cym;
     } v;
     d8_shp_t shape;
-    float gain,peak,crush[2];
+    float gain,trim,peak,crush[2];
     uint32_t quiet;
     uint8_t kind,active,dist;
 } classic8_hit_t;
