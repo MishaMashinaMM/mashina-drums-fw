@@ -1,10 +1,10 @@
-# MASHINA DRUMS library wire protocol v4
+# MASHINA DRUMS library wire protocol v5
 
-Development only. Shared by hardware editor and emulator. No physical installer yet.
+Preview protocol, shared by the dedicated library client and emulator. Physical validation and public installer pending.
 
 Frame: `F0 7D 46 4C 6E <payload> F7`. All payload bytes 7-bit. Every reply begins `op, status`. One active session, token 14-bit, expires after 15 seconds without activity or USB reset. New READ/PREPARE cancels old session. All u14 values little-endian 7-bit groups; CRC32 values in five 7-bit groups (high group <=15). Binary chunks use MSB-mask plus seven low bytes. Maximum 112 raw bytes per chunk.
 
-Object kinds: 0 complete current runtime (id 0, 4792 bytes), 1 kit (id 0–63, 1184 bytes), 2 project section (id 0–31, 152 bytes; project = id/4, section = id%4, A–D). Empty records are entirely zero bytes. Corruption is an error, never an empty record.
+Object kinds: 0 complete current runtime (id 0, 5020 bytes), 1 kit (id 0–63, 1184 bytes), 2 project section (id 0–31, 380 bytes; project = id/4, section = id%4, A–D). Empty records are entirely zero bytes. Corruption is an error, never an empty record.
 
 | Operation | Request after op | Successful reply after op/status |
 |---|---|---|
@@ -20,7 +20,7 @@ Statuses: 0 OK, 1 invalid, 2 I/O, 3 empty target, 4 referenced, 5 foreign, 6 loc
 
 Writes require a verified original record, explicit prepare and commit; upload in strictly consecutive chunks. Commit rechecks target CRC before changing it, validates record and project references, then reads back exact bytes. A failed commit consumes the session. Never blindly retry. Device-side flash writes require silence and initialized layout. Current runtime restore is RAM only; SAVE persists the complete current performance separately. Performance includes load mode and global EQ; Bluetooth pairings and unrelated system settings are not exposed. The browser must independently read back and verify every write.
 
-Current format: four consecutive 1164-byte UDK2/UDK3/UDK4 kits followed individually by 32-byte track settings, then eight bytes of performance-global metadata. Project format: used byte, four zero-based kit references, three reserved zero bytes, 16-byte name, four 32-byte track settings. Track settings: RX, level, delay, signed pan/transpose/fine, four FX bytes, sixteen pad levels, six reserved zero bytes.
+Current format: four consecutive 1164-byte UDK2–UDK7 kits followed individually by 32-byte track settings, then eight bytes of performance-global metadata and additional macro/FX data (see protocol 5 below). Project format: used byte, four zero-based kit references, three reserved zero bytes, 16-byte name, four 32-byte track settings. Track settings: RX, level, delay, signed pan/transpose/fine, four FX bytes, sixteen pad levels, six reserved zero bytes.
 
 No whole-backup atomicity: a sequence of verified record operations is not one flash transaction. A future restore UI must preflight all records/references and report precisely what committed if interrupted.
 

@@ -37,8 +37,8 @@ SEL → PAD MAP: K1 MIDI NOTE 0–127, K2 PAD ON (оба слоя), K3 ENGINE, K
 | DRUM-LAB | 12 синтезированных; pitch, sweep, body, snap, noise, tone, drive, wires, weight, metal |
 | DRUM-AC | 12 акустического характера; tune, damp, body, hit, wires, bright, metal, ring |
 | DRUM-IND | 12 индустриальных; grain, decay, weight, strike, motion, air, crunch, tail |
-| CLASSIC 808 | 16 классических электронных звуков |
-| CLASSIC 909 | 16 классических звуков, включая тарелки |
+| DRUM-808 | 16 классических электронных звуков |
+| DRUM-909 | 16 классических звуков, включая тарелки |
 
 Оба классических движка имеют TUNE, DECAY, ATTACK, TONE, BODY, SNAP, DRIVE и GRAIN. Импорт пользовательских сэмплов не предусмотрен.
 

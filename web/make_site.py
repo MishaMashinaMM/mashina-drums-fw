@@ -135,7 +135,9 @@ def manual(out):
             md = (HERE.parent / "docs" / name).read_text(encoding="utf-8")
             chapter = md.split("\n## 7.", 1)[1].split("\n## 8.", 1)[0]
             content = markdown.markdown("## 7." + chapter, extensions=["tables", "fenced_code"])
-            localized.append(f'<article data-manual-lang="{lang}" data-library-lang="{lang}">{content}</article>')
+            visible = " data-active" if lang == "en" else ""
+            locale = "sr-Cyrl" if lang == "sr" else lang
+            localized.append(f'<article lang="{locale}" data-manual-lang="{lang}" data-library-lang="{lang}"{visible}>{content}</article>')
         guide.write_text(source.replace("<!--LOCALIZED_LIBRARY_GUIDE-->", "\n".join(localized)), encoding="utf-8")
 
 

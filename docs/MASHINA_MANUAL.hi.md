@@ -37,8 +37,8 @@ SEL → PAD MAP: K1 MIDI NOTE 0–127, K2 PAD ON (दोनों लेयर),
 | DRUM-LAB | 12 सिंथेटिक, pitch, sweep, body, snap, noise, tone, drive, wires, weight, metal |
 | DRUM-AC | 12 अकूस्टिक शैली, tune, damp, body, hit, wires, bright, metal, ring |
 | DRUM-IND | 12 इंडस्ट्रियल, grain, decay, weight, strike, motion, air, crunch, tail |
-| CLASSIC 808 | 16 क्लासिक इलेक्ट्रॉनिक साउंड |
-| CLASSIC 909 | 16 क्लासिक साउंड, सिंबल सहित |
+| DRUM-808 | 16 क्लासिक इलेक्ट्रॉनिक साउंड |
+| DRUM-909 | 16 क्लासिक साउंड, सिंबल सहित |
 
 दोनों क्लासिक इंजनों में TUNE, DECAY, ATTACK, TONE, BODY, SNAP, DRIVE और GRAIN हैं। यूज़र सैंपल आयात की सुविधा नहीं है।
 

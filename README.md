@@ -10,7 +10,7 @@
 
 | Feature | What you can do |
 | --- | --- |
-| **Six drum engines** | DRUM-X, DRUM-LAB, DRUM-AC, DRUM-IND (12 sounds each), CLASSIC 808 and CLASSIC 909 (16 each). Choose independently for each layer. |
+| **Six drum engines** | DRUM-X, DRUM-LAB, DRUM-AC, DRUM-IND (12 sounds each), DRUM-808 and DRUM-909 (16 each). Choose independently for each layer. |
 | **Four tracks × 16 pads × two layers** | Mix engines freely, assign MIDI notes and channels, set independent layer volume, pitch, pan, velocity zones and timing. |
 | **Live articulation** | Per-pad choke groups and overlap/restart retrigger, per-layer velocity curve and velocity-to-timbre. |
 | **LFO** | Independent layer modulation of level, pan, pitch, tone and FX; five waveforms, free or triggered. Classic pitch modulates at onset. |

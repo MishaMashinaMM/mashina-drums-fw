@@ -37,8 +37,8 @@ Cada capa puede usar cualquiera de los seis motores. EDIT muestra sus parámetro
 | DRUM-LAB | 12 sintéticos; pitch, sweep, body, snap, noise, tone, drive, wires, weight, metal |
 | DRUM-AC | 12 de estilo acústico; tune, damp, body, hit, wires, bright, metal, ring |
 | DRUM-IND | 12 industriales; grain, decay, weight, strike, motion, air, crunch, tail |
-| CLASSIC 808 | 16 sonidos electrónicos clásicos |
-| CLASSIC 909 | 16 sonidos clásicos, incluidos platos |
+| DRUM-808 | 16 sonidos electrónicos clásicos |
+| DRUM-909 | 16 sonidos clásicos, incluidos platos |
 
 Los dos clásicos ofrecen TUNE, DECAY, ATTACK, TONE, BODY, SNAP, DRIVE y GRAIN. No importan muestras de usuario.
 

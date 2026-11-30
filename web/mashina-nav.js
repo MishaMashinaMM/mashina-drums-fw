@@ -36,9 +36,9 @@
   for (const a of document.querySelectorAll("a[href]")) {
     if (a.closest(".mashina-langs")) continue;
     const u = new URL(a.href, location.href);
-    if (u.origin !== location.origin || !/^\/mashina-(?:fm1|drums)-fw\//.test(u.pathname)) continue;
+    if (u.origin !== location.origin) continue;
     if (!(/\/(emu|manual|webapp\/editor|webapp\/installer|web-library(?:\/guide\.html)?)\/?$/.test(u.pathname) ||
-          /^\/mashina-(?:fm1|drums)-fw\/$/.test(u.pathname))) continue;
+          /^\/mashina-(?:fm1|drums)-fw\/$/.test(u.pathname) || a.getAttribute("href")==="../")) continue;
     u.searchParams.set("lang", code); a.href = u.href;
   }
   const labels = {

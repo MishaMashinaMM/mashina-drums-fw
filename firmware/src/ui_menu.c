@@ -265,7 +265,7 @@ static int32_t menu_document(int32_t y, int draw)
 #if UD_CLASSIC
     y = menu_text("Six drum engines: DRUM-X, DRUM-LAB, DRUM-AC, DRUM-IND, DRUM-808 and DRUM-909.", y, T_TEXT, draw);
 #endif
-    y = menu_text("Per-layer synthesis, velocity, pan, pitch, timing offsets and effects. 32 USER and 32 LIBRARY kits; eight projects with sections A-D.", y, T_TEXT, draw);
+    y = menu_text("Per-layer synthesis, velocity, pan, pitch, timing, effects and LFO. HUMANIZE, ALTERNATE and live BANK MODE. 32 CC macros. 32 USER and 32 LIBRARY kits; eight projects with sections A-D.", y, T_TEXT, draw);
     y = menu_text("PROJECT + SOURCE", y + 12, T_THEME, draw);
     y = menu_text("github.com/MishaMashinaMM/mashina-drums-fw", y, T_MID, draw);
 #if UD_CLASSIC

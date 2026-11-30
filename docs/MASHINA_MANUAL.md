@@ -37,8 +37,8 @@ Choose any of the six engines independently for each layer. EDIT exposes its own
 | DRUM-LAB | 12 synthesized percussion sounds; pitch, sweep, body, snap, noise, tone, drive, wires, weight, metal |
 | DRUM-AC | 12 acoustic-style sounds; tune, damp, body, hit, wires, brightness, metal, ring |
 | DRUM-IND | 12 mechanical/industrial sounds; grain, decay, weight, strike, motion, air, crunch, tail |
-| CLASSIC 808 | 16 classic electronic percussion sounds |
-| CLASSIC 909 | 16 classic sounds including cymbals and hi-hats |
+| DRUM-808 | 16 classic electronic percussion sounds |
+| DRUM-909 | 16 classic sounds including cymbals and hi-hats |
 
 Both classic engines offer TUNE, DECAY, ATTACK, TONE, BODY, SNAP, DRIVE and GRAIN. They are editable sound engines, not user sample importers. Different engines may be combined in one pad or kit.
 
