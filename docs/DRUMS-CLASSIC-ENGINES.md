@@ -24,3 +24,7 @@ The new host workflow checks out the pinned upstream code, generates the origina
 ## Compact independent voice prototype
 
 Both engines now expose 16 sound types in the host prototype. 808 retains all original instruments; 909 retains all 11 originals plus BOOM KICK, BRIGHT SNARE, PEDAL HAT, RIDE BELL (a pitched/shortened ride), and SPLASH (a pitched/shortened crash). The latter two are derived variants, not separately recorded cymbals. Each hit carries only its selected voice kernel and resolved state. No shared mutable render state is used by the adapter. The whole-machine setup scratch remains a prototype overhead to eliminate before real-time target integration.
+
+## Uniform eight-control EDIT patch
+
+Both models and all 16 sounds use TUNE, DECAY, ATTACK, TONE, BODY, SNAP, DRIVE, GRAIN, in that order. TUNE and DECAY change native source parameters, not output pitch effects; ATTACK adds a soft onset; TONE adjusts upper mids/treble; BODY adjusts low/low-mid content; SNAP changes the initial transient and additionally changes native attack/snappy/spread controls on appropriate circuits; DRIVE adds saturation; GRAIN changes bit depth and sample hold. Defaults 64,64,0,64,64,64,0,0 preserve original sounds bit-for-bit. No UI or storage integration yet. The patch is eight bytes, fitting the current 21-byte union without enlarging kit records. Host tests check all 256 sound/control pairs for finite, non-silent, measurably distinct output at extremes; this is not subjective listening or physical CPU validation.

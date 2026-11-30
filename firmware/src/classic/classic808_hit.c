@@ -8,6 +8,7 @@ void *memset(void *, int, size_t);
 int strcmp(const char *, const char *);
 #include "classic_hit.h"
 #include "drum808.c"
+#include "classic_edit.h"
 static const uint8_t c8_track[C8_COUNT]={D8_BD,D8_SD,D8_LT,D8_MT,D8_HT,D8_LT,D8_MT,D8_HT,D8_RS,D8_RS,D8_CP,D8_CP,D8_CB,D8_CH,D8_OH,D8_CY};
 static const uint8_t c8_lane[C8_COUNT]={L_BD,L_SD,L_T0,L_T1,L_T2,L_T0,L_T1,L_T2,L_RS,L_CL,L_MA,L_CP,L_CB,L_CH,L_OH,L_CY};
 /* Selected-voice initialization from X0X drum808_init. */
@@ -38,7 +39,7 @@ static void classic8_setup_one(drum808_t *d,unsigned kind,unsigned track,unsigne
     }
 }
 #endif
-void classic8_start(classic8_hit_t *h,classic_setup_t *scratch,unsigned kind,unsigned vel,uint32_t seed,const int8_t *pots,unsigned n)
+static void classic8_start_impl(classic8_hit_t *h,classic_setup_t *scratch,unsigned kind,unsigned vel,uint32_t seed,const int8_t *pots,unsigned n,const uint8_t *edit)
 {
     memset(h,0,sizeof *h);if(kind>=C8_COUNT||!vel)return;
     drum808_t *d=&scratch->eight;
@@ -58,6 +59,31 @@ void classic8_start(classic8_hit_t *h,classic_setup_t *scratch,unsigned kind,uns
         if(pots[i]>=0&&strcmp(p->name,"Sound")&&strcmp(p->name,"Pan")&&strcmp(p->name,"Rev")&&strcmp(p->name,"Dly"))
             drum808_set(d,t,i,pots[i]);
     }
+    if(edit){
+        unsigned snd=track_sound(d,t);
+        // Tune in semitones for pitched circuits, ratio for metallic oscillators.
+        if(edit[CE_TUNE]!=64){
+            float tune=d->potv[snd][D8P_TUNE];
+            if(snd==D8S_CB||snd==D8S_CH||snd==D8S_OH||snd==D8S_CY)
+                tune*=ce_ratio(edit[CE_TUNE],1.0f);
+            else tune+=12.0f*ce_bip(edit[CE_TUNE]);
+            d->potv[snd][D8P_TUNE]=tune;
+        }
+        // Some circuits consume raw pot positions (kick, snare, clave).
+        // Span their actual pot range relative to the original default.
+        if(edit[CE_DECAY]!=64){
+            int def=d->pot[snd][D8P_DECAY];float q=ce_bip(edit[CE_DECAY]);
+            int v=(int)(def+(q<0?q*def:q*(127-def))+0.5f);
+            set_pot(d,snd,D8P_DECAY,v);
+        }
+        // SNAP additionally changes genuine circuit controls where available.
+        if(edit[CE_SNAP]!=64&&(snd==D8S_BD||snd==D8S_SD||snd==D8S_MA)){
+            unsigned p=snd==D8S_BD?D8P_X2:D8P_X1;
+            int def=d->pot[snd][p];float q=ce_bip(edit[CE_SNAP]);
+            set_pot(d,snd,p,(int)(def+(q<0?q*def:q*(127-def))+0.5f));
+        }
+        ce_init(&h->edit,edit);
+    }
     rng_seed(&d->sd.rng,seed^0x808D51Eu);rng_seed(&d->rs.rng,seed^0x8081DDAu);
     rng_seed(&d->ma.rng,seed^0x808AAAC5u);rng_seed(&d->cp.rng,seed^0x808C1A7u);
     for(int j=0;j<3;++j)rng_seed(&d->tom[j].rng,seed^0x808704Du);
@@ -74,6 +100,8 @@ void classic8_start(classic8_hit_t *h,classic_setup_t *scratch,unsigned kind,uns
     default:h->v.cym.cym=d->cy;h->v.cym.bank=d->bank;break;
     }
 }
+void classic8_start(classic8_hit_t *h,classic_setup_t *s,unsigned k,unsigned v,uint32_t seed,const int8_t *p,unsigned n){classic8_start_impl(h,s,k,v,seed,p,n,0);}
+void classic8_start_edit(classic8_hit_t *h,classic_setup_t *s,unsigned k,unsigned v,uint32_t seed,const uint8_t *p){classic8_start_impl(h,s,k,v,seed,0,0,p);}
 int classic8_render(classic8_hit_t *h,float *out,unsigned n)
 {
     if(n>CLASSIC_BLOCK)n=CLASSIC_BLOCK;
@@ -100,6 +128,7 @@ int classic8_render(classic8_hit_t *h,float *out,unsigned n)
         if(h->shape.drive>=1e-3f)out[i]=shape(out[i]*h->trim,&h->shape,h->dist,h->crush)*h->gain;
         else out[i]*=h->trim*h->gain;
     }
+    ce_process(&h->edit,out,n);
     if(h->quiet>882&&h->peak>1e-2f)h->active=0;
     return h->active;
 }
