@@ -21,7 +21,7 @@ static void ud_store_request(uint32_t op){ud_store_bad_track=0;ud_store_req=(uin
 #define UDS_MAGIC 0x31504655u
 _Static_assert(UDS_BYTES+256u<=UDS_BANK,"performance fits two sectors");
 typedef struct {uint32_t magic,seq,len,crc,hcrc;} uds_head_t;
-static uint8_t ud_store_wire[UDS_BYTES] __attribute__((aligned(4),section(".pool")));
+static uint8_t ud_store_wire[UDS_BYTES] __attribute__((aligned(4),section(".lowbuf")));
 static ud_kit_t ud_store_stage;
 static uint32_t uds_addr(uint32_t c){return UDS_BASE+c*UDS_BANK;}
 static int uds_erased(uint32_t c)
