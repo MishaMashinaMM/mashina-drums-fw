@@ -29,3 +29,9 @@ jobs:
           size build/drum808.o build/drum909.o
           cc -std=c99 -O2 -ffp-contract=off -I"$dsp" -Ibuild/classic-gen -Ifirmware/src tests/classic_drum_source_probe.c build/drum808.o build/drum909.o -lm -o build/classic-probe
           build/classic-probe
+      - name: Compile compact per-hit adapters and test all 32 voicings
+        run: |
+          set -eu
+          dsp=build/upstream-x0x/firmware/src/dsp
+          cc -std=c99 -O2 -ffp-contract=off -I"$dsp" -Ibuild/classic-gen -Ifirmware/src/classic tests/classic_hit_test.c firmware/src/classic/classic808_hit.c firmware/src/classic/classic909_hit.c -lm -o build/classic-hit-test
+          build/classic-hit-test

@@ -1,0 +1,71 @@
+/* SPDX-License-Identifier: GPL-3.0-only
+ * X0X voice kernels by Charles Vestal, 8W8 and sc808; see upstream notices.
+ * Include pinned upstream TU to reuse private kernels without altering it.
+ */
+#include <string.h>
+#include "classic_hit.h"
+#include "drum808.c"
+static const uint8_t c8_track[C8_COUNT]={D8_BD,D8_SD,D8_LT,D8_MT,D8_HT,D8_LT,D8_MT,D8_HT,D8_RS,D8_RS,D8_CP,D8_CP,D8_CB,D8_CH,D8_OH,D8_CY};
+static const uint8_t c8_lane[C8_COUNT]={L_BD,L_SD,L_T0,L_T1,L_T2,L_T0,L_T1,L_T2,L_RS,L_CL,L_MA,L_CP,L_CB,L_CH,L_OH,L_CY};
+void classic8_start(classic8_hit_t *h,classic_setup_t *scratch,unsigned kind,unsigned vel,uint32_t seed,const int8_t *pots,unsigned n)
+{
+    memset(h,0,sizeof *h);if(kind>=C8_COUNT||!vel)return;
+    drum808_t *d=&scratch->eight;drum808_init(d);
+    unsigned t=c8_track[kind],l=c8_lane[kind];
+    unsigned alt=(kind>=C8_LC&&kind<=C8_HC)||kind==C8_CLAVE||kind==C8_MARACAS;
+    for(int i=0;i<drum808_nparams(t);++i){
+        const x0x_param_t *p=drum808_param(t,i);
+        if(!strcmp(p->name,"Sound"))drum808_set(d,t,i,alt);
+    }
+    for(unsigned i=0;i<n&&i<(unsigned)drum808_nparams(t);++i){
+        const x0x_param_t *p=drum808_param(t,i);
+        if(pots[i]>=0&&strcmp(p->name,"Sound")&&strcmp(p->name,"Pan")&&strcmp(p->name,"Rev")&&strcmp(p->name,"Dly"))
+            drum808_set(d,t,i,pots[i]);
+    }
+    rng_seed(&d->sd.rng,seed^0x808D51Eu);rng_seed(&d->rs.rng,seed^0x8081DDAu);
+    rng_seed(&d->ma.rng,seed^0x808AAAC5u);rng_seed(&d->cp.rng,seed^0x808C1A7u);
+    for(int j=0;j<3;++j)rng_seed(&d->tom[j].rng,seed^0x808704Du);
+    rng_seed(&d->bank.rng,seed^0x808D51F7u);
+    drum808_trigger(d,t,(float)(vel>127?127:vel)/127.0f);
+    h->kind=kind;h->active=1;unsigned s=d->lane[l].snd;
+    h->gain=k_trim[s]*d->potv[s][D8P_LEVEL]*d->lane[l].hit*d->vol;h->shape=d->shp[s];h->dist=d->pot[s][D8P_DIST];
+    switch(kind){
+    case C8_KICK:h->v.bd=d->bd;break;case C8_SNARE:h->v.sd=d->sd;break;
+    case C8_LT:case C8_MT:case C8_HT:case C8_LC:case C8_MC:case C8_HC:h->v.tom=d->tom[t-D8_LT];break;
+    case C8_RIM:h->v.rim=d->rs;break;case C8_CLAVE:h->v.clave=d->cl;break;case C8_MARACAS:h->v.ma=d->ma;break;
+    case C8_CLAP:h->v.clap=d->cp;break;case C8_COWBELL:h->v.cb.cb=d->cb;h->v.cb.bank=d->bank;break;
+    case C8_CH:case C8_OH:h->v.hat.hat=kind==C8_CH?d->ch:d->oh;h->v.hat.bank=d->bank;break;
+    default:h->v.cym.cym=d->cy;h->v.cym.bank=d->bank;break;
+    }
+}
+int classic8_render(classic8_hit_t *h,float *out,unsigned n)
+{
+    if(n>CLASSIC_BLOCK)n=CLASSIC_BLOCK;
+    for(unsigned i=0;i<n;i++)out[i]=0;
+    if(!h->active)return 0;
+    float bus[CLASSIC_BLOCK],pair[CLASSIC_BLOCK];
+    if(h->kind==C8_COWBELL)bank_block(&h->v.cb.bank,bus,pair,n);
+    else if(h->kind==C8_CH||h->kind==C8_OH)bank_block(&h->v.hat.bank,bus,pair,n);
+    else if(h->kind==C8_CYM)bank_block(&h->v.cym.bank,bus,pair,n);
+#define RUN(field,expr) do{for(unsigned i=0;i<n&&h->v.field.active;i++)out[i]=(expr);h->active=h->v.field.active;}while(0)
+    switch(h->kind){
+    case C8_KICK:RUN(bd,bd_tick(&h->v.bd));break;case C8_SNARE:RUN(sd,sd_tick(&h->v.sd));break;
+    case C8_LT:case C8_MT:case C8_HT:case C8_LC:case C8_MC:case C8_HC:RUN(tom,tom_tick(&h->v.tom));break;
+    case C8_RIM:RUN(rim,rs_tick(&h->v.rim));break;case C8_CLAVE:RUN(clave,cl_tick(&h->v.clave));break;
+    case C8_MARACAS:RUN(ma,ma_tick(&h->v.ma));break;case C8_CLAP:RUN(clap,cp_tick(&h->v.clap));break;
+    case C8_COWBELL:RUN(cb.cb,cb_tick(&h->v.cb.cb,pair[i]));break;
+    case C8_CH:case C8_OH:RUN(hat.hat,hat_tick(&h->v.hat.hat,bus[i]));break;
+    default:RUN(cym.cym,cy_tick(&h->v.cym.cym,bus[i]));break;
+    }
+#undef RUN
+    for(unsigned i=0;i<n;++i){
+        float a=fm_fabsf(out[i]);if(a>h->peak)h->peak=a;
+        if(a>h->peak*1e-3f)h->quiet=0;else h->quiet++;
+        /* Upstream shapes the trimmed signal; retain trim separately in
+         * setup via gain, and apply shape only when explicitly requested. */
+        if(h->shape.drive>=1e-3f)out[i]=shape(out[i],&h->shape,h->dist,h->crush);
+        out[i]*=h->gain;
+    }
+    if(h->quiet>882&&h->peak>1e-2f)h->active=0;
+    return h->active;
+}
