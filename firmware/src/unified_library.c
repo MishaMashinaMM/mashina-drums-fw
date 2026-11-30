@@ -148,12 +148,24 @@ static int udl_slot_read(uint32_t slot,uint8_t *out)
 }
 /* Project record: used, four zero-based kit slots, three reserved bytes,
  * 16-byte name, four independent 32-byte track metadata records. */
+/* Use the project record's reserved bytes without changing its stride.
+ * Header bytes 5..7 and each track's six spare bytes carry the extension.
+ * The final four reserved bytes must stay zero. */
+static void udl_fx_read(const uint8_t *r,uint8_t *b){
+    uint32_t pos=0;for(uint32_t i=5;i<8;++i)b[pos++]=r[i];
+    for(uint32_t t=0;t<UD_TRACKS;++t)for(uint32_t k=26;k<32&&pos<UDS_FX_BYTES;++k)b[pos++]=r[24+t*UDS_META+k];
+}
+static void udl_fx_write(uint8_t *r,const uint8_t *b){
+    uint32_t pos=0;for(uint32_t i=5;i<8;++i)r[i]=b[pos++];
+    for(uint32_t t=0;t<UD_TRACKS;++t)for(uint32_t k=26;k<32;++k)r[24+t*UDS_META+k]=pos<UDS_FX_BYTES?b[pos++]:0;
+}
 static int udl_project_valid(const uint8_t *r)
 {
     if(!r[0]){for(uint32_t i=1;i<UDL_PROJ_REC;++i)if(r[i])return 0;return 1;}
-    if(r[0]!=1||r[5]||r[6]||r[7]||!udl_name_valid(r+8))return 0;
-    for(uint32_t t=0;t<UD_TRACKS;++t)if(r[1+t]>=UDL_SLOTS||!uds_meta_valid(r+24+t*UDS_META))return 0;
-    return 1;
+    if(r[0]!=1||!udl_name_valid(r+8))return 0;
+    for(uint32_t t=0;t<UD_TRACKS;++t){uint8_t m[UDS_META];memcpy(m,r+24+t*UDS_META,UDS_META);memset(m+26,0,6);if(r[1+t]>=UDL_SLOTS||!uds_meta_valid(m))return 0;}
+    for(uint32_t k=148;k<152;++k)if(r[k])return 0;
+    uint8_t fx[UDS_FX_BYTES];udl_fx_read(r,fx);return uds_fx_decode(fx,0);
 }
 static int udl_referenced(uint32_t slot,uint32_t *mask)
 {
@@ -236,6 +248,7 @@ static int udl_project_recall(uint32_t project,uint32_t section)
         uds_meta_load(&ud_device.tracks[t],p+UD_KIT_WIRE);
         ud_device.kit_ref[t]=udl_project[1+t]+1;
     }
+    uint8_t fx[UDS_FX_BYTES];udl_fx_read(udl_project,fx);uds_fx_decode(fx,1);
     irq_restore(f);return UDL_OK;
 }
 /* Panel capture is a reference operation, never a hidden multi-kit write.
@@ -260,6 +273,7 @@ static int udl_capture_project(uint32_t project,uint32_t section)
         if(memcmp(ud_store_wire,udl_entry+20,UD_KIT_WIRE)){ud_store_bad_track=t+1;return 10;} /* edited or overwritten kit */
         udl_project[1+t]=ref-1;uds_meta_pack(&ud_device.tracks[t],udl_project+24+t*UDS_META);
     }
+    uint8_t fx[UDS_FX_BYTES];uds_fx_encode(fx);udl_fx_write(udl_project,fx);
     return udl_project_write(project,section,udl_project);
 }
 static int udl_capture_track(uint32_t track,uint32_t slot,uint32_t allow)

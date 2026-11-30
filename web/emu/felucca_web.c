@@ -441,6 +441,9 @@ EXPORT uint32_t web_ud_device_busy(void){return ud_busy(&ud_device);}
 EXPORT uint32_t web_ud_device_hit_pad(uint32_t pad,uint32_t vel){ud_budget(&ud_device,voice_cap(),load_tight);return ud_hit_pad(&ud_device,pad,vel);}
 EXPORT uint32_t web_ud_library_slots(void){return UDL_SLOTS;}
 EXPORT uint32_t web_ud_classic_enabled(void){return UD_CLASSIC;}
+EXPORT uint32_t web_ud_fx_page(void){return ud_fx_page;}
+EXPORT int32_t web_ud_fx_value(uint32_t p,uint32_t k){int16_t *v;const param_desc_t *d=ud_fx_desc(p,k,&v);return d&&v?*v:-32768;}
+EXPORT uint32_t web_ud_fx_pages(void){return UD_FX_PAGES;}
 EXPORT uint32_t web_ud_menu_row(uint32_t page,uint32_t col){return page<MP_COUNT&&col<4?MPAGE[page].row[col]:MI_NONE;}
 EXPORT uint32_t web_ud_ui_state(uint32_t field){switch(field){case 0:return ud_ui_page;case 1:return ui.menu;case 2:return ui.menu?menu_page():0;case 3:return ud_ui_pad;case 4:return ud_ui_layer;case 5:return ui.menu_sel;default:return 0;}}
 EXPORT uint32_t web_ud_model_count(void){return UD_UI_MODELS;}

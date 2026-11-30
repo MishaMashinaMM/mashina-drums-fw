@@ -56,7 +56,12 @@ typedef struct {
 typedef struct {
     ud_pad_t pad[UD_PADS];
 } ud_kit_t;
+/* Shared distortion controls, but independent nonlinear/filter histories. */
+static int16_t ud_fx_dist[3]; /* amount, type, tone */
+static uint8_t ud_reso_note[UD_TRACKS];
+typedef struct {int32_t hp,l1,l2,dc,cl,cb,hold;uint8_t hc,type;} ud_dist_state_t;
 typedef struct {
+    ud_dist_state_t dist;
     union {drum_voice_state_t legacy;
 #if UD_CLASSIC
         ud_classic_state_t classic;
@@ -117,6 +122,7 @@ static void ud_init_kit(ud_kit_t *kit,uint32_t model)
 static void ud_init(ud_machine_t *d)
 {
     memset(d,0,sizeof *d);d->limit=UD_VOICES;
+    memset(ud_fx_dist,0,sizeof ud_fx_dist);memset(ud_reso_note,0,sizeof ud_reso_note);
     ud_init_kit(&d->kit,ENGI_DRUM);
 }
 static void ud_enable_tracks(ud_machine_t *d)
@@ -242,6 +248,7 @@ static uint32_t ud_trigger_pad(ud_machine_t *d,uint32_t track,uint32_t p,uint32_
 {
     uint32_t n=0;
     const ud_pad_t *pad=&ud_track_kit(d,track)->pad[p];
+    if(d->multi)ud_reso_note[track]=pad->note+1u;
         for(uint32_t j=0;j<UD_LAYERS;++j){
             const ud_layer_t *l=&pad->layer[j];
             if(!ud_layer_accepts(l,velocity))continue;
@@ -343,6 +350,41 @@ static int32_t ud_distort(int32_t x,uint32_t amt)
     int32_t wet=softclip(x*(100+7*(int32_t)amt)/100);
     return (x*(100-(int32_t)amt)+wet*(int32_t)amt)/100;
 }
+/* The original MASHINA distortion models, adapted to independent drum
+ * voices. The neutral global setting retains the existing layer soft drive.
+ * New modes use the original drive/shape/filter equations, with per-voice
+ * history copied along with a stolen voice into its fade tail. */
+static void ud_distort_block(ud_voice_t *v,int32_t *y,uint32_t amt){
+    if(!amt)return;
+    uint32_t type=(uint32_t)clamp(ud_fx_dist[1],0,5);
+    int32_t tone=ud_fx_dist[2];
+    ud_dist_state_t *s=&v->dist;
+    if(!type&&!tone){for(uint32_t i=0;i<CTL;++i)y[i]=ud_distort(y[i],amt);return;}
+    if(s->type!=type+1){memset(s,0,sizeof *s);s->type=type+1;}
+    int32_t d=amt*127/100,g=4096+d*d*2;
+    int32_t k=type==5?clamp(14500+tone*90,9000,20000):clamp(32000-d*95+tone*300,2500,32767);
+    int32_t mk=type==5?24000-d*70:(type>=1&&type<=3?30000-d*60:30000-d*120);
+    for(uint32_t i=0;i<CTL;++i){
+        int32_t raw=clamp(y[i],-262144,262144);
+        s->hp+=(raw-s->hp+64)>>7;
+        int32_t x=clamp(raw-s->hp,-230000,230000),z=((x>>2)*g)>>10,a;
+        switch(type){
+        case 1:z=clamp(z,-22000,22000);break;
+        case 2:z=clamp(z,-110000,110000);for(uint32_t j=0;j<3;++j)z=z>22000?44000-z:z< -22000?-44000-z:z;break;
+        case 3:
+            if(!s->hc){uint32_t sh=4u+(uint32_t)d/12u;s->hold=(int32_t)((uint32_t)(clamp(x,-131072,131068)>>sh)<<sh);s->hc=1u+d/12u;}
+            --s->hc;z=clamp(((s->hold>>2)*g)>>10,-26000,26000);break;
+        case 4:a=x<0?-x:x;s->dc+=(a-s->dc)>>9;z=softclip((((a-s->dc)>>2)*g)>>10);break;
+        case 5:a=softclip(clamp(z+(z>>1),-400000,400000)+7000)-softclip(7000);s->dc+=(a-s->dc)>>6;a-=s->dc;
+            z=softclip(((a*(24+d))>>4)-3500)-softclip(-3500);break;
+        default:z=softclip(z+2400)-softclip(2400);break;
+        }
+        s->l1+=mulq15(z-s->l1,k);s->l2+=mulq15(s->l1-s->l2,k);z=s->l2;
+        if(type==5){a=z-s->cl-mulq15(s->cb,21000);s->cb=clamp(s->cb+mulq15(a,8400),-90000,90000);s->cl=clamp(s->cl+mulq15(s->cb,8400),-90000,90000);z+=mulq15(s->cb,19660);}
+        z=mulq15(z,mk);
+        y[i]=(raw*(100-(int32_t)amt)+z*(int32_t)amt)/100;
+    }
+}
 /* Separate output arrays allow a later core-1 renderer to sum its own
  * dry stereo and all three sends without concurrent writes. */
 static uint32_t ud_render_range(ud_machine_t *d,int32_t *left,int32_t *right,
@@ -406,9 +448,11 @@ static uint32_t ud_render_range(ud_machine_t *d,int32_t *left,int32_t *right,
             dist=clamp(dist+r->fx[0],0,100);
             cs=cs*r->fx[1]/100;ds=ds*r->fx[2]/100;rs=rs*r->fx[3]/100;
         }
+        dist=clamp((int32_t)dist+ud_fx_dist[0]*100/127,0,100);
+        ud_distort_block(v,y,dist);
         uint32_t peak=0;
         for(uint32_t i=0;i<CTL;++i){
-            int32_t x=(int32_t)(((int64_t)ud_distort(y[i],dist)*gain)/(16129*127));
+            int32_t x=(int32_t)(((int64_t)y[i]*gain)/(16129*127));
             uint32_t amp=(uint32_t)(x<0?-(int64_t)x:x);if(amp>peak)peak=amp;
             if(v->fade)x=x*(int32_t)(v->fade*CTL-i)/(int32_t)(UD_FADE_BLOCKS*CTL);
             int32_t xl=x*(pan>0?64-pan:64)/64,xr=x*(pan<0?64+pan:64)/64;

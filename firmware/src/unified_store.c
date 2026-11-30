@@ -21,7 +21,7 @@ static void ud_store_request(uint32_t op){ud_store_bad_track=0;ud_store_req=(uin
 #define UDS_MAGIC 0x31504655u
 _Static_assert(UDS_BYTES+256u<=UDS_BANK,"performance fits two sectors");
 typedef struct {uint32_t magic,seq,len,crc,hcrc;} uds_head_t;
-static uint8_t ud_store_wire[UDS_BYTES] __attribute__((aligned(4)));
+static uint8_t ud_store_wire[UDS_BYTES] __attribute__((aligned(4),section(".pool")));
 static ud_kit_t ud_store_stage;
 static uint32_t uds_addr(uint32_t c){return UDS_BASE+c*UDS_BANK;}
 static int uds_erased(uint32_t c)
@@ -66,6 +66,47 @@ static void uds_meta_load(udg_track_t *r,const uint8_t *p)
     r->rx=p[0];r->level=p[1];r->delay=p[2];r->pan=(int8_t)p[3];r->trn=(int8_t)p[4];r->fine=(int8_t)p[5];
     memcpy(r->fx,p+6,4);memcpy(r->pad,p+10,16);
 }
+/* Versioned optional extension in previously reserved bytes. 24 values,
+ * seven bits each = 21 bytes; two marker bytes. Zero is legacy/default.
+ * Neither record sizes nor slot count nor wire protocol change. */
+#define UDS_FX_BYTES 23u
+static const uint8_t uds_fx_ids[]={G_DTIME,G_DFDBK,G_DCOLOR,G_DMIX,G_WIDTH,G_DPIT,G_DSPRY,G_DMOD,G_DTYPE,G_DPING,
+    G_RTYPE,G_RSIZE,G_RDAMP,G_RPRE,G_RMOD,G_RRATE,G_RFILT,G_RWIDE,G_CRATE,G_CDEPTH,G_CSTER};
+static const param_desc_t *uds_fx_param(uint32_t i){return i<21?&GP[uds_fx_ids[i]]:&TP[i==21?P_DIST:i==22?P_DTYPE:P_DTONE];}
+static int16_t *uds_fx_value(uint32_t i){return i<21?&song.g[uds_fx_ids[i]]:&ud_fx_dist[i-21];}
+static void uds_fx_encode(uint8_t *b){
+    memset(b,0,UDS_FX_BYTES);uint32_t changed=0;
+    for(uint32_t i=0;i<24;++i){const param_desc_t *p=uds_fx_param(i);if(*uds_fx_value(i)!=p->def)changed=1;}
+    if(!changed)return;
+    b[0]=0xA7;b[1]=1;
+    for(uint32_t i=0;i<24;++i){
+        const param_desc_t *p=uds_fx_param(i);
+        uint32_t v=clamp(*uds_fx_value(i),p->min,p->max)-p->min;
+        for(uint32_t k=0;k<7;++k)if(v&(1u<<k)){uint32_t bit=i*7+k;b[2+bit/8]|=1u<<(bit%8);}
+    }
+}
+static int uds_fx_decode(const uint8_t *b,int apply){
+    uint32_t nonzero=0;for(uint32_t i=0;i<UDS_FX_BYTES;++i)nonzero|=b[i];
+    if(nonzero&&(b[0]!=0xA7||b[1]!=1))return 0;
+    int16_t val[24];
+    for(uint32_t i=0;i<24;++i){
+        const param_desc_t *p=uds_fx_param(i);uint32_t v=0;
+        if(nonzero){for(uint32_t k=0;k<7;++k){uint32_t bit=i*7+k;if(b[2+bit/8]&(1u<<(bit%8)))v|=1u<<k;}if(v>(uint32_t)(p->max-p->min))return 0;}
+        val[i]=nonzero?(int16_t)(p->min+v):p->def;
+    }
+    if(val[10]==3&&(val[12]>4||val[13]<0||val[13]>14))return 0;
+    if((val[10]==2||val[10]==4)&&(val[13]<-24||val[13]>24))return 0;
+    if(val[10]<2&&val[13]<0)return 0;
+    if(apply)for(uint32_t i=0;i<24;++i)*uds_fx_value(i)=val[i];
+    return 1;
+}
+static void uds_fx_current(uint8_t *wire,uint8_t *b,int write){
+    uint32_t pos=0;
+    for(uint32_t t=0;t<UD_TRACKS;++t){uint8_t *p=wire+t*(UD_KIT_WIRE+UDS_META)+UD_KIT_WIRE+27;
+        for(uint32_t k=0;k<5;++k){if(write)p[k]=b[pos];else b[pos]=p[k];++pos;}}
+    uint8_t *p=wire+UDS_BYTES-3;
+    for(uint32_t k=0;k<3;++k){if(write)p[k]=b[pos];else b[pos]=p[k];++pos;}
+}
 static void uds_pack(void)
 {
     for(uint32_t t=0;t<UD_TRACKS;++t){
@@ -77,19 +118,20 @@ static void uds_pack(void)
     uint8_t *p=ud_store_wire+UDS_BYTES-8;
     memset(p,0,8);p[0]=sys_load;p[1]=global_eq_on;
     for(uint32_t i=0;i<3;++i)p[2+i]=(uint8_t)global_eq_gain[i];
+    uint8_t fx[UDS_FX_BYTES];uds_fx_encode(fx);uds_fx_current(ud_store_wire,fx,1);
 }
 static int uds_validate(void)
 {
     for(uint32_t t=0;t<UD_TRACKS;++t){
         const uint8_t *p=ud_store_wire+t*(UD_KIT_WIRE+UDS_META);
         if(ud_kit_decode(&ud_store_stage,p,UD_KIT_WIRE)||p[UD_KIT_WIRE+26]>64)return 0;
-        uint8_t meta[UDS_META];memcpy(meta,p+UD_KIT_WIRE,UDS_META);meta[26]=0;
+        uint8_t meta[UDS_META];memcpy(meta,p+UD_KIT_WIRE,UDS_META);memset(meta+26,0,6);
         if(!uds_meta_valid(meta))return 0;
     }
     const uint8_t *p=ud_store_wire+UDS_BYTES-8;
-    if(p[0]>LOAD_ECO||p[1]>1||p[5]||p[6]||p[7])return 0;
+    if(p[0]>LOAD_ECO||p[1]>1)return 0;
     for(uint32_t i=2;i<5;++i)if((int8_t)p[i]<-15||(int8_t)p[i]>15)return 0;
-    return 1;
+    uint8_t fx[UDS_FX_BYTES];uds_fx_current(ud_store_wire,fx,0);return uds_fx_decode(fx,0);
 }
 static void uds_apply(void)
 {
@@ -104,6 +146,7 @@ static void uds_apply(void)
     const uint8_t *p=ud_store_wire+UDS_BYTES-8;
     sys_load=p[0];global_eq_on=p[1];
     for(uint32_t i=0;i<3;++i)global_eq_gain[i]=(int8_t)p[2+i];
+    uint8_t fx[UDS_FX_BYTES];uds_fx_current(ud_store_wire,fx,0);uds_fx_decode(fx,1);
     irq_restore(f);
 }
 static void ud_store_load(void)
