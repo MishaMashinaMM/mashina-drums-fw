@@ -546,14 +546,17 @@ static int ud_ui_input(uint32_t pressed)
         }
         return 1;
     }
-    int32_t d=panel_enc(EN_SELECT);
+    /* Pad configuration sections share the same encoder roles as PAD FX.
+     * EDIT is not part of this layout change. */
+    int pad_section=ud_ui_env()||ud_ui_page==UDUI_MAP;
+    int32_t select=panel_enc(EN_SELECT),preset=panel_enc(EN_PRESET);
+    int32_t d=pad_section?preset:select;
     if(d){ud_ui_pad=clamp((int32_t)ud_ui_pad+d,0,15);ud_ui_sub=0;ud_ui_dirty=1;}
     d=panel_enc(EN_ALGO);
     if(d){ud_ui_layer=clamp((int32_t)ud_ui_layer+d,0,1);ud_ui_sub=0;ud_ui_dirty=1;}
-    d=panel_enc(EN_PRESET);
-    if(d&&ud_ui_env()){ud_ui_page=clamp((int32_t)(ud_ui_page==UDUI_VEL)+d,0,1)?UDUI_VEL:UDUI_MIX;ud_ui_dirty=1;}
+    if(select&&ud_ui_env()){ud_ui_page=clamp((int32_t)(ud_ui_page==UDUI_VEL)+select,0,1)?UDUI_VEL:UDUI_MIX;ud_ui_dirty=1;}
     uint32_t count;const ud_ui_control_t *fields=ud_ui_fields(&count);
-    if(d&&ud_ui_page==UDUI_EDIT){ud_ui_sub=clamp((int32_t)ud_ui_sub+d,0,(int32_t)((count+3)/4)-1);ud_ui_dirty=1;}
+    if(preset&&ud_ui_page==UDUI_EDIT){ud_ui_sub=clamp((int32_t)ud_ui_sub+preset,0,(int32_t)((count+3)/4)-1);ud_ui_dirty=1;}
     for(uint32_t k=0;k<4;++k){
         d=panel_enc(EN_K1+k);
         uint32_t i=k+(ud_ui_page==UDUI_EDIT?4u*ud_ui_sub:0);
@@ -703,10 +706,10 @@ static void ud_ui_save_draw(void){
 /* Reuse the original MASHINA 115x94 EDIT grid renderer, not a new UI.
  * Track/pad/layer and sound occupy the existing header; page breadcrumb is
  * in the existing 18-pixel footer. Invalidate only on navigation. */
-/* ENV header and 16x2 selector matrix. Use actual palette colours for
+/* Shared pad header and 16x2 selector matrix. Use actual palette colours for
  * selection; white borders and title digits regardless of enable state.
  * The selection is navigation context, not a pad/layer enable indicator. */
-static void ud_ui_env_header(void){
+static void ud_ui_pad_header(void){
     char b[24],n[4];
     b[0]='T';b[1]='1'+udg_track;b[2]=0;
     str_cpy(b+2,": PAD ",7);fmt_int(b+str_len(b),ud_ui_pad+1);
@@ -733,13 +736,14 @@ static void ud_ui_edit_draw(void){
     uint32_t pages=env?2:ud_ui_page==UDUI_FX?UD_FX_PAGES:(count+3)/4;
     if(ud_ui_sub>=pages)ud_ui_sub=0;
     uint32_t map=ud_ui_page==UDUI_MAP,fxpage=ud_ui_page==UDUI_FX;
+    uint32_t compact=env||map||(fxpage&&!ud_fx_page);
     uint32_t sig=udg_track|(ud_ui_pad<<2)|(ud_ui_layer<<6)|(model<<7)|(l->kind<<10)|(ud_ui_sub<<14)|(map<<20)|(fxpage<<21)|(fxpage?ud_fx_page<<22:0)|(env?((ud_ui_page==UDUI_VEL?2u:1u)<<26):0);
     char b[48],v[24];
     int full=ui.force||ud_ui_edit_signature!=sig;
     if(full){
         ud_ui_edit_signature=sig;ud_ui_hot=255;
         lcd_fill(0,0,240,240,T_BG);
-        if(env)ud_ui_env_header();
+        if(compact)ud_ui_pad_header();
         else if(fxpage&&ud_fx_page){
             draw_text_line(3,4,234,&AF_M,"GLOBAL FX",T_VALUE,T_BG,1);
         }else{
@@ -782,7 +786,7 @@ static void ud_ui_edit_draw(void){
         if(fxpage)max=100;
         else if(map){uint32_t f=fields[i].field;if(f==11)max=1;else if(f==2){max=UD_UI_MODELS-1;val=model;}else if(f==3)max=ud_kind_count(l->model)-1;}
         else if(model==0){uint32_t f=fields[i].field;if(f==25||f>=41)max=15;else if(f==26||f==29)max=3;else if(f==27)max=2;else if(f==28||f==30)max=1;}
-        draw_engine_grid_cell(k,fields[i].name,s,T_VALUE,clamp(val,0,max)*1000/max,k==ud_ui_hot);
+        draw_engine_grid_cell_sized(k,fields[i].name,s,T_VALUE,clamp(val,0,max)*1000/max,k==ud_ui_hot,compact);
     }
     ui.force=0;
 }

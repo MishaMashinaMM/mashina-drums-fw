@@ -180,7 +180,7 @@ console.log('PASS: all six global distortion types change actual audio');
  // ENV: same card renderer, shared selection header, two pages, no LFO alias.
 e=await boot();run(900);button(2);
 assert.equal(e.web_ud_ui_state(0),1);
-e.web_enc(0,1);run(20);assert.equal(e.web_ud_ui_state(3),1);
+e.web_enc(2,1);run(20);assert.equal(e.web_ud_ui_state(3),1);
 // The emulator framebuffer stores RGB565 in LCD byte order.
 const rgb=(r,g,b)=>{const c=((r>>3)<<11)|((g>>2)<<5)|(b>>3);return ((c&255)<<8)|(c>>8);};
 let envScreen=screen();
@@ -201,7 +201,7 @@ function editEnv(fields){
  }
 }
 editEnv(mixFields);const header=screen().slice(0,240*64);
-e.web_enc(2,1);run(20);assert.equal(e.web_ud_ui_state(0),2);
+e.web_enc(0,1);run(20);assert.equal(e.web_ud_ui_state(0),2);
 assert.deepEqual(screen().slice(0,240*64),header);
 editEnv(velFields);
 button(3);assert.equal(e.web_ud_ui_state(0),2);
@@ -210,3 +210,24 @@ button(2);assert.equal(e.web_ud_ui_state(0),2);
 button(1);button(2);assert.equal(e.web_ud_ui_state(0),1);
 assert.equal(e.web_ud_ui_state(3),1);assert.equal(e.web_ud_ui_state(4),1);
 console.log('PASS: ENV two pages, all eight controls, matrix colours, persistent selection and unassigned LFO');
+
+ // Shared pad matrix, compact cards and encoder roles on SEL, ENV and PAD FX.
+e=await boot();run(900);button(1);
+e.web_enc(0,7);run(20);assert.equal(e.web_ud_ui_state(3),0);assert.equal(e.web_ud_ui_state(0),0);
+e.web_enc(2,15);run(20);assert.equal(e.web_ud_ui_state(3),15);
+e.web_enc(1,1);run(20);assert.equal(e.web_ud_ui_state(4),1);
+const sharedHeader=screen().slice(0,240*64);
+assert.equal(pix(screen(),15,1),rgb(242,66,12));
+assert.equal(pix(screen(),0,1),rgb(82,82,82));
+assert.equal(pix(screen(),15,0),0);
+button(2);assert.deepEqual(screen().slice(0,240*64),sharedHeader);
+e.web_enc(0,1);run(20);assert.equal(e.web_ud_ui_state(0),2);assert.deepEqual(screen().slice(0,240*64),sharedHeader);
+button(0);assert.equal(e.web_ud_fx_page(),0);assert.deepEqual(screen().slice(0,240*64),sharedHeader);
+e.web_enc(2,-7);run(20);assert.equal(e.web_ud_ui_state(3),8);
+e.web_enc(1,-1);run(20);assert.equal(e.web_ud_ui_state(4),0);
+assert.equal(pix(screen(),8,0),rgb(242,66,12));assert.equal(pix(screen(),15,0),rgb(82,82,82));
+const newHeader=screen().slice(0,240*64);
+e.web_enc(0,1);run(20);assert.equal(e.web_ud_fx_page(),1);
+e.web_enc(0,-1);run(20);assert.equal(e.web_ud_fx_page(),0);assert.deepEqual(screen().slice(0,240*64),newHeader);
+button(1);assert.deepEqual(screen().slice(0,240*64),newHeader);
+console.log('PASS: identical SEL, ENV, PAD FX matrix pixels and shared SELECT/PRESETS/ALGORITHM roles');
