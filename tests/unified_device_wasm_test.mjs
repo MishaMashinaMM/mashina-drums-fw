@@ -54,11 +54,15 @@ button(5); // GLO
 assert.equal(e.web_ud_glo_state(0,0,0),0);
 e.web_enc(2,1);run(20);assert.equal(e.web_ud_glo_state(1,0,0),0);
 e.web_enc(1,1);run(20);assert.equal(e.web_ud_glo_state(1,0,0),1);
+let drawStart=e.web_screen_draws();
 e.web_enc(4,-20);run(20);assert.equal(e.web_ud_glo_state(4,1,0),80);
+assert.ok(e.web_screen_draws()-drawStart<=6,'GLO track level changes a row, not the screen');
 assert.equal(e.web_ud_glo_state(4,0,0),100);
 e.web_enc(0,1);run(20);assert.equal(e.web_ud_glo_state(0,0,0),1);
 e.web_enc(2,2);run(20);assert.equal(e.web_ud_glo_state(2,0,0),2);
+drawStart=e.web_screen_draws();
 e.web_enc(3,-30);run(20);assert.equal(e.web_ud_glo_state(5,1,8),70);
+assert.ok(e.web_screen_draws()-drawStart<=2,'GLO pad level changes one meter and one value');
 assert.equal(e.web_ud_glo_state(5,1,0),100);
 e.web_enc(1,1);run(20);assert.equal(e.web_ud_glo_state(1,0,0),2);assert.equal(e.web_ud_glo_state(2,0,0),2);
 e.web_enc(2,10);run(20);assert.equal(e.web_ud_glo_state(1,0,0),2);assert.equal(e.web_ud_glo_state(2,0,0),3);
@@ -170,7 +174,14 @@ zrun(900);zbutton(7);zrun(200); // SAVE > SOUND > USER
 for(let t=0;t<4;t++){
  z.web_ud_track_set(t,0,0,12,50+t);
  if(t){zknob(1,1);zknob(3,1);} // ALGO track, K1 slot
- zbutton(10);zbutton(10);zrun(200);assert.equal(z.web_ud_device_store_status(),2,'panel kit save T'+(t+1));
+ zbutton(10); // open NAME
+ if(t===0){
+   let start=z.web_screen_draws();zrun(80);
+   assert.equal(z.web_screen_draws()-start,0,'SAVE name modal is idle when no encoder moves');
+   zknob(0,1);assert.ok(z.web_screen_draws()-start<=2,'cursor updates only two character cells');
+   zknob(0,-1);
+ }
+ zbutton(10);zrun(200);assert.equal(z.web_ud_device_store_status(),2,'panel kit save T'+(t+1));
  assert.equal(z.web_ud_track_ref(t),t+1);
 }
 zbutton(5);zknob(0,-6);zknob(1,-3);zknob(4,-23);zknob(0,2);zknob(3,5);zknob(4,7);

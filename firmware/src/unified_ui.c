@@ -231,7 +231,8 @@ static void ud_kit_label(char *b,uint32_t track,uint32_t cap)
     if(!ref||ref>64){str_cpy(b,"UNASSIGNED",cap);return;}
     if(ud_ui_kit_used[ref-1]){str_cpy(b,ud_ui_kit_names[ref-1],cap);return;}
     str_cpy(b,ref<=32?"USER ":"LIB ",cap);
-    fmt_int(b+str_len(b),ref);
+    uint32_t n=str_len(b);
+    b[n]='0';b[n+1]='0'+ref/10;b[n+2]='0'+ref%10;b[n+3]=0;
 }
 /* Small region signatures, not another framebuffer. Canvas bands are
  * transmitted only when the pixels differ. A forced page entry invalidates
@@ -380,14 +381,14 @@ static void udg_dot(uint32_t i,int on)
     }
     cv_blit(210,51+i*38);
 }
-static void udg_activity_draw(int full)
+static void udg_activity_draw(uint32_t rows)
 {
     uint32_t now=fm1_ticks();
     for(uint32_t c=0;c<16;++c){uint8_t v=ud_preview_rx[c];if(v!=udg_seen[c]){udg_seen[c]=v;udg_last[c]=now;}}
     for(uint32_t i=0;i<4;++i){
         uint32_t active=0,rx=udg_tracks[i].rx;
         for(uint32_t c=0;c<16;++c)if((!rx||rx==c+1)&&udg_last[c]&&(uint32_t)(now-udg_last[c])<180u)active=1;
-        if(full||active!=udg_activity[i])udg_dot(i,active);
+        if((rows&(1u<<i))||active!=udg_activity[i])udg_dot(i,active);
         udg_activity[i]=active;
     }
 }
@@ -515,7 +516,7 @@ static void udg_draw(void)
             draw_text_line(30,32,78,&AF_S,"KIT",T_TEXT,T_BG,0);
             for(uint32_t k=0;k<(tuning?3u:4u);++k)udg_text(tuning?108+k*44:108+k*33,32,tuning?44:33,&AF_S,tuning?tune[k]:mix[k],T_TEXT,T_BG);
         }
-        int row_changed=0;
+        uint32_t row_changed=0;
         for(uint32_t j=0;j<4;++j){
             const udg_track_t *r=&udg_tracks[j];
             uint16_t bg=j==udg_track?T_VALUE:(j&1?RGB(23,23,23):RGB(36,36,36)),ink=j==udg_track?T_INK:T_TEXT;
@@ -524,7 +525,7 @@ static void udg_draw(void)
             uint32_t sig=ud_text_sig(name,2166136261u);
             sig=(sig^(uint32_t)a)*16777619u;sig=(sig^(uint32_t)v)*16777619u;sig=(sig^(uint32_t)c)*16777619u;sig=(sig^(j==udg_track))*16777619u;
             if(!ud_changed(&ud_glo_cache[j],sig,full))continue;
-            row_changed=1;
+            row_changed|=1u<<j;
             cv_begin(240,36,bg);
             b[0]='T';b[1]='1'+j;b[2]=0;cv_text(4,10,&AF_S,b,ink);
             cv_clip_text(30,10,&AF_S,name,ink,bg,76);
@@ -535,7 +536,7 @@ static void udg_draw(void)
             }
             cv_blit(0,49+j*38);
         }
-        if(!tuning)udg_activity_draw(full||row_changed);
+        if(!tuning)udg_activity_draw(full?15u:row_changed);
     }else{
         if(udg_page==UDG_PADS||udg_page==UDG_SEND){
             b[0]='T';b[1]='1'+udg_track;b[2]=' ';b[3]=0;ud_kit_label(b+3,udg_track,sizeof b-3);
@@ -891,7 +892,7 @@ static void ud_ui_save_draw(int force){
         }ud_cv_bands(0,70,14,&ud_save_cache[5],full);
     }else {
         static const char *const tools[]={"SAVE ALL","LOAD ALL","CLEAR SLOT","NEW PROJECT"};
-        static const char *const hint[]={"PERFORMANCE","PERFORMANCE","SAVED SECTION","ALL FOUR SECTIONS"};
+        static const char *const hint[]={"PERFORMANCE","PERFORMANCE","SAVED SECTION","ALL 4 SECTIONS"};
         for(uint32_t k=0;k<4;++k){
             int active=ud_ui_save_action==k+1;
             if(!ud_changed(&ud_save_cache[5+k],active,full))continue;

@@ -147,7 +147,9 @@ assert.equal(e.web_ud_fx_page(),0);assert.equal(e.web_ud_ui_state(4),1);
 e.web_enc(2,-3);run(20);e.web_enc(1,-1);run(20);
 assert.equal(e.web_ud_ui_state(3),initialPad);assert.equal(e.web_ud_ui_state(4),initialLayer);
 button(1);button(0);assert.equal(e.web_ud_fx_page(),0);
-console.log('PASS: SELECT only pages, PRESETS only pad on page one, ALGORITHM layer/group navigation');
+e.web_enc(0,5);run(20);button(1);button(0);assert.equal(e.web_ud_fx_page(),5,'FX restores last page');
+e.web_enc(0,-5);run(20);
+console.log('PASS: SELECT only pages, PRESETS only pad on page one, ALGORITHM layer/group navigation and FX page memory');
 console.log('PASS: eight FX pages, original parameters, separate layer sends and global controls');
 for(let t=0;t<4;t++)assert.equal(e.web_ud_capture_track(t,t,0),0);
 assert.equal(e.web_ud_capture_project(0,0),0);
@@ -210,8 +212,8 @@ button(3);assert.equal(e.web_ud_ui_state(0),8);
 assert.deepEqual(screen().slice(0,240*64),header);
 editEnv([49,50,51,52]);
 for(const f of [49,50,51,52])assert.notEqual(get(0,1,0,f),get(0,1,1,f));
-button(2);assert.equal(e.web_ud_ui_state(0),1);
-e.web_enc(0,2);run(20);assert.equal(e.web_ud_ui_state(0),7);
+button(2);assert.equal(e.web_ud_ui_state(0),2); // restore VELOCITY after LFO
+e.web_enc(0,1);run(20);assert.equal(e.web_ud_ui_state(0),7);
 assert.deepEqual(screen().slice(0,240*64),header);
 editEnv([46,47,48,45]);
 for(const f of [45,46,47])assert.equal(e.web_ud_track_get(0,1,0,f),e.web_ud_track_get(0,1,1,f));
@@ -219,15 +221,19 @@ assert.notEqual(e.web_ud_track_get(0,1,0,48),e.web_ud_track_get(0,1,1,48));
 button(2);assert.equal(e.web_ud_ui_state(0),1);
 e.web_enc(0,2);run(20);assert.equal(e.web_ud_ui_state(0),7);
 e.web_enc(0,-1);run(20);assert.equal(e.web_ud_ui_state(0),2);
-button(1);button(2);assert.equal(e.web_ud_ui_state(0),1);
+button(1);button(2);assert.equal(e.web_ud_ui_state(0),2);
 assert.equal(e.web_ud_ui_state(3),1);assert.equal(e.web_ud_ui_state(4),1);
 console.log('PASS: ENV three pages, all twelve controls, matrix colours, persistent selection and independent LFO layer controls');
 
  // Shared pad matrix, compact cards and encoder roles on SEL, ENV and PAD FX.
 e=await boot();run(900);for(let p=0;p<16;p++)e.web_ud_track_set(0,p,1,1,1);button(1);
 e.web_enc(0,7);run(20);assert.equal(e.web_ud_ui_state(3),0);assert.equal(e.web_ud_ui_state(0),0);
+let drawsBefore=e.web_screen_draws();
 e.web_enc(2,15);run(20);assert.equal(e.web_ud_ui_state(3),15);
+assert.ok(e.web_screen_draws()-drawsBefore<=7,'pad navigation updates only changed regions');
+drawsBefore=e.web_screen_draws();
 e.web_enc(1,1);run(20);assert.equal(e.web_ud_ui_state(4),1);
+assert.ok(e.web_screen_draws()-drawsBefore<=7,'layer navigation updates only changed regions');
 const sharedHeader=screen().slice(0,240*64);
 assert.equal(pix(screen(),15,1),rgb(242,66,12));
 assert.equal(pix(screen(),0,1),rgb(82,82,82));
@@ -305,8 +311,8 @@ e.web_enc(1,1);run(20);assert.equal(e.web_ud_ui_state(4),1);assert.equal(e.web_u
 assert.equal(border(screen(),0,1),0);assert.equal(pix(screen(),0,1),rgb(242,66,12));
 button(2);const disabledHeader=screen().slice(0,240*64);
 button(4);assert.deepEqual(screen().slice(0,240*64),disabledHeader);
-assert.equal(e.web_ud_ui_state(6),0);
-e.web_enc(0,1);run(20);assert.equal(e.web_ud_ui_state(6),1);
+assert.equal(e.web_ud_ui_state(6),1); // restore the last valid EDIT page
+e.web_enc(0,-1);run(20);assert.equal(e.web_ud_ui_state(6),0);
 assert.equal(e.web_ud_ui_state(3),0);assert.equal(e.web_ud_ui_state(4),1);
 console.log('PASS: shared EDIT matrix and encoders, all six engines and 69 controls, disabled layers and page bounds');
 
@@ -432,6 +438,7 @@ e.web_enc(0,1);run(20);assert.equal(e.web_ud_ui_state(0),11);
 assert.deepEqual([59,60,61,62].map(f=>get(0,0,0,f)),[100,100,100,100]);
 e.web_enc(1,1);run(20);e.web_enc(4,-25);run(20);assert.equal(get(0,0,0,60),75);
 assert.equal(get(0,0,1,60),75);button(8);assert.equal(e.web_ud_ui_state(0),10);button(8);assert.equal(e.web_ud_ui_state(0),11);
+button(1);button(8);assert.equal(e.web_ud_ui_state(0),11,'ARP restores last page');
 for(let l=0;l<2;l++){set(0,0,l,1,1);set(0,0,l,7,80);set(0,0,l,56,0);}
 for(const [f,v] of [[59,100],[60,0],[61,0],[62,55]])set(0,0,0,f,v);
 const strike=(note=36,vel=100)=>{e.web_ud_device_panic();run(4);e.web_ud_device_midi(1,0x90,note,vel);run(1);};
