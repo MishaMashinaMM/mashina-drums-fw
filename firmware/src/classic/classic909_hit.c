@@ -2,7 +2,10 @@
  * X0X/9W9/ER-99 voice kernels; see upstream notices. Five original variant
  * voicings added here, not claims of additional original TR-909 instruments.
  */
-#include <string.h>
+#include <stddef.h>
+/* Target libc already provides these; no SDK C-library headers required. */
+void *memset(void *, int, size_t);
+int strcmp(const char *, const char *);
 #define X0X_DRUM_TABLES_DEFINE
 #include "classic_hit.h"
 #include "drum909.c"

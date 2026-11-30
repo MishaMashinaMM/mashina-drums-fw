@@ -25,5 +25,14 @@ int main(void){
     double e[C9_COUNT];for(int i=0;i<C9_COUNT;i++)e[i]=test(9,i);
     const int base[]={C9_KICK,C9_SNARE,C9_CH,C9_RIDE,C9_CRASH};
     for(int i=0;i<5;i++)assert(fabs(e[C9_KICK2+i]-e[base[i]])>1e-5);
-    puts("PASS: 32 independent hit voicings, deterministic interleaving and distinct 909 variants");
+    // Sounding state is copied by the existing fade-tail retirement operation.
+    classic_hit_t a,b;float x[32],y[32];classic9_start(&a.nine,&scratch,C9_RIDE,120,42,0,0);
+    for(int i=0;i<12;i++)classic9_render(&a.nine,x,32);
+    b=a;
+    for(int i=0;i<100;i++){classic9_render(&a.nine,x,32);classic9_render(&b.nine,y,32);assert(!memcmp(x,y,sizeof x));}
+    classic8_start(&a.eight,&scratch,C8_CYM,120,42,0,0);
+    for(int i=0;i<12;i++)classic8_render(&a.eight,x,32);
+    b=a;
+    for(int i=0;i<100;i++){classic8_render(&a.eight,x,32);classic8_render(&b.eight,y,32);assert(!memcmp(x,y,sizeof x));}
+    puts("PASS: 32 independent hit voicings, deterministic interleaving, distinct 909 variants and copyable fade tails");
 }

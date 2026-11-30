@@ -2,7 +2,10 @@
  * X0X voice kernels by Charles Vestal, 8W8 and sc808; see upstream notices.
  * Include pinned upstream TU to reuse private kernels without altering it.
  */
-#include <string.h>
+#include <stddef.h>
+/* Target libc already provides these; no SDK C-library headers required. */
+void *memset(void *, int, size_t);
+int strcmp(const char *, const char *);
 #include "classic_hit.h"
 #include "drum808.c"
 static const uint8_t c8_track[C8_COUNT]={D8_BD,D8_SD,D8_LT,D8_MT,D8_HT,D8_LT,D8_MT,D8_HT,D8_RS,D8_RS,D8_CP,D8_CP,D8_CB,D8_CH,D8_OH,D8_CY};
