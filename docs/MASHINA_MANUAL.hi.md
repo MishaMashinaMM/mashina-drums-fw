@@ -89,3 +89,5 @@ DRUMS का विशेष Web Library प्रोटोकॉल किट, 
 ## 9. श्रेय
 
 MASHINA DRUMS: Misha Mashina; JIANT (Juan Ignacio Antonucci / Juan Jiant) और Felucca (Hügelton Instruments) पर आधारित। क्लासिक इंजन Charles Vestal के X0X से, Bluetooth MIDI Melodee / Optimist से। GPL-3.0-only; मूल लाइसेंस और श्रेय सुरक्षित हैं।
+
+**CPU क्लॉक:** नए इंस्टॉलेशन में डिफ़ॉल्ट 320 MHz है। कुछ FM1 उपकरणों में 360 MHz अस्थिर हो सकता है, खासकर दो कोर और Bluetooth के साथ। क्रैश होने पर 320 MHz या एक कोर का उपयोग करें। सहेजी गई सेटिंग बनी रहती हैं; क्लॉक बदलने के लिए उपकरण बंद करके फिर चालू करें। एक कोर पर स्वचालित रिकवरी बनी रहती है।

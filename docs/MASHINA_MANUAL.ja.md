@@ -89,3 +89,5 @@ DRUMS 専用 Web Library プロトコルはキット、セクション、現在�
 ## 9. クレジット
 
 MASHINA DRUMS：Misha Mashina。JIANT（Juan Ignacio Antonucci / Juan Jiant）、Felucca（Hügelton Instruments）がベース。クラシックエンジンは Charles Vestal の X0X、Bluetooth MIDI は Melodee / Optimist に基づきます。GPL-3.0-only、元のライセンスと著作権表示を保持。
+
+**CPU クロック:** 新規インストールの初期値は 320 MHz です。360 MHz は一部の FM1 で、特に 2 コアと Bluetooth の併用時に不安定になる場合があります。クラッシュする場合は 320 MHz または 1 コアを使用してください。保存済み設定は維持され、クロックの変更は電源の入れ直し後に反映されます。1 コアへの自動復帰は維持されます。

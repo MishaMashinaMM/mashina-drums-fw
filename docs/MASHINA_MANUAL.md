@@ -89,3 +89,5 @@ Download the current emulator artifact from the branch's GitHub Actions build, e
 ## 9. Credits
 
 MASHINA DRUMS by Misha Mashina, based on JIANT by Juan Ignacio Antonucci (Juan Jiant) and Felucca by Hügelton Instruments. Classic engine code adapted from Charles Vestal's X0X; Bluetooth MIDI based on Melodee / Optimist. GPL-3.0-only; original source and third-party notices retained.
+
+**CPU clock:** New installations default to 320 MHz. The optional 360 MHz setting may be unstable on some FM1 units, particularly with two cores and Bluetooth enabled. If crashes occur, use 320 MHz or one core. Existing saved CPU preferences are retained; the clock selection takes effect after a complete power cycle. Automatic single-core recovery remains enabled.

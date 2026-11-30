@@ -3243,8 +3243,12 @@ static void persist_boot(void)                    /* before settings_init / pane
     uint32_t f = irq_save();
     flash_ok = FL_FAR(fl_jedec_ram)() == 0x856014u;       /* the expected 1 MiB part, else stay RAM-only */
     irq_restore(f);
-    if (!flash_ok)
+    if (!flash_ok) {
+#if FELUCCA_UNIFIED_DRUMS
+        settings_fresh();
+#endif
         return;
+    }
 #if FELUCCA_UNIFIED_DRUMS
 #if FELUCCA_CLEAN_INSTALL_LAYOUT || FELUCCA_INITIALIZED_UPDATE
     clean_layout_normal_writes=1;

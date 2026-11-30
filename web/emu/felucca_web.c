@@ -445,6 +445,8 @@ EXPORT uint32_t web_ud_fx_page(void){return ud_fx_page;}
 EXPORT int32_t web_ud_fx_value(uint32_t p,uint32_t k){int16_t *v;const param_desc_t *d=ud_fx_desc(p,k,&v);return d&&v?*v:-32768;}
 EXPORT uint32_t web_ud_fx_pages(void){return UD_FX_PAGES;}
 EXPORT uint32_t web_ud_menu_row(uint32_t page,uint32_t col){return page<MP_COUNT&&col<4?MPAGE[page].row[col]:MI_NONE;}
+EXPORT uint32_t web_ud_clock_preference(void){return cpu_get(1)?320u:360u;}
+EXPORT void web_ud_clock_preference_set(uint32_t mhz){cpu_put(1,mhz==320u);settings_save();}
 EXPORT uint32_t web_ud_restore_enabled(void){return menu_get(MI_RESTORE);}
 EXPORT void web_ud_restore_set(uint32_t v){menu_put(MI_RESTORE,v!=0);settings_save();}
 EXPORT uint32_t web_ud_sleep(void){return scr_get();}

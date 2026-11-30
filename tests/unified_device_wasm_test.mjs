@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 const {instance}=await WebAssembly.instantiate(readFileSync('build/emu/felucca.wasm'),{});
 const e=instance.exports;e._initialize();e.web_nor_erase();e.web_boot();
+assert.equal(e.web_ud_clock_preference(),320,'fresh DRUMS settings use 320 MHz');
 e.web_master(700);
 // Existing single-kit integration tests address T1 on channel 1.
 for(let t=0;t<4;t++)e.web_ud_track_rx(t,t?16:1);
@@ -270,11 +271,13 @@ console.log('PASS: pad performance scope, UDK4 roundtrip and restart/overlap');
 
 assert.equal(y.web_ud_restore_enabled(),1);
 assert.equal(y.web_ud_sleep(),0);y.web_ud_sleep_set(4);assert.equal(y.web_ud_sleep(),0);
+y.web_ud_clock_preference_set(360);
 y.web_ud_restore_set(0);for(let i=0;i<900;i++)y.web_render(128);
 const offImage=new Uint8Array(y.memory.buffer,y.web_nor(),y.web_nor_size()).slice();
 const {instance:offBoot}=await WebAssembly.instantiate(readFileSync('build/emu/felucca.wasm'),{});
 const off=offBoot.exports;off._initialize();off.web_nor_erase();new Uint8Array(off.memory.buffer,off.web_nor(),off.web_nor_size()).set(offImage);off.web_boot();
 assert.equal(off.web_ud_restore_enabled(),0);
+assert.equal(off.web_ud_clock_preference(),360,'explicit clock preference survives restart');
 assert.equal(off.web_ud_track_ref(0),0);
 off.web_ud_device_store(2);for(let i=0;i<900;i++)off.web_render(128);
 assert.equal(off.web_ud_track_get(0,0,0,12),50);

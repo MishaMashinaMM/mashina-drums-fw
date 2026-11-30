@@ -85,7 +85,7 @@ static int settings_import(persist_t *p, int n)
         p->favorites.factory[15][24] = 0;
     if (p->favorites.factory[15][17] > 127u)       /* (0.9.12) MENU > SYSTEM > CPU, CPU CLOCK (cpu_safe.c cpu_cfg): unknown =
                                                      * 2 CORES, 360 MHZ (0, older settings too) */
-        p->favorites.factory[15][17] = 0;
+        p->favorites.factory[15][17] = FELUCCA_UNIFIED_DRUMS ? 4u : 0u; /* CPU_320 on DRUMS */
     if (p->favorites.factory[15][27] > 7u)         /* SCREEN OFF (1.1.5, ui.c SCR_CODE): unknown = 0 (NEVER since 1.1.5.1) */
         p->favorites.factory[15][27] = 0;
     /* Retired LIST byte: DRUMS uses a distinct marker for RESTORE OFF. */
@@ -140,6 +140,11 @@ static void settings_fresh(void)
 #endif
 #ifdef FELUCCA_FAVORITES
     favorites.factory[15][20] = SKIN_AIR;
+#if FELUCCA_UNIFIED_DRUMS
+    /* New DRUMS settings only: two cores at the rated 320 MHz.
+     * Existing valid settings are imported unchanged, including CPU fallback. */
+    favorites.factory[15][17] = 4u; /* CPU_320 */
+#endif
     favorites.factory[15][29] = 0;
     favorites.factory[15][30] |= 34u;
 #endif

@@ -89,3 +89,5 @@ Descargá el artefacto del emulador en GitHub Actions de esta rama, extraé, ser
 ## 9. Créditos
 
 MASHINA DRUMS de Misha Mashina, basado en JIANT de Juan Ignacio Antonucci (Juan Jiant) y Felucca de Hügelton Instruments. Motores clásicos adaptados de X0X de Charles Vestal; Bluetooth MIDI basado en Melodee / Optimist. GPL-3.0-only; se conservan las licencias y créditos originales.
+
+**Reloj de CPU:** Las instalaciones nuevas usan 320 MHz. La opción de 360 MHz puede ser inestable en algunas unidades FM1, especialmente con dos núcleos y Bluetooth. Si se producen fallos, use 320 MHz o un núcleo. Se conservan las preferencias guardadas; el cambio requiere apagar y encender el dispositivo. Se mantiene la recuperación automática con un núcleo.
