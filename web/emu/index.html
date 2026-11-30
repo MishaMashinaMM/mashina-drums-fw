@@ -3,13 +3,13 @@
      Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments
      Portions Copyright (C) 2026 Juan Ignacio Antonucci (Juan Jiant)
      The page follows X0X's browser page, web/emu/index.html of charlesvestal/fm1-x0x (GPL-3.0), a Felucca fork. -->
-<html lang="en">
+<html lang="en" data-drums="@DRUMS_BUILD@">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MASHINA</title>
+<title>@PRODUCT_NAME@ — Emulator</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22%3E%3Crect width=%2216%22 height=%2216%22 rx=%223%22/%3E%3Crect x=%224%22 y=%224%22 width=%228%22 height=%228%22 fill=%22%23fff%22/%3E%3C/svg%3E">
-<meta name="description" content="MASHINA v0.11, six-track live-performance firmware with external MIDI routing, synth and drum engines for the M-VAVE FM-1, running in your browser.">
+<meta name="description" content="@PRODUCT_NAME@ performance firmware for the M-VAVE FM1, running in your browser.">
 <style>
 /* DotGothic16 (SIL OFL 1.1, fonts/OFL.txt), cut to printable ASCII, for the knob labels */
 @font-face { font-family: "DotGothic16"; src: url("fonts/DotGothic16-subset.woff") format("woff"); font-display: swap; }
@@ -89,11 +89,12 @@ footer small { font-size: 11px; opacity: .8; }
 <link rel="stylesheet" href="../mashina-nav.css">
 <script defer src="../mashina-nav.js"></script>
 <script defer src="../mashina-emu-locale.js"></script>
+<style>html[data-drums="1"] #backup-controls details,html[data-drums="1"] .legacy-audio-prototype{display:none}</style>
 </head>
 <body>
 <main>
 <nav id="mashina-langs"></nav>
-<div class="mashina-site-header"><a class="mashina-brand" href="https://github.com/MishaMashinaMM/mashina-fm1-fw"><strong>MASHINA</strong><span>FM1 PERFORMANCE FW</span></a></div>
+<div class="mashina-site-header"><a class="mashina-brand" href="https://github.com/MishaMashinaMM/@PRODUCT_REPO@"><strong>@PRODUCT_NAME@</strong><span>@PRODUCT_TAGLINE@</span></a></div>
 <p id="emulator-build-label" style="margin:4px 0 12px;text-align:center;font:600 12px ui-monospace,monospace;color:#27272a">Build: @VERSION@@PREVIEW@</p>
 <div class="keys" id="backup-controls">
   <div class="emu-flash-controls">
@@ -189,7 +190,7 @@ footer small { font-size: 11px; opacity: .8; }
 
 </main>
 
-<p><a href="unified.html">MASHINA DRUMS — dual-layer audio prototype</a></p>
+<p class="legacy-audio-prototype"><a href="unified.html">MASHINA DRUMS — dual-layer audio prototype</a></p>
 <script type="module">
 import { readBackup } from "./fm1backup.js";
 import {encodeEmulatorFlash,decodeEmulatorFlash,restorePersistentEmulatorFlash} from "./emulator-flash-backup.mjs";
@@ -218,7 +219,7 @@ function downloadFlash(sectors){
   const url=URL.createObjectURL(blob);
   const a=document.createElement("a");
   a.href=url;
-  a.download="mashina-emulator-flash-"+new Date().toISOString().slice(0,10)+".json";
+  a.download="@PRODUCT_REPO@-emulator-"+new Date().toISOString().slice(0,10)+".json";
   document.body.append(a);
   a.click();
   a.remove();
@@ -262,7 +263,7 @@ flashRestore.addEventListener("click",()=>{
     flashStatus.textContent="Remove the older device backup selection before restoring emulator data.";
     return;
   }
-  if(!window.confirm("REPLACE this browser's saved MASHINA emulator presets, projects, settings and RESTORE LAST data with this JSON? This cannot be undone without an earlier export. The JSON file itself will not change."))return;
+  if(!window.confirm("REPLACE this browser's saved @PRODUCT_NAME@ emulator presets, projects, settings and RESTORE LAST data with this JSON? This cannot be undone without an earlier export. The JSON file itself will not change."))return;
   try{
     const count=restorePersistentEmulatorFlash(localStorage,STORE,checkedImport);
     flashImport.value="";
@@ -774,7 +775,7 @@ async function switchOn() {
           if (m.leds) drawLights(lastLeds = m.leds, m.anim);
           if (m.sectors && !backupMode && !flashSession && !saveFlash(m.sectors) && !warned) {
             warned = true;
-            console.warn("MASHINA: this browser does not keep the saves; they last until the page closes.");
+            console.warn("@PRODUCT_NAME@: this browser does not keep the saves; they last until the page closes.");
           }
         }
       };
@@ -789,7 +790,7 @@ async function switchOn() {
     midiTestEnable(true);
     bleReady=true; bleRefresh();
     go.textContent = "On";
-    if (ac.sampleRate !== 44100) console.warn(`MASHINA: the browser plays at ${ac.sampleRate} Hz, the pitch is off by ${(1200 * Math.log2(ac.sampleRate / 44100)).toFixed(0)} cents.`);
+    if (ac.sampleRate !== 44100) console.warn(`@PRODUCT_NAME@: the browser plays at ${ac.sampleRate} Hz, the pitch is off by ${(1200 * Math.log2(ac.sampleRate / 44100)).toFixed(0)} cents.`);
     syncButtons();
     syncKeys();
     send({ type: "visible", on: !document.hidden });

@@ -503,6 +503,8 @@ static const uint8_t STR1[] = {28, 3, 'M', 0, 'i', 0, 's', 0, 'h', 0, 'a', 0, ' 
  * or jack has a name of its own (iInterface / iJack 0). 0.7.0..0.9.11: "JIANT FM" (index 2); Felucca: "Felucca" */
 #ifdef FELUCCA_LOADER
 static const uint8_t STR_PROD[] = {30, 3, 'M', 0, 'A', 0, 'S', 0, 'H', 0, 'I', 0, 'N', 0, 'A', 0, ' ', 0, 'U', 0, 'p', 0, 'd', 0, 'a', 0, 't', 0, 'e', 0};
+#elif FELUCCA_UNIFIED_DRUMS
+static const uint8_t STR_PROD[] = {28, 3, 'M', 0, 'A', 0, 'S', 0, 'H', 0, 'I', 0, 'N', 0, 'A', 0, ' ', 0, 'D', 0, 'R', 0, 'U', 0, 'M', 0, 'S', 0};
 #else
 static const uint8_t STR_PROD[] = {16, 3, 'M', 0, 'A', 0, 'S', 0, 'H', 0, 'I', 0, 'N', 0, 'A', 0};
 #endif

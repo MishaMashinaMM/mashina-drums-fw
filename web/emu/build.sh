@@ -50,11 +50,21 @@ emcc ${EMU_OPT:--O2} -ffp-contract=off -std=gnu99 -w ${EMU_CFLAGS:-} \
 # Installed Pages sites may have these in the parent folder; downloaded
 # previews must not require any files outside build/emu.
 SEL_LABEL=SCL
-[ "${FELUCCA_UNIFIED_DRUMS:-0}" = 1 ] && SEL_LABEL=SEL
+PRODUCT_NAME=MASHINA
+PRODUCT_REPO=mashina-fm1-fw
+PRODUCT_TAGLINE="FM1 PERFORMANCE FW"
+if [ "${FELUCCA_UNIFIED_DRUMS:-0}" = 1 ]; then
+    SEL_LABEL=SEL
+    PRODUCT_NAME="MASHINA DRUMS"
+    PRODUCT_REPO=mashina-drums-fw
+    PRODUCT_TAGLINE="FM1 DRUM PERFORMANCE"
+fi
 sed -e "s/@SEL_LABEL@/$SEL_LABEL/g" -e "s/@VERSION@/$VERSION/g" -e "s/@PREVIEW@/$PREVIEW/g" -e "s/@LIBRARY_SLOTS@/$LIBRARY_SLOTS/g" \
     -e 's#../mashina-nav.css#./mashina-nav.css#g' \
     -e 's#../mashina-nav.js#./mashina-nav.js#g' \
     -e 's#../mashina-emu-locale.js#./mashina-emu-locale.js#g' \
+    -e "s/@PRODUCT_NAME@/$PRODUCT_NAME/g" -e "s/@PRODUCT_REPO@/$PRODUCT_REPO/g" \
+    -e "s/@PRODUCT_TAGLINE@/$PRODUCT_TAGLINE/g" -e "s/@DRUMS_BUILD@/${FELUCCA_UNIFIED_DRUMS:-0}/g" \
     -e "s/@BLE_SIM@/${MASHINA_EMU_BLE:-0}/g" \
     -e "s/@FACTORY_STORE_SUFFIX@/${EMU_STORE_SUFFIX:-}/g" \
     web/emu/index.html > build/emu/index.html

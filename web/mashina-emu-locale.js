@@ -8,6 +8,7 @@
  for(const [code,v] of Object.entries(ble)){dict[code].bleTitle=v[0];dict[code].bleHint=v[1];}
  const lang=window.MashinaLocale?.code||"en";
  const t=dict[lang]||dict.en;
+ if(document.documentElement.dataset.drums==="1"){const h={"en":["Set the channel to the selected track’s RX and use its assigned MIDI notes.","Use the panel SAVE and REC pages for kit and project recall."],"es":["Elegí el canal RX de la pista y sus notas MIDI asignadas.","Usá SAVE y REC del panel para recuperar kits y proyectos."],"ja":["トラックの RX チャンネルと割当 MIDI ノートを使用します。","キットとプロジェクトの呼出はパネルの SAVE と REC を使用します。"],"ru":["Укажите RX дорожки и назначенные MIDI-ноты.","Для вызова наборов и проектов используйте SAVE и REC."],"sr":["Подесите RX канал траке и додељене MIDI ноте.","За позивање комплета и пројеката користите SAVE и REC."],"hi":["ट्रैक का RX चैनल और निर्धारित MIDI नोट इस्तेमाल करें।","किट और प्रोजेक्ट रिकॉल के लिए पैनल पर SAVE और REC इस्तेमाल करें।"]}[lang]||["Set the channel to the selected track’s RX and use its assigned MIDI notes.","Use the panel SAVE and REC pages for kit and project recall."];t.drums=h[0];t.pcHint=h[1];}
  document.documentElement.lang=lang==="sr"?"sr-Cyrl":lang;
  for(const e of document.querySelectorAll("[data-ml]"))
    e.textContent=t[e.dataset.ml]??dict.en[e.dataset.ml]??e.textContent;

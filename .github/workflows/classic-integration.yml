@@ -117,6 +117,21 @@ jobs:
           node tests/unified_library_wasm_test.mjs
           node tests/unified_layout_wasm_test.mjs
           node tests/unified_wire_wasm_test.mjs
+      - name: Build and validate six-language preview documentation
+        run: |
+          mkdir -p build/drums-preview/web-library
+          cp web/drums-home.html build/drums-preview/index.html
+          cp docs/mashina-overview.svg build/drums-preview/
+          cp web/mashina-nav.js web/mashina-nav.css web/mashina-manual-locale.js build/drums-preview/
+          cp web/presets-library-guide.html build/drums-preview/web-library/guide.html
+          python3 web/make_site.py manual build/drums-preview
+          cp -r build/emu build/drums-preview/emu
+          node web/drums_site_test.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mashina-drums-documentation-preview
+          path: build/drums-preview/
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
           name: mashina-drums-classic-emulator

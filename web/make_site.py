@@ -130,11 +130,12 @@ def manual(out):
     if guide.is_file():
         source = (HERE / "presets-library-guide.html").read_text(encoding="utf-8")
         localized = []
-        for lang in ("es", "ja", "ru", "sr", "hi"):
-            md = (HERE.parent / "docs" / f"MASHINA_MANUAL.{lang}.md").read_text(encoding="utf-8")
+        for lang in ("en", "es", "ja", "ru", "sr", "hi"):
+            name = "MASHINA_MANUAL.md" if lang == "en" else f"MASHINA_MANUAL.{lang}.md"
+            md = (HERE.parent / "docs" / name).read_text(encoding="utf-8")
             chapter = md.split("\n## 7.", 1)[1].split("\n## 8.", 1)[0]
             content = markdown.markdown("## 7." + chapter, extensions=["tables", "fenced_code"])
-            localized.append(f'<article hidden data-library-lang="{lang}">{content}</article>')
+            localized.append(f'<article data-manual-lang="{lang}" data-library-lang="{lang}">{content}</article>')
         guide.write_text(source.replace("<!--LOCALIZED_LIBRARY_GUIDE-->", "\n".join(localized)), encoding="utf-8")
 
 

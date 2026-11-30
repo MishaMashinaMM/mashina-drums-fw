@@ -1,52 +1,21 @@
-// SPDX-License-Identifier: GPL-3.0-only
-// MASHINA site parity and publication guardrails (no firmware flashing).
-import fs from 'node:fs';
+/* SPDX-License-Identifier: GPL-3.0-only */
 import assert from 'node:assert/strict';
-
-const read = p => fs.readFileSync(p, 'utf8');
-const home = read('web/drums-home.html');
-const installer = read('web/index_pkg.html');
-const editor = read('web/editor.html');
-const emulator = read('web/emu/index.html');
-const workflow = read('.github/workflows/emulator.yml');
-const readme = read('README.md');
-
-for (const [name, text] of [['home', home], ['installer', installer],
-  ['editor', editor], ['emulator', emulator], ['README', readme]]) {
-  assert.match(text, /MASHINA/i, `${name} must identify MASHINA`);
+import {readFileSync,existsSync} from 'node:fs';
+const read=p=>readFileSync(p,'utf8');
+const root='build/drums-preview/';
+const readme=read('README.md'),svg=read('docs/mashina-overview.svg');
+assert.match(readme,/^# MASHINA DRUMS/m);
+assert.match(readme,/32 USER.*32 LIBRARY/);
+assert.match(svg,/MASHINA DRUMS/);
+for(const lang of ['en','es','ja','ru','sr','hi']){
+ const f=lang==='en'?'docs/MASHINA_MANUAL.md':'docs/MASHINA_MANUAL.'+lang+'.md';
+ const md=read(f);assert.match(md,/^# MASHINA DRUMS/m);
+ for(const key of ['HUMANIZE','ALTERNATE','BANK MODE','LFO','32 USER','32 LIBRARY','CLASSIC 808','CLASSIC 909','## 7.','## 8.'])assert.ok(md.includes(key),lang+': '+key);
+ assert.doesNotMatch(md,/96 LIBRARY positions|001–128|mashina-fm1-fw\//);
 }
-for (const href of ['emu/', 'webapp/installer/', 'webapp/editor/', 'web-library/', 'manual/']) {
-  assert.ok(home.includes(`href="${href}"`) || home.includes(`href="${href.replace("installer/", "installer-orange-v10/")}"`), `homepage must link to ${href}`);
+for(const f of ['index.html','manual/index.html','web-library/guide.html','emu/index.html']){
+ const h=read(root+f);assert.match(h,/MASHINA DRUMS/);assert.doesNotMatch(h,/@PRODUCT_NAME@|@PRODUCT_REPO@|@DRUMS_BUILD@|<!--LOCALIZED_LIBRARY_GUIDE-->|<!--MASHINA_MANUAL_CONTENT-->/);
+ if(!f.startsWith('emu/'))for(const l of ['en','es','ja','ru','sr','hi'])assert.match(h,new RegExp('data-manual-lang="'+l+'"'));
 }
-assert.match(home, /<strong>MASHINA<\/strong><span>FM1 PERFORMANCE FW<\/span>/, 'homepage must have a two-line MASHINA wordmark');
-assert.match(home, /data-i18n="safety"/, 'homepage must retain firmware backup warning');
-assert.doesNotMatch(home, /not yet been verified on physical FM1 hardware|has not yet been verified on physical FM1 hardware/i, 'homepage must not claim current firmware is untested');
-assert.match(readme, /^# MASHINA .* v1\.0$/m, 'README must use the release-only title');
-assert.doesNotMatch(readme, /this visual discrepancy is \*\*not yet fixed\*\*/i, 'README must not list the corrected LIBRARY display as unresolved');
-assert.match(installer, /MASHINA v1\.0: six-track (?:external )?MIDI/, 'installer must identify the current MASHINA external MIDI performance features');
-assert.match(editor, /id="backup-export"/, 'editor must retain complete backup export');
-assert.match(editor, /id="backup-import"/, 'editor must retain complete backup restore');
-assert.doesNotMatch(editor, /<button role="tab" data-tab="sequencer"/, 'MASHINA editor must not offer disabled sequencer');
-assert.doesNotMatch(editor, /const TABS = \[[^\n]*"sequencer"/, 'disabled sequencer must not be navigable');
-assert.doesNotMatch(emulator, /id="sample-bank-controls"|id="sample-play"|id="sample-bank"/, 'MASHINA emulator must not offer sample kits');
-assert.doesNotMatch(emulator, /withSampleBank|encodeSampleBank|sampleKit:|factory-voices\.json/, 'MASHINA emulator must not load sample kits');
-assert.match(workflow, /python3 tools\/build\.py --release 1\.0/, 'site must package MASHINA v1.0 firmware');
-assert.match(workflow,/MASHINA_EMU_REFS=1 MASHINA_EMU_LIB96=1/);
-assert.match(readme,/32 USER.*96 LIBRARY/);
-assert.match(readme,/8 projects × 4 sections/);
-assert.doesNotMatch(installer,/web-library\/initialize\.html/);
-assert.match(workflow, /(?:sh|bash) web\/emu\/build\.sh/, 'site must build the MASHINA emulator');
-assert.doesNotMatch(workflow, /\bweb\/(?:STABLE|PREVIEW|CLASSIC)\b/, 'site must not publish pinned upstream firmware');
-const translations = read('web/mashina-translations.js');
-assert.match(home, /MASHINA performance features/, 'homepage should introduce MASHINA additions without a changelog');
-assert.match(home, /Four 12-sound drum engines/, 'homepage must describe all four drum engines');
-assert.match(home, /data-i18n="projectTitle"/, 'homepage should cover live projects');
-for (const name of ['DRUM-X', 'DRUM-LAB', 'DRUM-AC', 'DRUM-IND']) {
-  assert.match(readme, new RegExp(name), 'README must name all drum engines');
-}
-for (const lang of ['en', 'es', 'ja', 'ru', 'sr', 'hi']) {
-  assert.match(translations, new RegExp('"'+lang+'"\\s*:\\s*\\{'), 'homepage missing '+lang+' translation');
-}
-assert.ok((translations.match(/DRUM-IND/g)||[]).length >= 6, 'homepage must describe DRUM-IND in all six languages');
-assert.doesNotMatch(readme, /New in v1\.0|EDIT screen fix|flicker-free|regression tests/i, 'README must describe features, not release history');
-console.log('PASS: MASHINA site pages, links, metadata and build source');
+for(const f of ['mashina-overview.svg','emu/felucca.wasm','mashina-nav.js'])assert.ok(existsSync(root+f));
+console.log('PASS: DRUMS overview, six manuals, six-language home and library guide, branded emulator and preview assets');

@@ -36,9 +36,9 @@
   for (const a of document.querySelectorAll("a[href]")) {
     if (a.closest(".mashina-langs")) continue;
     const u = new URL(a.href, location.href);
-    if (u.origin !== location.origin || !u.pathname.startsWith("/mashina-fm1-fw/")) continue;
+    if (u.origin !== location.origin || !/^\/mashina-(?:fm1|drums)-fw\//.test(u.pathname)) continue;
     if (!(/\/(emu|manual|webapp\/editor|webapp\/installer|web-library(?:\/guide\.html)?)\/?$/.test(u.pathname) ||
-          u.pathname === "/mashina-fm1-fw/")) continue;
+          /^\/mashina-(?:fm1|drums)-fw\/$/.test(u.pathname))) continue;
     u.searchParams.set("lang", code); a.href = u.href;
   }
   const labels = {
@@ -54,5 +54,5 @@
     item.textContent = (labels[code] || labels.en)[name] || item.textContent;
   }
   const header = document.querySelector(".mashina-brand");
-  if (header) header.setAttribute("aria-label", "MASHINA — FM1 PERFORMANCE FW");
+  if (header) header.setAttribute("aria-label", header.textContent.trim().replace(/\s+/g," "));
 })();
