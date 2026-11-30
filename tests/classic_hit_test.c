@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #include <assert.h>
 #include <math.h>
+#include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
 #include "classic_hit.h"
@@ -55,6 +56,36 @@ static void edit_tests(void){
     }
     printf("PASS: %d sound/control pairs; neutral bit-exact; weakest normalized difference %.6g\n",count,weakest);
 }
+/* A nonzero envelope alone is not a useful duration test: check actual
+ * audio after 0.5/1/2 seconds, monotonic overall tail and exact end. */
+static void cymbal_tests(void){
+    const int kinds[]={C9_CRASH,C9_RIDE,C9_SPLASH};
+    const int duration[]={3000,3800,1100};
+    for(int k=0;k<3;k++){
+        double rms[3][6]={0};unsigned counts[3][6]={0};unsigned last[3]={0};
+        for(int j=0;j<3;j++){
+            uint8_t p[CE_COUNT]=CLASSIC_EDIT_DEFAULTS;p[CE_DECAY]=j==0?0:j==1?64:127;
+            classic_hit_t h;start_edit(&h,9,kinds[k],p);float x[32];
+            for(unsigned n=0;n<44100u*7/32;n++){
+                int live=classic9_render(&h.nine,x,32);
+                for(unsigned i=0;i<32;i++){
+                    unsigned frame=n*32+i,win=frame/22050u;
+                    if(win<6){rms[j][win]+=(double)x[i]*x[i];counts[j][win]++;}
+                    assert(isfinite(x[i]));
+                }
+                if(live)last[j]=n*32;
+            }
+        }
+        for(int j=0;j<3;j++)for(int i=0;i<6;i++)rms[j][i]=sqrt(rms[j][i]/counts[j][i]);
+        printf("CYMBAL %d duration-ms %u/%u/%u RMS half-sec %.6g %.6g %.6g %.6g %.6g %.6g\n",kinds[k],last[0]*1000/44100,last[1]*1000/44100,last[2]*1000/44100,rms[1][0],rms[1][1],rms[1][2],rms[1][3],rms[1][4],rms[1][5]);
+        assert(last[0]<last[1]&&last[1]<last[2]);
+        assert(abs((int)(last[1]*1000/44100)-duration[k])<5);
+        assert(rms[1][1]>rms[1][0]*0.025);
+        if(k<2){assert(rms[1][2]>rms[1][0]*0.012);assert(rms[2][4]>rms[2][0]*0.008);}
+        assert(rms[1][0]>rms[1][1]);
+    }
+    puts("PASS: extended crash, ride, splash audible tails and independent DECAY");
+}
 int main(void){
     printf("COMPACT_STATE_BYTES 808=%zu 909=%zu union=%zu setup=%zu\n",sizeof(classic8_hit_t),sizeof(classic9_hit_t),sizeof(classic_hit_t),sizeof(classic_setup_t));
     for(int i=0;i<C8_COUNT;i++)test(8,i);
@@ -72,4 +103,5 @@ int main(void){
     for(int i=0;i<100;i++){classic8_render(&a.eight,x,32);classic8_render(&b.eight,y,32);assert(!memcmp(x,y,sizeof x));}
     puts("PASS: 32 independent hit voicings, deterministic interleaving, distinct 909 variants and copyable fade tails");
     edit_tests();
+    cymbal_tests();
 }

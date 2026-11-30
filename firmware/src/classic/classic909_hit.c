@@ -127,6 +127,55 @@ static void c9_pot(drum909_t *d,int voice,const char *name,int value)
 {
     for(int i=0;i<drum909_nparams(voice);++i)if(!strcmp(drum909_param(voice,i)->name,name))drum909_set(d,voice,i,value);
 }
+/* Keep the original transient; extend the naturally decaying cymbal using a
+ * crossfaded region of its own tail. No additional sample flash or RAM.
+ * The loop's modest gain compensation follows the measured source decay.
+ * The independent envelope controls duration even when pitch is changed. */
+static int c9_long_cymbal(unsigned kind){return kind==C9_CRASH||kind==C9_RIDE||kind==C9_SPLASH;}
+static void c9_cymbal_trigger(d9_smp_t *s,float decay){
+    float initial=s->out.cur;
+    d9_env_set(&s->out,initial);
+    d9_env_exp(&s->out,initial*0.01584893f,decay*D9_MS); /* -36 dB */
+    s->mute=d9_ceil(decay*D9_MS);
+}
+static inline float c9_sample(const d9_smp_t *s,uint32_t pos,float frac){
+    if(pos>=s->len)return 0.0f;
+    float a=(float)x0x_mulaw[s->buf[pos]]*(1.0f/32768.0f);
+    float b=pos+1<s->len?(float)x0x_mulaw[s->buf[pos+1]]*(1.0f/32768.0f):0.0f;
+    return a+(b-a)*frac;
+}
+static void c9_render_cymbal(d9_smp_t *s,const d9_bus_t *bus,int n){
+    /* The pinned original samples are 43,300 and 46,999 frames.
+     * Use 300..650 ms, with a 60 ms overlap; preserve the full initial
+     * transient. The first and last samples of every crossfade agree. */
+    const uint32_t start=13230,end=28665,xf=2646,cycle=end-start-xf;
+    const float inv=1.0f/(float)(end-start),invxf=1.0f/(float)xf;
+    int m=n<s->mute?n:s->mute;
+    d9_env_anchor(&s->out);
+    for(int i=0;i<m;++i){
+        float frac=(float)s->frac*(1.0f/4294967296.0f);
+        uint32_t p=s->pos;
+        float x=c9_sample(s,p,frac);
+        if(p>=start)x*=1.0f+((float)(p-start)+frac)*inv*1.15f;
+        if(p>=end-xf){
+            float w=((float)(p-(end-xf))+frac)*invxf;
+            uint32_t q=start+p-(end-xf);
+            float y=c9_sample(s,q,frac)*(1.0f+((float)(q-start)+frac)*inv*1.15f);
+            x+=(y-x)*w;
+        }
+        float g=d9_env_tick(&s->out);
+        int remaining=s->mute-i;
+        if(remaining<2205)g*=(float)remaining*(1.0f/2205.0f);
+        x*=g;
+        if(s->drive>0.25f)x=d9_shape(&s->shape,x*(1.0f+s->drive*0.5f),s->crush_st);
+        d9_emit(bus,i,x);
+        uint32_t f2=s->frac+s->incf;
+        s->pos+=s->inc+(f2<s->frac);s->frac=f2;
+        if(s->pos>=end)s->pos-=cycle;
+    }
+    s->mute-=m;
+    if(!s->mute)s->playing=0;
+}
 static void classic9_start_impl(classic9_hit_t *h,classic_setup_t *scratch,unsigned kind,unsigned vel,uint32_t seed,const int8_t *pots,unsigned n,const uint8_t *edit,int32_t pitch16)
 {
     memset(h,0,sizeof *h);if(kind>=C9_COUNT||!vel)return;
@@ -141,13 +190,14 @@ static void classic9_start_impl(classic9_hit_t *h,classic_setup_t *scratch,unsig
     case C9_SNARE2:c9_pot(d,v,"Tune",83);c9_pot(d,v,"Snappy",102);c9_pot(d,v,"Tone",102);c9_pot(d,v,"Decay",27);break;
     case C9_PEDAL:c9_pot(d,v,"Decay",28);c9_pot(d,v,"Tune",73);break;
     case C9_RIDE_BELL:c9_pot(d,v,"Tune",92);c9_pot(d,v,"Decay",44);break;
-    case C9_SPLASH:c9_pot(d,v,"Tune",88);c9_pot(d,v,"Decay",44);break;
+    case C9_SPLASH:c9_pot(d,v,"Tune",79);break;
     default:break;
     }
     for(unsigned i=0;pots&&i<n&&i<(unsigned)drum909_nparams(v);++i){
         const x0x_param_t *p=drum909_param(v,i);
         if(pots[i]>=0&&strcmp(p->name,"Pan")&&strcmp(p->name,"Rev")&&strcmp(p->name,"Dly"))drum909_set(d,v,i,pots[i]);
     }
+    if(c9_long_cymbal(kind))d->smp[v-DR_CH].decay=kind==C9_CRASH?3000.0f:kind==C9_RIDE?3800.0f:1100.0f;
     float tune=1.0f,decay=1.0f;
     if(edit){
         tune=fm_exp2f(ce_limit(ce_bip(edit[CE_TUNE])+(float)pitch16/192.0f,-4.0f,4.0f));
@@ -175,6 +225,7 @@ static void classic9_start_impl(classic9_hit_t *h,classic_setup_t *scratch,unsig
         ce_init(&h->edit,edit);
     }
     drum909_trigger(d,v,(float)(vel>127?127:vel)/127.0f);
+    if(c9_long_cymbal(kind))c9_cymbal_trigger(&d->smp[v-DR_CH],d->smp[v-DR_CH].decay);
     if(edit&&v==DR_BD&&(edit[CE_TUNE]!=64||pitch16)){d->bt[v].bd_base*=tune;d->bt[v].bd_df*=tune;}
     if(edit&&v==DR_RS&&edit[CE_DECAY]!=64){
         d9_rim_t *r=&d->rim;r->decay=200.0f*decay;d9_env_set(&r->amp,1.0f);
@@ -196,7 +247,7 @@ int classic9_render(classic9_hit_t *h,float *out,unsigned n)
     for(unsigned i=0;i<n;i++)out[i]=0;
     if(!h->active)return 0;
     d9_bus_t bus={0};bus.dry=out;
-    if(h->base>=DR_CH){d9_render_smp(&h->v.smp,&bus,n);h->active=h->v.smp.mute>0&&h->v.smp.playing;ce_process(&h->edit,out,n);return h->active;}
+    if(h->base>=DR_CH){if(c9_long_cymbal(h->kind))c9_render_cymbal(&h->v.smp,&bus,n);else d9_render_smp(&h->v.smp,&bus,n);h->active=h->v.smp.mute>0&&h->v.smp.playing;ce_process(&h->edit,out,n);return h->active;}
     /* A fresh one-shot is never retriggered; upstream's filter warm-up is
      * only needed for retriggered reused lanes. End-of-hit warm-up reads
      * the prefix but its result is discarded when this voice ends. */

@@ -28,6 +28,17 @@ for(let m of [21,22])for(let k=0;k<16;k++){
  e.web_ud_device_panic();run(4);
 }
 console.log('PASS: 32 sounds audible through integrated mixer; eight patch fields and bounds');
+// Test a long, isolated cymbal through the real mixer, not just a live flag.
+for(const k of [9,10,15]){
+ e.web_ud_device_panic();run(20);set(0,0,0,2,22);set(0,0,0,3,k);
+ for(let f=12;f<16;f++)set(0,0,0,f,0);
+ set(0,0,0,5,0);set(0,0,0,6,0);
+ e.web_ud_device_midi(1,0x90,36,120);e.web_ud_device_midi(1,0x80,36,0);
+ const early=run(86)[0];run(86);const late=run(k===15?30:172)[0];
+ assert.ok(early>0&&late>early*0.005,'cymbal tail '+k+' '+late+'/'+early);
+}
+e.web_ud_device_panic();run(100);
+console.log('PASS: actual mixer sustains isolated cymbals after Note Off');
 e.web_ud_device_cores(2);
 set(0,0,0,2,21);set(0,0,0,3,0);set(0,0,0,5,-64);
 set(0,0,1,2,22);set(0,0,1,3,10);set(0,0,1,1,1);set(0,0,1,5,64);set(0,0,1,7,20);
