@@ -46,8 +46,9 @@ static uint32_t ud_ui_model(void){
 }
 typedef struct{const char *name;uint8_t field;} ud_ui_control_t;
 static const ud_ui_control_t ud_ui_map[]={{"MIDI NOTE",0},{"PAD ON",11},{"ENGINE",2},{"SOUND",3}};
-static const ud_ui_control_t ud_ui_mix[]={{"LEVEL",4},{"PAN",5},{"PITCH",6},{"OFFSET",7}};
-static const ud_ui_control_t ud_ui_vel[]={{"VEL MIN",9},{"VEL MAX",10},{"CURVE",8},{"LAYER ON",1}};
+static const ud_ui_control_t ud_ui_mix[]={{"LAYER ON",1},{"LEVEL",4},{"PAN",5},{"PITCH",6}};
+static const ud_ui_control_t ud_ui_vel[]={{"VEL MIN",9},{"VEL MAX",10},{"CURVE",8},{"OFFSET",7}};
+static int ud_ui_env(void){return ud_ui_page==UDUI_MIX||ud_ui_page==UDUI_VEL;}
 static const ud_ui_control_t ud_ui_fx[]={{"CHORUS",12},{"DELAY",13},{"REVERB",14},{"DIST",15}};
 static const ud_ui_control_t ud_ui_x[]={
  {"MORPH",16},{"TUNE",17},{"TONE",18},{"DECAY",19},{"NOISE",20},{"FM ENV",21},{"FOLD",22},{"HANDS",25},
@@ -428,11 +429,10 @@ static int ud_ui_input(uint32_t pressed)
     if((fm1_in.buttons&(1u<<panel.btn[B_GLO]))&&UDP(B_OCTDN)){panic_all_req=1;ud_ui_dirty=1;return 1;}
     if(UDP(B_GLO)){ud_ui_active=1;ud_ui_page=UDUI_GLO;udg_enter();return 1;}
     if(!ud_ui_active&&!UDP(B_SCL))return 0;
-    if(UDP(B_SCL)||UDP(B_EDIT)||UDP(B_FX)||UDP(B_ENV)||UDP(B_LFO)||UDP(B_SAVE)){
+    if(UDP(B_SCL)||UDP(B_EDIT)||UDP(B_FX)||UDP(B_ENV)||UDP(B_SAVE)){
         uint32_t was=ud_ui_active;ud_ui_active=1;
         if(UDP(B_SCL)){ud_ui_page=UDUI_MAP;ud_ui_sub=0;}
-        else if(UDP(B_ENV))ud_ui_page=UDUI_MIX;
-        else if(UDP(B_LFO))ud_ui_page=UDUI_VEL;
+        else if(UDP(B_ENV)){ud_ui_page=was&&ud_ui_page==UDUI_MIX?UDUI_VEL:UDUI_MIX;ud_ui_sub=0;}
         else if(UDP(B_FX)){ud_fx_page=was&&ud_ui_page==UDUI_FX?(ud_fx_page+1)%UD_FX_PAGES:0;ud_ui_page=UDUI_FX;ud_ui_sub=0;}
         else if(UDP(B_SAVE)){if(ud_ui_page!=UDUI_SAVE){ud_ui_meta_invalidate();ud_ui_name_on=0;ud_ui_allow=0;}ud_ui_page=UDUI_SAVE;}
         else{
@@ -550,8 +550,9 @@ static int ud_ui_input(uint32_t pressed)
     if(d){ud_ui_pad=clamp((int32_t)ud_ui_pad+d,0,15);ud_ui_sub=0;ud_ui_dirty=1;}
     d=panel_enc(EN_ALGO);
     if(d){ud_ui_layer=clamp((int32_t)ud_ui_layer+d,0,1);ud_ui_sub=0;ud_ui_dirty=1;}
-    uint32_t count;const ud_ui_control_t *fields=ud_ui_fields(&count);
     d=panel_enc(EN_PRESET);
+    if(d&&ud_ui_env()){ud_ui_page=clamp((int32_t)(ud_ui_page==UDUI_VEL)+d,0,1)?UDUI_VEL:UDUI_MIX;ud_ui_dirty=1;}
+    uint32_t count;const ud_ui_control_t *fields=ud_ui_fields(&count);
     if(d&&ud_ui_page==UDUI_EDIT){ud_ui_sub=clamp((int32_t)ud_ui_sub+d,0,(int32_t)((count+3)/4)-1);ud_ui_dirty=1;}
     for(uint32_t k=0;k<4;++k){
         d=panel_enc(EN_K1+k);
@@ -702,20 +703,44 @@ static void ud_ui_save_draw(void){
 /* Reuse the original MASHINA 115x94 EDIT grid renderer, not a new UI.
  * Track/pad/layer and sound occupy the existing header; page breadcrumb is
  * in the existing 18-pixel footer. Invalidate only on navigation. */
+/* ENV header and 16x2 selector matrix. Use actual palette colours for
+ * selection; white borders and title digits regardless of enable state.
+ * The selection is navigation context, not a pad/layer enable indicator. */
+static void ud_ui_env_header(void){
+    char b[24],n[4];
+    b[0]='T';b[1]='1'+udg_track;b[2]=0;
+    str_cpy(b+2,": PAD ",7);fmt_int(b+str_len(b),ud_ui_pad+1);
+    str_cpy(b+str_len(b),ud_ui_layer?" / B":" / A",5);
+    cv_begin(240,64,T_BG);
+    cv_text_in(0,2-AF_M_CAP_Y,240,&AF_M,b,T_TEXT,T_BG);
+    for(uint32_t p=0;p<16;++p){
+        int32_t x=8+14*(int32_t)p;
+        fmt_int(n,p+1);cv_text_in(x,21-AF_X_CAP_Y,13,&AF_X,n,T_TEXT,T_BG);
+        for(uint32_t l=0;l<2;++l){
+            int32_t y=31+16*(int32_t)l;
+            uint16_t bg=l==ud_ui_layer?(p==ud_ui_pad?T_VALUE:RGB(82,82,82)):T_BG;
+            cv_rect(x,y,13,14,T_TEXT);cv_rect(x+1,y+1,11,12,bg);
+            cv_text_in(x+1,y+3-AF_X_CAP_Y,11,&AF_X,l?"B":"A",l==ud_ui_layer?T_TEXT:RGB(112,112,112),bg);
+        }
+    }
+    cv_blit(0,0);
+}
 static void ud_ui_edit_draw(void){
     uint32_t model=ud_ui_model(),count;
     const ud_layer_t *l=&ud_track_kit(&ud_device,udg_track)->pad[ud_ui_pad].layer[ud_ui_layer];
     const ud_ui_control_t *fields=ud_ui_fields(&count);
-    uint32_t pages=ud_ui_page==UDUI_FX?UD_FX_PAGES:(count+3)/4;
+    uint32_t env=ud_ui_env();
+    uint32_t pages=env?2:ud_ui_page==UDUI_FX?UD_FX_PAGES:(count+3)/4;
     if(ud_ui_sub>=pages)ud_ui_sub=0;
     uint32_t map=ud_ui_page==UDUI_MAP,fxpage=ud_ui_page==UDUI_FX;
-    uint32_t sig=udg_track|(ud_ui_pad<<2)|(ud_ui_layer<<6)|(model<<7)|(l->kind<<10)|(ud_ui_sub<<14)|(map<<20)|(fxpage<<21)|(fxpage?ud_fx_page<<22:0);
+    uint32_t sig=udg_track|(ud_ui_pad<<2)|(ud_ui_layer<<6)|(model<<7)|(l->kind<<10)|(ud_ui_sub<<14)|(map<<20)|(fxpage<<21)|(fxpage?ud_fx_page<<22:0)|(env?((ud_ui_page==UDUI_VEL?2u:1u)<<26):0);
     char b[48],v[24];
     int full=ui.force||ud_ui_edit_signature!=sig;
     if(full){
         ud_ui_edit_signature=sig;ud_ui_hot=255;
         lcd_fill(0,0,240,240,T_BG);
-        if(fxpage&&ud_fx_page){
+        if(env)ud_ui_env_header();
+        else if(fxpage&&ud_fx_page){
             draw_text_line(3,4,234,&AF_M,"GLOBAL FX",T_VALUE,T_BG,1);
         }else{
         b[0]='T';b[1]='1'+udg_track;b[2]=' ';b[3]='P';fmt_int(b+4,ud_ui_pad+1);
@@ -727,11 +752,11 @@ static void ud_ui_edit_draw(void){
         draw_text_line(66,4,171,&AF_S,b,T_VALUE,T_BG,0);
         }
         cv_begin(240,18,T_BG);cv_rect(3,1,43,16,T_VALUE);
-        cv_text_in(5,1,39,&AF_S,fxpage?"FX":map?"SEL":"EDIT",T_INK,T_VALUE);
+        cv_text_in(5,1,39,&AF_S,env?"ENV":fxpage?"FX":map?"SEL":"EDIT",T_INK,T_VALUE);
         cv_rect(48,1,65,16,RGB(58,58,58));
-        cv_text_in(51,1,59,&AF_S,fxpage?ud_fx_groups[ud_fx_page]:map?"PAD MAP":"SOUND",T_TEXT,RGB(58,58,58));
+        cv_text_in(51,1,59,&AF_S,env?(ud_ui_page==UDUI_VEL?"VELOCITY":"MIX"):fxpage?ud_fx_groups[ud_fx_page]:map?"PAD MAP":"SOUND",T_TEXT,RGB(58,58,58));
         if(fxpage&&ud_fx_page)cv_text(118,1,&AF_S,ud_fx_titles[ud_fx_page],T_VALUE);
-        fmt_int(b,fxpage?ud_fx_page+1:ud_ui_sub+1);str_cpy(b+str_len(b),"/",2);fmt_int(b+str_len(b),pages);
+        fmt_int(b,env?(ud_ui_page==UDUI_VEL?2:1):fxpage?ud_fx_page+1:ud_ui_sub+1);str_cpy(b+str_len(b),"/",2);fmt_int(b+str_len(b),pages);
         cv_text_r(237,1,&AF_S,b,T_VALUE,T_BG);cv_blit(0,222);
     }
     ui.force=full;
@@ -748,6 +773,12 @@ static void ud_ui_edit_draw(void){
         int32_t val=ud_get_track(&ud_device,udg_track,ud_ui_pad,ud_ui_layer,fields[i].field);
         const char *s=ud_ui_value(v,fields[i].field,val);
         int32_t max=127;
+        if(env){
+            uint32_t f=fields[i].field;int32_t min=0;
+            if(f==1)max=1;else if(f==5){min=-64;max=64;}else if(f==6){min=-24;max=24;}
+            else if(f==7){max=100;str_cpy(v+str_len(v)," ms",4);}else if(f==8)max=3;else if(f==9||f==10)min=1;
+            draw_engine_grid_cell_sized(k,fields[i].name,s,T_VALUE,(clamp(val,min,max)-min)*1000/(max-min),k==ud_ui_hot,1);continue;
+        }
         if(fxpage)max=100;
         else if(map){uint32_t f=fields[i].field;if(f==11)max=1;else if(f==2){max=UD_UI_MODELS-1;val=model;}else if(f==3)max=ud_kind_count(l->model)-1;}
         else if(model==0){uint32_t f=fields[i].field;if(f==25||f>=41)max=15;else if(f==26||f==29)max=3;else if(f==27)max=2;else if(f==28||f==30)max=1;}
@@ -758,7 +789,7 @@ static void ud_ui_edit_draw(void){
 static void ud_ui_draw(void)
 {
     if(ud_ui_page==UDUI_GLO){ud_ui_edit_signature=~0u;udg_draw();return;}
-    if(ud_ui_page!=UDUI_EDIT&&ud_ui_page!=UDUI_MAP&&ud_ui_page!=UDUI_FX)ud_ui_edit_signature=~0u;
+    if(ud_ui_page!=UDUI_EDIT&&ud_ui_page!=UDUI_MAP&&ud_ui_page!=UDUI_FX&&!ud_ui_env())ud_ui_edit_signature=~0u;
     else{if(ud_ui_dirty||ui.force){ud_ui_dirty=0;ud_ui_edit_draw();}return;}
     static uint8_t status=255;
     if(status!=ud_store_status){status=ud_store_status;ud_ui_dirty=1;}

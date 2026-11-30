@@ -176,3 +176,36 @@ for(let t=1;t<6;t++){
  assert.ok(diff>0.001,'distortion algorithm '+t);
 }
 console.log('PASS: all six global distortion types change actual audio');
+
+ // ENV: same card renderer, shared selection header, two pages, no LFO alias.
+e=await boot();run(900);button(2);
+assert.equal(e.web_ud_ui_state(0),1);
+e.web_enc(0,1);run(20);assert.equal(e.web_ud_ui_state(3),1);
+const rgb=(r,g,b)=>((r>>3)<<11)|((g>>2)<<5)|(b>>3);
+let envScreen=screen();
+const pix=(s,p,l)=>s[(31+16*l+1)*240+8+14*p+1];
+assert.equal(pix(envScreen,1,0),rgb(242,66,12));
+assert.equal(pix(envScreen,0,0),rgb(82,82,82));
+assert.equal(pix(envScreen,1,1),0);
+e.web_enc(1,1);run(20);assert.equal(e.web_ud_ui_state(4),1);
+envScreen=screen();assert.equal(pix(envScreen,1,1),rgb(242,66,12));assert.equal(pix(envScreen,1,0),0);
+const mixFields=[1,4,5,6],velFields=[9,10,8,7];
+function editEnv(fields){
+ for(let k=0;k<4;k++){
+  const field=fields[k],old=e.web_ud_track_get(0,1,1,field);
+  e.web_enc(3+k,1);run(20);
+  let now=e.web_ud_track_get(0,1,1,field);
+  if(now===old){e.web_enc(3+k,-1);run(20);now=e.web_ud_track_get(0,1,1,field);}
+  assert.notEqual(now,old,'ENV field '+field);
+ }
+}
+editEnv(mixFields);const header=screen().slice(0,240*64);
+e.web_enc(2,1);run(20);assert.equal(e.web_ud_ui_state(0),2);
+assert.deepEqual(screen().slice(0,240*64),header);
+editEnv(velFields);
+button(3);assert.equal(e.web_ud_ui_state(0),2);
+button(2);assert.equal(e.web_ud_ui_state(0),1);
+button(2);assert.equal(e.web_ud_ui_state(0),2);
+button(1);button(2);assert.equal(e.web_ud_ui_state(0),1);
+assert.equal(e.web_ud_ui_state(3),1);assert.equal(e.web_ud_ui_state(4),1);
+console.log('PASS: ENV two pages, all eight controls, matrix colours, persistent selection and unassigned LFO');

@@ -693,13 +693,14 @@ static int engine_edit_grid(void)
  * ui.force still invalidates all cells for page changes, track switches,
  * wake-up, skin changes and explicit full refreshes. */
 static uint32_t grid_cell_sig[4] __attribute__((section(".pool")));
-static void draw_engine_grid_cell(uint32_t c, const char *label, const char *val,
-                                 uint16_t vc, int32_t ratio, int hot)
+static void draw_engine_grid_cell_sized(uint32_t c, const char *label, const char *val,
+                                 uint16_t vc, int32_t ratio, int hot, int compact)
 {
     uint32_t sig;
     if (c >= 4u) return;
     sig = str_hash(str_hash(2166136261u, label), val);
     sig ^= (uint32_t)vc * 0x9e3779b9u;
+    sig ^= compact ? 0x3c6ef372u : 0u;
     sig = (sig ^ (uint32_t)ratio) * 16777619u;
     sig = (sig ^ (uint32_t)hot) * 16777619u;
     sig = (sig ^ ui.page ^ ((uint32_t)ui.home << 16) ^
@@ -710,8 +711,8 @@ static void draw_engine_grid_cell(uint32_t c, const char *label, const char *val
     sig ^= ((uint32_t)T_MID << 16) ^ T_LINE;
     if (!ui.force && grid_cell_sig[c] == sig) return;
     grid_cell_sig[c] = sig;
-    int32_t x = 3 + (int32_t)(c & 1u) * 119, y = 27 + (int32_t)(c >> 1u) * 96;
-    int32_t w = 115, h = 94, vwidth;
+    int32_t x = 3 + (int32_t)(c & 1u) * 119, y = (compact?64:27) + (int32_t)(c >> 1u) * (compact?79:96);
+    int32_t w = 115, h = compact?77:94, vwidth;
     char k[3] = {'K', (char)('1' + c), 0};
     const aafont_t *vf = &AF_L, *lf = &AF_M;
     cv_begin(w, h, T_BG);
@@ -724,9 +725,9 @@ static void draw_engine_grid_cell(uint32_t c, const char *label, const char *val
     } else {
         cv_rect(0, h - 1, w, 1, T_LINE);
     }
-    cv_text_in(4, 7, 25, &AF_S, k, hot ? T_VALUE : T_MID, T_SURF);
+    cv_text_in(4, compact?3:7, 25, &AF_S, k, hot ? T_VALUE : T_MID, T_SURF);
     if (ink_w(lf, label) > w - 36) lf = &AF_S;
-    cv_text_in(31, 7, w - 35, lf, label, T_TEXT, T_SURF);
+    cv_text_in(31, compact?3:7, w - 35, lf, label, T_TEXT, T_SURF);
     /* Numeric-only values get the larger dedicated 25px Oxanium face. */
     {
         const char *p = val;
@@ -745,14 +746,16 @@ static void draw_engine_grid_cell(uint32_t c, const char *label, const char *val
     if (vf != &AF_N && vf != &AF_V && (!large_face_has(val) || vwidth > w - 8)) vf = &AF_M;
     if (ink_w(vf, val) > w - 8) vf = &AF_M;
     if (ink_w(vf, val) > w - 8) vf = &AF_S;
-    cv_text_in(4, vf == &AF_N ? 28 : vf == &AF_V ? 35 : 38, w - 8, vf, val, vc == T_DIM ? T_DIM : T_VALUE, T_SURF);
+    cv_text_in(4, (vf == &AF_N ? 28 : vf == &AF_V ? 35 : 38)-(compact?9:0), w - 8, vf, val, vc == T_DIM ? T_DIM : T_VALUE, T_SURF);
     if (ratio >= 0) {
         int32_t n = clamp(ratio, 0, 1000) * (w - 12) / 1000;
-        cv_rect(6, 82, w - 12, 4, RGB(58, 58, 58));
-        if (n) cv_rect(6, 82, n, 4, T_VALUE);
+        cv_rect(6, h-12, w - 12, 4, RGB(58, 58, 58));
+        if (n) cv_rect(6, h-12, n, 4, T_VALUE);
     }
     cv_blit((uint32_t)x, (uint32_t)y);
 }
+
+static void draw_engine_grid_cell(uint32_t c, const char *label, const char *val,uint16_t vc,int32_t ratio,int hot){draw_engine_grid_cell_sized(c,label,val,vc,ratio,hot,0);}
 
 static void draw_column(uint32_t c, const char *label, const char *val, const char *unit, uint16_t vc,
                         int32_t ratio, uint32_t icon)
