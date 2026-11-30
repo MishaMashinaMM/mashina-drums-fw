@@ -88,7 +88,9 @@ static int settings_import(persist_t *p, int n)
         p->favorites.factory[15][17] = 0;
     if (p->favorites.factory[15][27] > 7u)         /* SCREEN OFF (1.1.5, ui.c SCR_CODE): unknown = 0 (NEVER since 1.1.5.1) */
         p->favorites.factory[15][27] = 0;
-    p->favorites.factory[15][18] = 0;              /* retired Jiant LIST categories; reserved byte, no longer used */
+    /* Retired LIST byte: DRUMS uses a distinct marker for RESTORE OFF. */
+    if(!FELUCCA_UNIFIED_DRUMS||p->favorites.factory[15][18]!=0xD1u)p->favorites.factory[15][18]=0;
+    if(FELUCCA_UNIFIED_DRUMS)p->favorites.factory[15][27]=0;
     p->favorites.factory[15][30] |= 34u; /* Live: ANIMATION OFF (2), LARGE ON (32). */
     p->magic = PERSIST_MAGIC;
     p->palette = palette_to_stored(UI_JIANT_INDEX);

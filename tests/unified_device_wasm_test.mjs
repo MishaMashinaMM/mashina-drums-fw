@@ -246,3 +246,16 @@ e.web_ud_track_set(0,0,0,47,0);
 e.web_ud_device_midi(1,0x90,60,100);run(1);
 assert.equal(e.web_ud_track_busy(0),4,'overlap retains previous pending layers');
 console.log('PASS: pad performance scope, UDK4 roundtrip and restart/overlap');
+
+assert.equal(y.web_ud_restore_enabled(),1);
+assert.equal(y.web_ud_sleep(),0);y.web_ud_sleep_set(4);assert.equal(y.web_ud_sleep(),0);
+y.web_ud_restore_set(0);for(let i=0;i<900;i++)y.web_render(128);
+const offImage=new Uint8Array(y.memory.buffer,y.web_nor(),y.web_nor_size()).slice();
+const {instance:offBoot}=await WebAssembly.instantiate(readFileSync('build/emu/felucca.wasm'),{});
+const off=offBoot.exports;off._initialize();off.web_nor_erase();new Uint8Array(off.memory.buffer,off.web_nor(),off.web_nor_size()).set(offImage);off.web_boot();
+assert.equal(off.web_ud_restore_enabled(),0);
+assert.equal(off.web_ud_track_ref(0),0);
+off.web_ud_device_store(2);for(let i=0;i<900;i++)off.web_render(128);
+assert.equal(off.web_ud_track_get(0,0,0,12),50);
+assert.equal(off.web_ud_track_ref(0),1);
+console.log('PASS: RESTORE LAST OFF persists, manual LOAD ALL still restores snapshot, sleep fixed NEVER');

@@ -445,6 +445,10 @@ EXPORT uint32_t web_ud_fx_page(void){return ud_fx_page;}
 EXPORT int32_t web_ud_fx_value(uint32_t p,uint32_t k){int16_t *v;const param_desc_t *d=ud_fx_desc(p,k,&v);return d&&v?*v:-32768;}
 EXPORT uint32_t web_ud_fx_pages(void){return UD_FX_PAGES;}
 EXPORT uint32_t web_ud_menu_row(uint32_t page,uint32_t col){return page<MP_COUNT&&col<4?MPAGE[page].row[col]:MI_NONE;}
+EXPORT uint32_t web_ud_restore_enabled(void){return menu_get(MI_RESTORE);}
+EXPORT void web_ud_restore_set(uint32_t v){menu_put(MI_RESTORE,v!=0);settings_save();}
+EXPORT uint32_t web_ud_sleep(void){return scr_get();}
+EXPORT void web_ud_sleep_set(uint32_t v){scr_put(v);}
 EXPORT int32_t web_ud_hit_state(uint32_t track,uint32_t pad,uint32_t layer,uint32_t field){
     const ud_voice_t *best=0;for(uint32_t k=0;k<UD_VOICES;++k){const ud_voice_t *v=&ud_device.voice[k];if(v->active&&v->track==track&&v->pad==pad&&v->layer==layer&&(!best||v->age>best->age))best=v;}
     if(!best)return -9999;switch(field){case 0:return best->hit_gain;case 1:return best->pitch16;case 2:return best->velocity;case 3:return best->wait;case 4:return best->cfg.model==ENGI_DRUM?best->cfg.patch.x.tone:best->cfg.model==ENGI_DRUMLAB?best->cfg.patch.lab.tone:best->cfg.model==ENGI_DRUMAC?best->cfg.patch.noise.patch[5]:best->cfg.model==ENGI_DRUMIND?best->cfg.patch.noise.patch[3]:best->cfg.patch.classic[3];default:return -9999;}}

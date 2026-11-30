@@ -118,6 +118,10 @@ static const int16_t USB_GAIN[5] = {4096, 2048, 1024, 512, 256};   /* Q12: 0 -6 
 #define PREF_RESTORE_ON 128u                   /* MENU > RESTORE LAST ON (1.2, Discussion #130: the autosave written and
                                                 * restored at power-on, project.c). JIANT 0.6.40: OFF by default (clear =
                                                 * OFF, power-on as INIT SYSTEM leaves it); the bit was RESTORE LAST OFF */
+#if FELUCCA_UNIFIED_DRUMS
+/* A retired settings byte: zero preserves the former always-restore behavior. */
+#define ud_restore_off (favorites.factory[15][18])
+#endif
 #define fx_latch ui_prefs
 /* (JIANT 0.6.44) the settings brought up to date at power-on (main.c; 0.6.58 the browser emulator too, web/emu, where
  * the punch-in FX had no LATCH): FX LATCH ON by default, once; (0.6.64) OFF again, once, so who turns it ON after
@@ -395,11 +399,11 @@ static struct {
 } scrn;
 static uint32_t scr_get(void)                          /* the MENU's value: 0 NEVER .. 4 60 MIN */
 {
-    return ui_scr < NELEM(SCR_DEC) ? SCR_DEC[ui_scr] : SCR_DEF;
+    return FELUCCA_UNIFIED_DRUMS?0u:ui_scr < NELEM(SCR_DEC) ? SCR_DEC[ui_scr] : SCR_DEF;
 }
 static void scr_put(uint32_t v)                        /* (the time counts from the change: the editor's too) */
 {
-    ui_scr = SCR_CODE[v < NELEM(SCR_MIN) ? v : SCR_DEF];
+    ui_scr = SCR_CODE[FELUCCA_UNIFIED_DRUMS?0u:v < NELEM(SCR_MIN) ? v : SCR_DEF];
     scrn.idle = fm1_ms;
 }
 static void scr_wake(void)

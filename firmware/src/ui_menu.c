@@ -219,7 +219,11 @@ static int32_t prof_document(int32_t y, int draw)
         }
     }
     str_cpy(b, "VOICES ", sizeof b);
+#if FELUCCA_UNIFIED_DRUMS
+    fmt_int(b + 7, (int32_t)ud_busy(&ud_device));
+#else
     fmt_int(b + 7, (int32_t)voices_busy());
+#endif
     str_cpy(b + str_len(b), " CAP ", 6);
     fmt_int(b + str_len(b), (int32_t)voice_cap());
     str_cpy(b + str_len(b), LOAD_EFF() == LOAD_ECO ? " ECO" : LOAD_EFF() ? " LITE" : " FULL", 6);
@@ -299,8 +303,10 @@ static int32_t menu_document(int32_t y, int draw)
         y = menu_text(b, y, T_TEXT, draw);
         y = menu_text(cpu_status(), y, T_TEXT, draw);   /* (0.6.71) the second core (fx.c; 0.9.12: cpu_safe.c) */
         y = menu_text(cpu_is_320() ? "CPU 320 MHZ" : "CPU 360 MHZ", y, T_TEXT, draw);   /* (0.9.12) the clock now */
+#if !FELUCCA_UNIFIED_DRUMS
         cpt_line(b);                                    /* (0.9.14) */
         y = menu_text(b, y, T_TEXT, draw);
+#endif
         y = menu_text("OCT+: PROFILE", y, T_MID, draw);
     }
     {   /* (0.9.12) the last crash kept (cpu_safe.c crash_log; MANUAL: Troubleshooting) */
@@ -441,7 +447,7 @@ static const struct { uint8_t row, v; const char *s; } MI_HELP[] = {
     {MI_ACCEL, 255, "FAST TURNS TAKE BIGGER STEPS"},
     {MI_LATCH, 255, "PUNCH-IN FX STAY ON WHEN LET GO"},
     {MI_SCLLED, 255, "THE KEYS OF THE SCALE GLOW"},
-    {MI_RESTORE, 255, "ON: THE LAST SESSION AT POWER-ON"},
+    {MI_RESTORE, 255, FELUCCA_UNIFIED_DRUMS?"ON: LOAD SAVED SNAPSHOT AT BOOT":"ON: THE LAST SESSION AT POWER-ON"},
     {MI_CLOCK, 255, "320 MHZ IF IT CRASHES (RESTART)"},
     {MI_PANEL, 255, "OCT+: TEACH EACH BUTTON AND KNOB"},
     {MI_ABOUT, 255, "OCT+: VERSION, LOAD, CREDITS"},

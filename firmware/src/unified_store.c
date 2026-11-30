@@ -196,7 +196,7 @@ static void ud_store_save(void)
     uds_head_t verify;
     ud_store_status=!rc&&uds_valid(to,&verify)&&!memcmp(&next,&verify,sizeof next)?UDS_SAVED:UDS_ERROR;
 }
-static void ud_store_boot(void){ud_store_load();}
+static void ud_store_boot(void){if(ud_restore_off!=0xD1u)ud_store_load();}
 static void ud_store_poll(void)
 {
     if(fm1_in.buttons||fm1_in.notes||ud_awake(&ud_device)||mi_r!=mi_w)return;

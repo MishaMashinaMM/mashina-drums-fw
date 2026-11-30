@@ -52,7 +52,7 @@ static const char *const MTAB_NAME[MTAB_COUNT] = {"SCREEN", "AUDIO", "MIDI", "US
 typedef struct { char name[9]; uint8_t tab, row[4]; } menu_page_t;
 static const menu_page_t MPAGE[MP_COUNT] = {   /* (a page opens on its first setting: a value, never an action) */
 #if FELUCCA_UNIFIED_DRUMS
-    {"CONTROLS", MTAB_SCREEN, {MI_SCROFF, MI_LEDS, MI_HOLD, MI_ACCEL}},
+    {"CONTROLS", MTAB_SCREEN, {MI_RESTORE, MI_LEDS, MI_HOLD, MI_ACCEL}},
     {"AUDIO", MTAB_AUDIO, {MI_LOWCUT, MI_LOAD, MI_SERIAL, MI_USB}},
     {"SYSTEM", MTAB_SYSTEM, {MI_CPU, MI_CLOCK, MI_PANEL, MI_ABOUT}},
 #else
@@ -189,6 +189,9 @@ static uint32_t menu_get(uint32_t row)
 {
     const menu_flag_t *f = menu_flag(row);
     uint32_t i = 0;
+#if FELUCCA_UNIFIED_DRUMS
+    if(row==MI_RESTORE)return ud_restore_off!=0xD1u;
+#endif
     if (row == MI_ANIM || row == MI_LARGE)
         return 1u;                                      /* Live: ANIMATION OFF, LARGE ON */
     if (f)
@@ -252,6 +255,9 @@ static const char *menu_vname(uint32_t row, uint32_t v)
 static void menu_put(uint32_t row, uint32_t v)
 {
     const menu_flag_t *f = menu_flag(row);
+#if FELUCCA_UNIFIED_DRUMS
+    if(row==MI_RESTORE){ud_restore_off=v?0:0xD1u;return;}
+#endif
     if (row == MI_ANIM || row == MI_LARGE) {
         ui_prefs |= PREF_ANIM_OFF | PREF_LARGE;
         return;                                         /* immutable compatibility settings */
