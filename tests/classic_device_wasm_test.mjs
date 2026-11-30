@@ -177,7 +177,7 @@ for(let t=1;t<6;t++){
 }
 console.log('PASS: all six global distortion types change actual audio');
 
- // ENV: same card renderer, shared selection header, three pages, no LFO alias.
+ // ENV: same card renderer, shared selection header, three pages, separate LFO.
 e=await boot();run(900);button(2);
 assert.equal(e.web_ud_ui_state(0),1);
 e.web_enc(2,1);run(20);assert.equal(e.web_ud_ui_state(3),1);
@@ -206,8 +206,12 @@ editEnv(mixFields);const header=screen().slice(0,240*64);
 e.web_enc(0,1);run(20);assert.equal(e.web_ud_ui_state(0),2);
 assert.deepEqual(screen().slice(0,240*64),header);
 editEnv(velFields);
-button(3);assert.equal(e.web_ud_ui_state(0),2);
-button(2);assert.equal(e.web_ud_ui_state(0),7);
+button(3);assert.equal(e.web_ud_ui_state(0),8);
+assert.deepEqual(screen().slice(0,240*64),header);
+editEnv([49,50,51,52]);
+for(const f of [49,50,51,52])assert.notEqual(get(0,1,0,f),get(0,1,1,f));
+button(2);assert.equal(e.web_ud_ui_state(0),1);
+e.web_enc(0,2);run(20);assert.equal(e.web_ud_ui_state(0),7);
 assert.deepEqual(screen().slice(0,240*64),header);
 editEnv([46,47,48,45]);
 for(const f of [45,46,47])assert.equal(e.web_ud_track_get(0,1,0,f),e.web_ud_track_get(0,1,1,f));
@@ -217,7 +221,7 @@ e.web_enc(0,2);run(20);assert.equal(e.web_ud_ui_state(0),7);
 e.web_enc(0,-1);run(20);assert.equal(e.web_ud_ui_state(0),2);
 button(1);button(2);assert.equal(e.web_ud_ui_state(0),1);
 assert.equal(e.web_ud_ui_state(3),1);assert.equal(e.web_ud_ui_state(4),1);
-console.log('PASS: ENV three pages, all twelve controls, matrix colours, persistent selection and unassigned LFO');
+console.log('PASS: ENV three pages, all twelve controls, matrix colours, persistent selection and independent LFO layer controls');
 
  // Shared pad matrix, compact cards and encoder roles on SEL, ENV and PAD FX.
 e=await boot();run(900);for(let p=0;p<16;p++)e.web_ud_track_set(0,p,1,1,1);button(1);
@@ -350,3 +354,29 @@ button(0);assert.equal(e.web_ud_macro_state(4),0); // section A
 assert.deepEqual(macros(),captured);
 e.web_buttons(1<<11);run(400);e.web_buttons(0);run(30);assert.equal(e.web_ud_macro_state(3),0);
 console.log('PASS: REC capture, channel/transport isolation, range/toggle/reverse, enable, engine suspension, persistent macros and live recall');
+
+// LFO: actual audio (pan on sustained classic cymbal), kit/project/NOR persistence.
+e=await boot();run(900);for(let track=0;track<4;track++)e.web_ud_track_rx(track,track+1);
+set(0,0,0,2,22);set(0,0,0,3,10);set(0,0,0,5,0);set(0,0,1,1,0);
+for(let f=12;f<16;f++)set(0,0,0,f,0);
+for(const [f,v] of [[49,1],[50,7],[51,19],[52,127]])set(0,0,0,f,v);
+e.web_ud_device_midi(1,0x90,36,120);
+const firstLfo=run(24);run(72);const secondLfo=run(24);
+assert.ok(firstLfo[1]>firstLfo[0]*1.5,'trigger square initially pans right');
+assert.ok(secondLfo[0]>secondLfo[1]*1.5,'trigger square later pans left');
+e.web_ud_device_panic();run(100);
+for(let track=0;track<4;track++){
+ for(let p=0;p<16;p++)for(let l=0;l<2;l++){
+  set(track,p,l,49,(p+l)%8);set(track,p,l,50,(p+track+l)%10);
+  set(track,p,l,51,(p*3+l+track)%64);set(track,p,l,52,(p*7+l+track)%128);
+ }
+ assert.equal(e.web_ud_capture_track(track,track,0),0);
+}
+assert.equal(e.web_ud_capture_project(0,0),0);
+function checkLfo(){for(let track=0;track<4;track++)for(let p=0;p<16;p++)for(let l=0;l<2;l++){
+ assert.deepEqual([49,50,51,52].map(f=>get(track,p,l,f)),[(p+l)%8,(p+track+l)%10,(p*3+l+track)%64,(p*7+l+track)%128]);
+}}
+set(0,1,0,52,0);assert.equal(e.web_ud_project_recall(0,0),0);checkLfo();
+e.web_ud_device_store(1);run(200);assert.equal(e.web_ud_device_store_status(),2);
+const lfoFlash=new Uint8Array(e.memory.buffer,e.web_nor(),e.web_nor_size()).slice();
+e=await boot(lfoFlash);checkLfo();console.log('PASS: LFO timeline pan, per-layer settings, project recall and NOR restart');
