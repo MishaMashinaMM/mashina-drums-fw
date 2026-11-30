@@ -382,6 +382,9 @@ static uint8_t cm_rows[CM_N][CM_ROW_SIZE];
  * Capture happens in the same MIDI receive path as normal CC handling. */
 static uint8_t cm_ui_open, cm_pick, cm_delete, cm_wait;
 static uint8_t cm_heard_cc, cm_heard_ch;
+#if FELUCCA_UNIFIED_DRUMS
+static void ud_cm_receive(uint32_t ch,uint32_t cc,uint32_t value);
+#endif
 #define ML_E0 120u
 typedef char ml_ids_fit[P_E0 < ML_E0 && P_COUNT - P_E0 <= 256u - ML_E0 && NTRK <= 8 ? 1 : -1];
 static uint8_t ml_table[3u * ML_N];          /* runtime mirror: first ten migrate from PER5, rest from PER6 */

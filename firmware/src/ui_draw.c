@@ -2496,6 +2496,9 @@ static void lz_frame_end(void)
     ui.force = 0;
 }
 #include "unified_ui.c"
+#if FELUCCA_UNIFIED_DRUMS
+static void draw_cc_macros(void);
+#endif
 static void ui_draw_page(uint32_t counting);
 static void ui_draw(void)
 {
@@ -2525,6 +2528,7 @@ static void ui_draw(void)
     }
 #if FELUCCA_UNIFIED_DRUMS
     if(ui.menu){draw_menu();ui.force=0;scr_shown();return;}
+    if(cm_ui_open){if(ui.force||ud_ui_dirty){ud_ui_dirty=0;draw_cc_macros();}scr_shown();return;}
     if(ud_ui_active){ud_ui_draw();scr_shown();return;}
 #endif
     ui_draw_page(counting);
@@ -2583,12 +2587,18 @@ static void draw_cc_macro_cell(uint32_t i, uint32_t row, uint32_t col)
         case 0u: fmt_int(b, r[0]); break;
         case 1u: fmt_int(b, (r[1] & 15u) + 1u); break;
         case 2u:
+ #if FELUCCA_UNIFIED_DRUMS
+            if((engine&7)==6){value=ud_cm_label(engine,id);break;}
+            b[0]='T';b[1]='1'+ti;b[2]=':';b[3]='P';fmt_int(b+4,((engine>>3)&15)+1);
+            str_cpy(b+str_len(b),engine&128?"B":"A",2);break;
+ #else
             b[0] = 'T'; b[1] = (char)('1' + ti); b[2] = ':'; b[3] = 0;
             if (ti < NTRK && id < P_COUNT && engine < NENGINES) {
                 const char *label = param_desc_of(engine, id)->label;
                 str_cpy(b + 3, label ? label : "?", 7);
             } else str_cpy(b + 3, "?", 7);
             break;
+ #endif
         case 3u: value = r[4] & CM_TGL ? "TGL" : "RNG"; break;
         case 4u:
             fmt_int(b, r[5]);
@@ -2598,7 +2608,11 @@ static void draw_cc_macro_cell(uint32_t i, uint32_t row, uint32_t col)
         case 5u: value = r[4] & CM_REV ? "Y" : "N"; break;
         default:
             value = !(r[4] & CM_ON) ? "N" :
+ #if FELUCCA_UNIFIED_DRUMS
+                !ud_cm_compatible(r)?"S":"Y";
+ #else
                 ti < NTRK && eng_idx(trk[ti].eng_req) != engine ? "S" : "Y";
+ #endif
             break;
         }
         cv_text(0, CAP_IN(S, 20), &AF_S, value, ink);
@@ -2642,6 +2656,9 @@ static void draw_cc_macros(void)
     cv_text(6, CAP_IN(M, 24), &AF_M, "MIDI CC MACROS", T_TEXT);
     if (cm_delete) cv_text(6, 30 + CAP_IN(S, 10), &AF_S, "DELETE? OCT+ YES  OCT- NO", T_ACCENT);
     else if (cm_wait == 1u) cv_text(6, 30 + CAP_IN(S, 10), &AF_S, "SEND CC FROM CONTROLLER", T_ACCENT);
+ #if FELUCCA_UNIFIED_DRUMS
+    else if(cm_count){char b[40];str_cpy(b,"DEST: ",sizeof b);str_cpy(b+6,ud_cm_label(cm_rows[cm_pick][2],cm_rows[cm_pick][3]),sizeof b-6);cv_text(6,30+CAP_IN(S,10),&AF_S,b,T_ACCENT);}
+ #endif
     else cv_text(6, 30 + CAP_IN(S, 10), &AF_S, "SELECT ROW / ALGO ON-OFF", T_ACCENT);
     cv_blit(0, 0);
     cv_begin(240, 16, T_BG);

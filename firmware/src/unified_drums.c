@@ -6,6 +6,7 @@
  */
 #if FELUCCA_UNIFIED_DRUMS
 static volatile uint8_t ud_preview_rx[16]; /* UI-only incoming channel activity */
+static uint8_t ud_live_muted;
 static uint8_t udl_io,ud_layout_ready; /* 1=bank commit, 2=layout initialization */
 static int ud_layout_boot(void);
 static int ud_range(uint32_t off,uint32_t n,uint32_t lo,uint32_t hi)
@@ -275,7 +276,7 @@ static uint32_t ud_trigger_pad(ud_machine_t *d,uint32_t track,uint32_t p,uint32_
 }
 static uint32_t ud_hit_track_pad(ud_machine_t *d,uint32_t track,uint32_t p,uint32_t velocity)
 {
-    if(track>=UD_TRACKS||p>=UD_PADS||!velocity||velocity>127)return 0;
+    if(ud_live_muted||track>=UD_TRACKS||p>=UD_PADS||!velocity||velocity>127)return 0;
     const ud_pad_t *pad=&ud_track_kit(d,track)->pad[p];
     if(!ud_pad_accepts(pad,velocity))return 0;
     if(pad->choke)ud_choke(d,track,1u<<pad->choke);
@@ -286,7 +287,7 @@ static uint32_t ud_hit_pad(ud_machine_t *d,uint32_t p,uint32_t velocity)
 static uint32_t ud_hit_from(ud_machine_t *d,uint32_t note,uint32_t velocity,uint32_t source,uint32_t channel)
 {
     uint32_t n=0;
-    if(!velocity||velocity>127||note>127||channel>15)return 0;
+    if(ud_live_muted||!velocity||velocity>127||note>127||channel>15)return 0;
     for(uint32_t t=0;t<(d->multi?UD_TRACKS:1u);++t){
         if(d->multi&&d->tracks[t].rx&&d->tracks[t].rx!=channel+1)continue;
         uint32_t match=0,groups=0;

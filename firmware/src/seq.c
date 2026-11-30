@@ -2494,8 +2494,8 @@ static void events_block(uint32_t n)
         if(st==0xB0u&&(d1==120u||d1==123u)){
             ud_release_source(&ud_device,source,ch);continue;
         }
-        /* Do not change legacy projects/macros with non-clock MIDI until
-         * new kit and control mapping exist. */
+        if(st==0xB0u){ud_cm_receive(ch,d1,d2);continue;}
+        /* Do not route unified MIDI into legacy melodic tracks. */
         if(status<0xF8u)continue;
 #endif
 #if MIDI_BLE_INPUT

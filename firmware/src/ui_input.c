@@ -2152,6 +2152,99 @@ static void ui_input(void)
     scale_link();                                       /* (JIANT 0.4) one scale for every melodic track (after the
                                                          * frame's edits) */
 }
+#if FELUCCA_UNIFIED_DRUMS
+static int udl_project_recall(uint32_t project,uint32_t section);
+static int ud_cm_input(uint32_t *edges,uint32_t sections){
+    uint32_t pressed=*edges;int32_t s;
+    static uint32_t rec_started;static uint8_t rec_long;
+    uint32_t rb=1u<<panel.btn[B_REC],held=fm1_in.buttons&rb;
+    if(pressed&rb){rec_started=fm1_ms|1u;rec_long=0;}
+    if(held&&rec_started&&!rec_long&&fm1_ms-(rec_started&~1u)>=700u){
+        rec_long=1;live_recall_on^=1;cm_ui_open=cm_wait=cm_delete=0;
+        ui.force=1;ud_ui_dirty=1;
+    }
+    if(!held&&rec_started){
+        if(!rec_long&&!live_recall_on){
+            if(cm_wait==2)cm_wait=0;
+            cm_ui_open^=1;cm_delete=0;
+            if(!cm_ui_open&&cm_wait==1)cm_wait=0;
+            ui.force=1;ud_ui_dirty=1;
+        }
+        rec_started=0;rec_long=0;
+    }
+    if(live_recall_on){
+        static const uint8_t key[]={B_FX,B_SCL,B_ENV,B_LFO};
+        for(uint32_t i=0;i<4;++i)if(pressed&(1u<<panel.btn[key[i]])){
+            int rc=udl_project_recall(ud_ui_project,i);
+            if(rc==3){uint32_t f=irq_save();ud_panic(&ud_device);ud_live_muted=1;irq_restore(f);}
+            if(!rc){ud_ui_section=i;ud_live_muted=0;}
+            pressed&=~(1u<<panel.btn[key[i]]);ui.force=1;ud_ui_dirty=1;
+        }
+    }
+    if(pressed&sections){cm_ui_open=0;cm_delete=0;if(cm_wait==1)cm_wait=0;ui.force=1;ud_ui_dirty=1;}
+    *edges=pressed&~rb;
+    if (cm_ui_open && !ui.menu) {
+        uint32_t up = (pressed & (1u << panel.btn[B_OCTUP])) != 0u;
+        uint32_t down = (pressed & (1u << panel.btn[B_OCTDN])) != 0u;
+        if (cm_pick >= cm_count) cm_pick = cm_count ? cm_count - 1u : 0u;
+        if (cm_delete) {
+            if (up && cm_count) {
+                fm1_irq_off();
+                for (uint32_t i = cm_pick; i + 1u < cm_count; i++)
+                    for (uint32_t j = 0; j < CM_ROW_SIZE; j++) cm_rows[i][j] = cm_rows[i + 1u][j];
+                cm_count--;
+                for (uint32_t j = 0; j < CM_ROW_SIZE; j++) cm_rows[cm_count][j] = 0;
+                fm1_irq_on();
+                cm_delete = 0u;
+                ui.force = 1u;
+            } else if (down) { cm_delete = 0u; ui.force = 1u; }
+        } else if (cm_wait == 1u) {
+            if (down) { cm_wait = 0u; ui.force = 1u; }
+        } else if (down && cm_count) {
+            cm_delete = 1u;
+            ui.force = 1u;
+        } else if (up) {
+            if (cm_count < CM_N) { cm_wait = 1u; ui.force = 1u; }
+            else ui_message("32 MACROS FULL");
+        }
+        if (ud_cm_settle) {
+            int32_t moved = panel_enc(EN_ALGO);
+            for (uint32_t j = 0; j < 4u; j++) moved |= panel_enc(EN_K1 + j);
+            if (moved) ud_cm_settle_ms = fm1_ms;
+            if (fm1_ms - ud_cm_settle_ms >= 160u) ud_cm_settle = 0u;
+            panel_enc(EN_SELECT);
+            panel_enc(EN_PRESET);
+            return 1;
+        }
+        if ((s = panel_enc(EN_SELECT)) != 0 && !cm_delete && cm_wait != 1u && cm_count) {
+            cm_pick = (uint8_t)clamp((int32_t)cm_pick + (s > 0 ? 1 : -1), 0, (int32_t)cm_count - 1);
+            ui.force = 1u;
+        }
+        if (cm_count && !cm_delete && cm_wait != 1u) {
+            uint8_t *r = cm_rows[cm_pick];
+            int32_t a = panel_enc(EN_ALGO), k1 = panel_enc(EN_K1);
+            int32_t k2 = panel_enc(EN_K2), k3 = panel_enc(EN_K3), k4 = panel_enc(EN_K4);
+            if (a || k1 || k2 || k3 || k4) {
+                fm1_irq_off();
+                if (a) r[4] = (uint8_t)((r[4] & ~CM_ON) | (a > 0 ? CM_ON : 0u));
+                if (k1) r[4] = (uint8_t)((r[4] & ~CM_TGL) | (k1 > 0 ? CM_TGL : 0u));
+                if (k2) r[5] = (uint8_t)clamp((int32_t)r[5] + accel(EN_K2, k2, 127), 0, 127);
+                if (k3) r[6] = (uint8_t)clamp((int32_t)r[6] + accel(EN_K3, k3, 127), 0, 127);
+                if (k4) r[4] = (uint8_t)((r[4] & ~CM_REV) | (k4 > 0 ? CM_REV : 0u));
+                fm1_irq_on();
+                ui.force = 1u;
+            }
+        } else {
+            panel_enc(EN_ALGO);
+            for (uint32_t j = 0; j < 4u; j++) panel_enc(EN_K1 + j);
+        }
+        panel_enc(EN_PRESET);
+        return 1;
+    }
+
+    return held||!!(pressed&rb);
+}
+#endif
 static void ui_input_frame(void)
 {
     uint32_t pressed = fm1_input_edges(0), notes = fm1_input_note_edges(), now = fm1_ticks(), id, b, k;
@@ -2167,6 +2260,7 @@ static void ui_input_frame(void)
         uint32_t home_edge=pressed&(1u<<panel.btn[B_HOME]);
         uint32_t sections=(1u<<panel.btn[B_SCL])|(1u<<panel.btn[B_GLO])|(1u<<panel.btn[B_EDIT])|(1u<<panel.btn[B_ENV])|(1u<<panel.btn[B_LFO])|(1u<<panel.btn[B_FX])|(1u<<panel.btn[B_SAVE]);
         if(home_edge){
+            cm_ui_open=cm_wait=cm_delete=0;
             if(ui.menu){
                 menu_close();usb_serial_apply();ud_ui_dirty=1;
             }else{
@@ -2188,6 +2282,7 @@ static void ui_input_frame(void)
             }
         }
         usb_serial_apply(); /* deferred editor changes also apply in unified UI */
+        if(ud_cm_input(&pressed,sections))return;
         if(ud_ui_input(pressed))return;
     }
 #endif
