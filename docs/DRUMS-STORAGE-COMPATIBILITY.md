@@ -27,3 +27,5 @@ UDK4/UDK5 add retrigger, V>S and layer LFO using spare bits in the same kit reco
 UDK6 adds layer bank membership while retaining the exact existing wire and flash geometry; older encodings remain readable. Runtime bank mode starts neutral/off after boot.
 
 UDK7 adds HUMANIZE and ALTERNATE in the same portable kit size and flash geometry. Existing UDK1–6 kits decode with neutral new settings. Humanize and alternate settings persist, but the alternating hit counter resets on kit/project recall.
+
+Project sections now support one to four assigned kits without changing record sizes or bank layout. Reference byte 255 denotes an omitted track; on recall it is silent and unassigned. Existing four-track records remain valid. Assigned edited kits still require explicit kit saving. Zero-reference sections are rejected.

@@ -74,11 +74,11 @@ REC 長押しで Live Recall。FX/SEL/ENV/LFO が選択中プロジェクトの 
 
 ## 7. キット、プロジェクト、Web Library
 
-32 USER（001–032）、32 LIBRARY（033–064）、8プロジェクト各 A–D。キットには16パッド×2レイヤーの設定を保存。セクションは4キットのスロットを参照し、ミキサー、FX、マクロを別途保存。共有キットの変更は参照する全セクションに反映されます。
+32 USER（001–032）、32 LIBRARY（033–064）、8プロジェクト各 A–D。キットには16パッド×2レイヤーの設定を保存。セクションは1〜4キットのスロットを参照し、ミキサー、FX、マクロを別途保存。共有キットの変更は参照する全セクションに反映されます。
 
 SAVE → USER：ALGORITHM トラック、PRESET/K1 スロット、K2 LOAD、K3 ERASE、K4 SAVE、OCT+ 確定。上書き確認と命名に従い、SELECT/ALGORITHM カーソル、PRESET/K 文字、OCT+ 確定、OCT− 取消。SAVE → PRESETS で両バンク選択、K3 LOAD、OCT+。パネルからは編集済みキットを USER に保存。
 
-SAVE → PROJECTS でプロジェクト/セクション、SECTIONS で A–D。K3 LOAD、K4 SAVE、OCT+。編集済みキットは先に USER に保存。未割当や未保存のキットがあるとセクション保存不可。TOOLS は現在状態保存/復元、画面の指示に従います。
+SAVE → PROJECTS でプロジェクト/セクション、SECTIONS で A–D。K3 LOAD、K4 SAVE、OCT+。使用するキットは先に USER に保存。未割当トラックは呼び出し時に無音となります。割当済みキットの変更はセクション保存前に保存してください。TOOLS は現在状態の保存/復元。HOME → CONTROLS → RESTORE LAST（初期値 ON）は起動時に SAVE ALL で保存した最後のスナップショットを復元します。OFF は初期状態で起動し、LOAD ALL は引き続き利用できます。画面はスリープしません。
 
 DRUMS 専用 Web Library プロトコルはキット、セクション、現在状態の検証付き書込みと参照保護に対応。最終ブラウザー管理ツールとファクトリーコレクションは未公開。旧 MASHINA の96 LIBRARY 管理ツールと Web Editor は非互換。USB はデータ転送、Bluetooth は演奏用。更新前にバックアップしてください。現在状態には Bluetooth ペアリングや全システム設定は含まれません。
 

@@ -74,11 +74,11 @@ Mantené REC para Live Recall: FX, SEL, ENV, LFO recuperan A, B, C, D del proyec
 
 ## 7. Kits, proyectos y Web Library
 
-32 USER (001–032), 32 LIBRARY (033–064), ocho proyectos A–D. Kit: 16 pads × dos capas con todos sus parámetros. Una sección referencia cuatro kits guardados y conserva mezcla, efectos y macros. Reemplazar un kit compartido cambia todas sus secciones.
+32 USER (001–032), 32 LIBRARY (033–064), ocho proyectos A–D. Kit: 16 pads × dos capas con todos sus parámetros. Una sección referencia de uno a cuatro kits guardados y conserva mezcla, efectos y macros. Reemplazar un kit compartido cambia todas sus secciones.
 
 SAVE → USER: ALGORITHM pista, PRESET/K1 posición, K2 LOAD, K3 ERASE, K4 SAVE; OCT+ confirma. Seguí confirmación y nombre: SELECT/ALGORITHM cursor, PRESET/K carácter, OCT+ acepta, OCT− cancela. SAVE → PRESETS recorre ambos bancos; K3 LOAD y OCT+. Los kits editados se guardan en USER desde el panel.
 
-SAVE → PROJECTS elige proyecto/sección; SECTIONS elige A–D. K3 LOAD, K4 SAVE y OCT+. Guardá primero cada kit editado en USER; un kit sin asignar o modificado impide guardar sección. TOOLS guarda/restaura estado actual siguiendo la pantalla.
+SAVE → PROJECTS elige proyecto/sección; SECTIONS elige A–D. K3 LOAD, K4 SAVE y OCT+. Guardá primero cada kit que quieras incluir en USER. Las pistas sin asignar quedan en silencio al cargar; guardá los cambios de los kits asignados antes de guardar la sección. TOOLS guarda/restaura el estado actual. HOME → CONTROLS → RESTORE LAST (ON por defecto) carga al arrancar la última instantánea guardada con SAVE ALL. OFF arranca con los valores iniciales; LOAD ALL sigue disponible. La pantalla no se suspende.
 
 El protocolo Web Library de DRUMS permite kits, secciones y estado actual con verificación y protección de referencias. El gestor final y la colección de fábrica aún no están publicados. No uses el gestor MASHINA de 96 LIBRARY ni su Web Editor: son incompatibles. USB sirve para transferencias; Bluetooth para tocar. Hacé copia antes de cambiar firmware. Una captura de estado no incluye emparejamientos Bluetooth ni todos los ajustes de sistema.
 
