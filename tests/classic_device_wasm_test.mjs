@@ -177,7 +177,7 @@ for(let t=1;t<6;t++){
 }
 console.log('PASS: all six global distortion types change actual audio');
 
- // ENV: same card renderer, shared selection header, two pages, no LFO alias.
+ // ENV: same card renderer, shared selection header, three pages, no LFO alias.
 e=await boot();run(900);button(2);
 assert.equal(e.web_ud_ui_state(0),1);
 e.web_enc(2,1);run(20);assert.equal(e.web_ud_ui_state(3),1);
@@ -207,11 +207,17 @@ e.web_enc(0,1);run(20);assert.equal(e.web_ud_ui_state(0),2);
 assert.deepEqual(screen().slice(0,240*64),header);
 editEnv(velFields);
 button(3);assert.equal(e.web_ud_ui_state(0),2);
+button(2);assert.equal(e.web_ud_ui_state(0),7);
+assert.deepEqual(screen().slice(0,240*64),header);
+editEnv([46,47,48,45]);
+for(const f of [45,46,47])assert.equal(e.web_ud_track_get(0,1,0,f),e.web_ud_track_get(0,1,1,f));
+assert.notEqual(e.web_ud_track_get(0,1,0,48),e.web_ud_track_get(0,1,1,48));
 button(2);assert.equal(e.web_ud_ui_state(0),1);
-button(2);assert.equal(e.web_ud_ui_state(0),2);
+e.web_enc(0,2);run(20);assert.equal(e.web_ud_ui_state(0),7);
+e.web_enc(0,-1);run(20);assert.equal(e.web_ud_ui_state(0),2);
 button(1);button(2);assert.equal(e.web_ud_ui_state(0),1);
 assert.equal(e.web_ud_ui_state(3),1);assert.equal(e.web_ud_ui_state(4),1);
-console.log('PASS: ENV two pages, all eight controls, matrix colours, persistent selection and unassigned LFO');
+console.log('PASS: ENV three pages, all twelve controls, matrix colours, persistent selection and unassigned LFO');
 
  // Shared pad matrix, compact cards and encoder roles on SEL, ENV and PAD FX.
 e=await boot();run(900);for(let p=0;p<16;p++)e.web_ud_track_set(0,p,1,1,1);button(1);
