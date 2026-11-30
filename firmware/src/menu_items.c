@@ -42,15 +42,27 @@ static const char *const MI_NAME[MI_COUNT] = {"COLOR", "SKIN", "SCOPE", "STYLE",
  * but are not displayed. Empty cells use MI_NONE and are already handled by UI. */
 enum { MTAB_SCREEN, MTAB_AUDIO, MTAB_MIDI, MTAB_USB, MTAB_SYSTEM, MTAB_COUNT };
 static const char *const MTAB_NAME[MTAB_COUNT] = {"SCREEN", "AUDIO", "MIDI", "USB", "SYSTEM"};
+#if FELUCCA_UNIFIED_DRUMS
+#define MP_COUNT 5u
+#else
 #define MP_COUNT 6u
+#endif
 typedef struct { char name[9]; uint8_t tab, row[4]; } menu_page_t;
 static const menu_page_t MPAGE[MP_COUNT] = {   /* (a page opens on its first setting: a value, never an action) */
+#if FELUCCA_UNIFIED_DRUMS
+    {"SCREEN", MTAB_SCREEN, {MI_SCROFF, MI_LEDS, MI_NONE, MI_NONE}},
+    {"AUDIO", MTAB_AUDIO, {MI_LOWCUT, MI_LOAD, MI_NONE, MI_NONE}},
+    {"USB", MTAB_USB, {MI_SERIAL, MI_USB, MI_NONE, MI_NONE}},
+    {"CONTROLS", MTAB_SYSTEM, {MI_HOLD, MI_ACCEL, MI_NONE, MI_PANEL}},
+    {"SYSTEM", MTAB_SYSTEM, {MI_CPU, MI_CLOCK, MI_NONE, MI_ABOUT}},
+#else
     {"SCREEN", MTAB_SCREEN, {MI_SCOPE, MI_SCROFF, MI_LEDS, MI_SCLLED}},
     {"AUDIO", MTAB_AUDIO, {MI_LOWCUT, MI_TRACKS, MI_LOAD, MI_BPMLOCK}},
     {"MIDI", MTAB_MIDI, {MI_MIDIOUT, MI_LEARN, MI_LCLEAR, MI_NONE}},
     {"USB", MTAB_USB, {MI_SERIAL, MI_USB, MI_NONE, MI_NONE}},
     {"CONTROLS", MTAB_SYSTEM, {MI_HOLD, MI_ACCEL, MI_LATCH, MI_PANEL}},
     {"SYSTEM", MTAB_SYSTEM, {MI_RESTORE, MI_CPU, MI_CLOCK, MI_ABOUT}},   /* (RESTORE LAST, CPU CORES, CPU CLOCK: at power-on) */
+#endif
 };
 static uint32_t menu_page_of(uint32_t row)             /* the page a row is on */
 {
@@ -146,6 +158,9 @@ static void usb_serial_apply(void)
     if (menu_serial_at && fm1_ms - menu_serial_at < 200u)
         return;
     menu_serial_at = 0;
+#if FELUCCA_UNIFIED_DRUMS
+    if(usb_out){usb_out=0;ui_prefs|=PREF_SERIAL_OFF;}
+#endif
 #if FELUCCA_CDC
     usb_cdc_switch(FELUCCA_CDC_DEFAULT && !(ui_prefs & PREF_SERIAL_OFF) && !usb_out);   /* (a FELUCCA_CDC_DEFAULT=0 build: off) */
 #endif
@@ -168,7 +183,7 @@ static const menu_flag_t *menu_flag(uint32_t row)
 static uint32_t menu_n(uint32_t row)
 {
     return row == MI_STYLE ? 1u : (row >= MI_T1_RX && row <= MI_T6_RX) ? 16u : row == MI_COLOR ? UI_JIANT_INDEX + 1u : row == MI_SKIN ? 1u : row == MI_LOWCUT || (row >= MI_CLICK && row <= MI_COUNTIN) || row == MI_LOAD ? 3u :
-           row == MI_HOLD || row == MI_MIDIOUT ? 4u : row == MI_USB ? 6u : row == MI_SERIAL ? 5u : row == MI_LEDS ? LEDS_COUNT : row == MI_SCROFF ? NELEM(SCROFF_N) : 2u;
+           row == MI_HOLD || row == MI_MIDIOUT ? 4u : row == MI_USB ? 6u : row == MI_SERIAL ? (FELUCCA_UNIFIED_DRUMS?2u:5u) : row == MI_LEDS ? LEDS_COUNT : row == MI_SCROFF ? NELEM(SCROFF_N) : 2u;
 }
 static uint32_t menu_get(uint32_t row)
 {
@@ -185,7 +200,7 @@ static uint32_t menu_get(uint32_t row)
     case MI_STYLE: return ST_FLAT;
     case MI_LOWCUT: return settings.lowcut % 3u;
     case MI_USB: return (ui_prefs & PREF_USB_FIXED) ? 1u + usb_lvl % 5u : 0u;
-    case MI_SERIAL: return usb_out == 3u ? 4u : usb_out == 2u ? 3u : usb_out ? 2u : (ui_prefs & PREF_SERIAL_OFF) ? 1u : 0u;
+    case MI_SERIAL: return FELUCCA_UNIFIED_DRUMS ? (!!usb_out||!!(ui_prefs & PREF_SERIAL_OFF)) : usb_out == 3u ? 4u : usb_out == 2u ? 3u : usb_out ? 2u : (ui_prefs & PREF_SERIAL_OFF) ? 1u : 0u;
     case MI_HOLD: return settings_hold % 4u;
     case MI_SCROFF: return scr_get();
     case MI_CLICK: case MI_CLKLVL: case MI_COUNTIN: return rp_get(row - MI_CLICK);

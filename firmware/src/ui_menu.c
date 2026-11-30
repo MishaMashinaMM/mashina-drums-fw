@@ -12,11 +12,15 @@
  * Version 3, correction L (qrcode); 29x29 modules at 2px, with a 4-module
  * quiet zone. One uint32_t per row, leftmost module in bit 0. */
 static const uint32_t ABOUT_QR[29] = {
+#if FELUCCA_UNIFIED_DRUMS
+    0x1FCE967Fu, 0x1052B941u, 0x174F475Du, 0x175CDE5Du, 0x1745C95Du, 0x1049E341u, 0x1FD5557Fu, 0x00069300u, 0x0DCBFCCBu, 0x1251140Bu, 0x0F2967FEu, 0x0D0D31A1u, 0x1A7BB949u, 0x0033253Au, 0x1FD66E4Eu, 0x0A77A111u, 0x08928570u, 0x12F5F810u, 0x19A64255u, 0x19B6DCB4u, 0x05F9B6DDu, 0x1D199300u, 0x0955237Fu, 0x1F10B241u, 0x11F3265Du, 0x07D8135Du, 0x171F585Du, 0x093F2741u, 0x0BF2877Fu,
+#else
     0x1FC4397Fu, 0x10513741u, 0x1757BC5Du, 0x1756645Du, 0x17464F5Du, 0x10510941u,
     0x1FD5557Fu, 335104u, 0x19F31767u, 0x18FBA79Du, 0x17CAE957u, 0x0335DA38u,
     0x10D10AECu, 0x18D0B98Au, 0x11EE9C5Fu, 0x00DD1E87u, 0x10711BDCu, 0x1CCD190Cu,
     0x130CECCBu, 0x01555318u, 0x0BF1566Fu, 0x17132B00u, 0x1156AE7Fu, 0x01184141u,
     0x1BF98A5Du, 0x1F3B885Du, 0x1927895Du, 0x03959341u, 0x1311117Fu,
+#endif
 };
 
 static void draw_about_qr(int32_t x, int32_t y)
@@ -239,8 +243,8 @@ static int32_t menu_document(int32_t y, int draw)
             n++;
         }
         ver[n] = 0;                                   /* match the boot-screen release number */
-        cv_text(6, y + 2, &AF_M, "MASHINA", T_VALUE);
-        cv_text(6, y + 38, &AF_S, "FM1 PERFORMANCE FW", T_TEXT);
+        cv_text(6, y + 2, &AF_M, FELUCCA_UNIFIED_DRUMS?"MASHINA DRUMS":"MASHINA", T_VALUE);
+        cv_text(6, y + 38, &AF_S, FELUCCA_UNIFIED_DRUMS?"FM1 DRUM PERFORMANCE":"FM1 PERFORMANCE FW", T_TEXT);
         cv_text(6, y + 58, &AF_M, ver, T_THEME);
         cv_text_r(232, y + 61, &AF_S, __DATE__, T_MID, T_BG);
         cv_text(6, y + 82, &AF_S, "Misha Mashina", T_TEXT);
@@ -248,11 +252,26 @@ static int32_t menu_document(int32_t y, int draw)
         cv_text(6, y + 118, &AF_S, "GPL-3.0-only / no warranty", T_TEXT);
         cv_text(6, y + 138, &AF_S, "github.com", T_MID);
         cv_text(6, y + 156, &AF_S, "/MishaMashinaMM", T_MID);
-        cv_text(6, y + 174, &AF_S, "/mashina-fm1-fw", T_MID);
+        cv_text(6, y + 174, &AF_S, FELUCCA_UNIFIED_DRUMS?"/mashina-drums-fw":"/mashina-fm1-fw", T_MID);
         draw_about_qr(158, y + 122);
     }
     /* Introduce MASHINA as a playable MIDI sound module, not a drum sequencer.
      * Short paragraphs wrap safely in the 240px scrollable ABOUT document. */
+#if FELUCCA_UNIFIED_DRUMS
+    y = menu_text("MASHINA DRUMS", y + 216, T_THEME, draw);
+    y = menu_text("Dedicated fingerdrumming and live percussion firmware for M-VAVE FM1.", y, T_TEXT, draw);
+    y = menu_text("Four independent tracks, 16 pads per kit, two editable layers per pad. USB, TRS and two Bluetooth MIDI controllers.", y, T_TEXT, draw);
+    y = menu_text("SOUND + PERFORMANCE", y + 12, T_THEME, draw);
+#if UD_CLASSIC
+    y = menu_text("Six drum engines: DRUM-X, DRUM-LAB, DRUM-AC, DRUM-IND, DRUM-808 and DRUM-909.", y, T_TEXT, draw);
+#endif
+    y = menu_text("Per-layer synthesis, velocity, pan, pitch, timing offsets and effects. 32 USER and 32 LIBRARY kits; eight projects with sections A-D.", y, T_TEXT, draw);
+    y = menu_text("PROJECT + SOURCE", y + 12, T_THEME, draw);
+    y = menu_text("github.com/MishaMashinaMM/mashina-drums-fw", y, T_MID, draw);
+#if UD_CLASSIC
+    y = menu_text("Classic drum DSP adapted from X0X by Charles Vestal, 8W8/sc808 and 9W9/ER-99. Original licenses and attribution retained in source.", y, T_TEXT, draw);
+#endif
+#else
     y = menu_text("MASHINA - LIVE PERFORMANCE", y + 216, T_THEME, draw);
     y = menu_text("Performance-focused firmware that turns the M-VAVE FM1 into a flexible, multitrack sound module for external MIDI controllers.", y, T_TEXT, draw);
     y = menu_text("MIDI CONTROL", y + 12, T_THEME, draw);
@@ -265,7 +284,8 @@ static int32_t menu_document(int32_t y, int draw)
     y = menu_text("The song sequencer is disabled. The streamlined orange, gray and white interface has no animations.", y, T_TEXT, draw);
     y = menu_text("PROJECT + SOURCE", y + 12, T_THEME, draw);
     y = menu_text("Firmware, emulator, installer and documentation:", y, T_TEXT, draw);
-    y = menu_text("github.com/MishaMashinaMM/mashina-fm1-fw", y, T_MID, draw);
+    y = menu_text(FELUCCA_UNIFIED_DRUMS?"github.com/MishaMashinaMM/mashina-drums-fw":"github.com/MishaMashinaMM/mashina-fm1-fw", y, T_MID, draw);
+#endif
     y -= 216;
     {   /* (0.6.17) the audio's load since power-on (voice.c load_diag): to tell what happened when it clicked */
         char b[40], n[12];
@@ -316,7 +336,7 @@ static int32_t menu_document(int32_t y, int draw)
     y = menu_text("Fonts and icons: their licences travel with the source and the release files.", y, T_TEXT, draw);
     y = menu_text("NO WARRANTY", y, T_TEXT, draw);
     y = menu_text("Full notices in source:", y + 8, T_TEXT, draw);
-    y = menu_text("github.com/MishaMashinaMM/mashina-fm1-fw", y, T_MID, draw);
+    y = menu_text(FELUCCA_UNIFIED_DRUMS?"github.com/MishaMashinaMM/mashina-drums-fw":"github.com/MishaMashinaMM/mashina-fm1-fw", y, T_MID, draw);
     return y + 4;
 }
 static int32_t menu_scroll_max(void)
@@ -578,7 +598,11 @@ static void menu_close(void)
     settings_save();                                   /* palette / panel table, if changed */
     ui.menu = 0;
     ui.force = 1;
+ #if FELUCCA_UNIFIED_DRUMS
+    ui.home=0;ud_ui_edit_signature=~0u;ud_ui_dirty=1;
+ #else
     go_home();
+ #endif
 }
 
 /* (0.9.18) SELECT: the next / previous page (no wrap), its first setting; ALGORITHM: the track on MIDI, else the next / previous tab's first
@@ -615,10 +639,21 @@ static void menu_input(uint32_t oct)                  /* oct: ui_input.c oct_tap
     if ((s = panel_enc(EN_SELECT)) != 0)                /* SELECT: the pages, one a detent */
         menu_page_go((uint32_t)clamp((int32_t)menu_page() + s, 0, MP_COUNT - 1));
     if ((s = panel_enc(EN_ALGO)) != 0) {
+#if FELUCCA_UNIFIED_DRUMS
+        int32_t t=(int32_t)menu_tab(),dir=s>0?1:-1;
+        for(int32_t j=0;j<(s>0?s:-s);++j){
+            int32_t next=t+dir;
+            while(next>=0&&next<(int32_t)MTAB_COUNT&&!mtab_pages(next))next+=dir;
+            if(next<0||next>=(int32_t)MTAB_COUNT)break;
+            t=next;
+        }
+        menu_page_go(mtab_page(t));
+#else
         if (menu_tab() == MTAB_MIDI)                  /* edit all six, including sleeping tracks */
             track_select((uint32_t)clamp((int32_t)song.sel + s, 0, NTRK - 1));
         else
             menu_page_go(mtab_page((uint32_t)clamp((int32_t)menu_tab() + s, 0, MTAB_COUNT - 1)));
+#endif
     }
     for (k = 0; k < 4u; k++) {                         /* KNOB n: the page's setting n */
         uint32_t r = MPAGE[menu_page()].row[k];

@@ -65,3 +65,29 @@ e.web_ud_device_store(1);run(200);assert.equal(e.web_ud_device_store_status(),2)
 const flash=new Uint8Array(e.memory.buffer,e.web_nor(),e.web_nor_size()).slice();
 e=await boot(flash);check();assert.equal(e.web_ud_project_recall(0,0),0);check();
 console.log('PASS: all classic patch bytes survive kit slots, section recall, full performance and reboot');
+
+// Independent UI fixture: HOME and SEL use actual panel events.
+e=await boot();run(900);
+const button=n=>{e.web_buttons(1<<n);run(20);e.web_buttons(0);run(20);};
+const screen=()=>new Uint16Array(e.memory.buffer,e.web_screen(),240*240).slice();
+
+ // HOME and SEL are distinct physical controls, with no long-press secondary action.
+const oldPage=e.web_ud_ui_state(0);
+button(6);assert.equal(e.web_ud_ui_state(1),1);
+const hp=e.web_ud_ui_state(2);const hs=screen();
+e.web_enc(0,1);run(20);assert.equal(e.web_ud_ui_state(2),Math.min(hp+1,4));assert.notDeepEqual(screen(),hs);
+e.web_buttons(1<<6);run(400);assert.equal(e.web_ud_ui_state(1),0);
+e.web_buttons(0);run(20);assert.equal(e.web_ud_ui_state(0),oldPage);
+e.web_buttons(1<<6);run(400);assert.equal(e.web_ud_ui_state(1),1);
+e.web_buttons(0);run(20);assert.equal(e.web_ud_ui_state(1),1);
+e.web_enc(0,10);run(20);assert.equal(e.web_ud_ui_state(2),4);
+e.web_enc(6,1);run(20);button(13);assert.equal(e.web_ud_ui_state(1),2);
+button(12);assert.equal(e.web_ud_ui_state(1),1);
+button(1);assert.equal(e.web_ud_ui_state(1),0);assert.equal(e.web_ud_ui_state(0),0);
+const pt=e.web_ud_glo_state(1,0,0),pp=e.web_ud_ui_state(3),pl=e.web_ud_ui_state(4);
+const note0=e.web_ud_track_get(pt,pp,pl,0);
+e.web_enc(3,1);run(20);assert.equal(e.web_ud_track_get(pt,pp,pl,0),Math.min(127,note0+1));
+e.web_enc(3,-1);run(20);
+e.web_enc(5,100);run(20);assert.equal(e.web_ud_track_get(pt,pp,pl,2),22);
+e.web_enc(6,15);run(20);assert.equal(e.web_ud_track_get(pt,pp,pl,3),15);
+console.log('PASS: HOME menu press/hold, About navigation, SEL four original grid controls');

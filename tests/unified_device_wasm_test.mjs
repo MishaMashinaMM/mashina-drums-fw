@@ -66,9 +66,9 @@ const screen=()=>new Uint16Array(e.memory.buffer,e.web_screen(),240*240).slice()
 let last=screen();
 for(let page=2;page<=6;page++){e.web_enc(0,1);run(20);assert.equal(e.web_ud_glo_state(0,0,0),page);assert.notDeepEqual(screen(),last);last=screen();}
 e.web_enc(0,-6);run(20);e.web_enc(1,-3);run(20);e.web_enc(0,6);run(20);
-button(6); // HOME / PAD MAP
+button(1); // SEL / PAD MAP
 button(5);assert.equal(e.web_ud_glo_state(0,0,0),6,'GLO remembers page');
-button(6); // HOME / PAD MAP
+button(1); // SEL / PAD MAP
 console.log('PASS: seven GLO preview pages, four track selectors and sixteen-pad bank editing');
 e.web_enc(0,2);run(20); // SELECT pad 3
 e.web_enc(1,1);run(20); // ALGO layer B

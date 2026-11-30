@@ -2160,7 +2160,36 @@ static void ui_input_frame(void)
     uint32_t lay, combo = 0, lytap, lkeys, glo, kq = 0;
     int32_t s, sel = 0, ks[4] = {0, 0, 0, 0};
 #if FELUCCA_UNIFIED_DRUMS
-    if(ud_ui_input(pressed))return;
+    /* HOME is exclusively the original system menu. Act on the press
+     * edge, not btn_hold: release and extended hold do nothing.
+     * Keep the last performance page so HOME can return to it. */
+    {
+        uint32_t home_edge=pressed&(1u<<panel.btn[B_HOME]);
+        uint32_t sections=(1u<<panel.btn[B_SCL])|(1u<<panel.btn[B_GLO])|(1u<<panel.btn[B_EDIT])|(1u<<panel.btn[B_ENV])|(1u<<panel.btn[B_LFO])|(1u<<panel.btn[B_FX])|(1u<<panel.btn[B_SAVE]);
+        if(home_edge){
+            if(ui.menu){
+                menu_close();usb_serial_apply();ud_ui_dirty=1;
+            }else{
+                ui.menu=1;ui.home=0;ui.layer=0;ui.mlv=1;ui.hot_t=0;ui.confirm=0;
+                name_close();ui.force=1;ui.menu_sig=0;ui.menu_scroll=0; song.seq_mode=0;
+                uint32_t valid=0;
+                for(uint32_t p=0;p<MP_COUNT;++p)for(uint32_t c=0;c<4;++c)if(MPAGE[p].row[c]==ui.menu_sel&&menu_valued(ui.menu_sel))valid=1;
+                if(!valid)ui.menu_sel=MPAGE[0].row[0];
+                ud_ui_edit_signature=~0u;
+            }
+            enc_drop();return;
+        }
+        if(ui.menu){
+            if(pressed&sections){
+                menu_close();usb_serial_apply();ud_ui_dirty=1;
+            }else{
+                kb_mask=perf_mask=fx_lock_on=0;song.grid=0;
+                menu_input(oct_taps(pressed,1));return;
+            }
+        }
+        usb_serial_apply(); /* deferred editor changes also apply in unified UI */
+        if(ud_ui_input(pressed))return;
+    }
 #endif
     fm6_poll();                                         /* FM6: PTCH turned -> its patch */
     {   /* (JIANT 0.6.5) RESO's PITCH and FOLW live in PRE's and DAMP's slots: into RESO a ROOM's values become theirs

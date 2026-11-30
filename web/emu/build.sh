@@ -49,7 +49,9 @@ emcc ${EMU_OPT:--O2} -ffp-contract=off -std=gnu99 -w ${EMU_CFLAGS:-} \
 # Ship the navigation and translation assets with the isolated artifact.
 # Installed Pages sites may have these in the parent folder; downloaded
 # previews must not require any files outside build/emu.
-sed -e "s/@VERSION@/$VERSION/g" -e "s/@PREVIEW@/$PREVIEW/g" -e "s/@LIBRARY_SLOTS@/$LIBRARY_SLOTS/g" \
+SEL_LABEL=SCL
+[ "${FELUCCA_UNIFIED_DRUMS:-0}" = 1 ] && SEL_LABEL=SEL
+sed -e "s/@SEL_LABEL@/$SEL_LABEL/g" -e "s/@VERSION@/$VERSION/g" -e "s/@PREVIEW@/$PREVIEW/g" -e "s/@LIBRARY_SLOTS@/$LIBRARY_SLOTS/g" \
     -e 's#../mashina-nav.css#./mashina-nav.css#g' \
     -e 's#../mashina-nav.js#./mashina-nav.js#g' \
     -e 's#../mashina-emu-locale.js#./mashina-emu-locale.js#g' \

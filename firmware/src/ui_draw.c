@@ -1014,14 +1014,18 @@ static uint32_t tabs_now(const char **nm, const char **tab, uint8_t *cnt, uint32
     uint32_t f = lz_fam(), n, k, i, m;
     uint8_t gi[8];
     if (f == LZ_MENU) {                                 /* the menu: its five tabs, a dot a page (0.9.18; was a row) */
+        n=0;
         for (k = 0; k < MTAB_COUNT; k++) {
-            nm[k] = MTAB_NAME[k];
-            tab[k] = 0;
-            cnt[k] = (uint8_t)mtab_pages(k);
+            uint32_t pages=mtab_pages(k);
+            if(!pages)continue;
+            nm[n] = MTAB_NAME[k];
+            tab[n] = 0;
+            cnt[n] = (uint8_t)pages;
+            if(k==menu_tab())*lv=n;
+            ++n;
         }
-        *lv = menu_tab();
-        *at = menu_page() - mtab_page(*lv);
-        return MTAB_COUNT;
+        *at = menu_page() - mtab_page(menu_tab());
+        return n;
     }
     if (f == LZ_LAYER) {                                /* a layer: its views (ALGORITHM), no dots */
         static const char *const LLV[3] = {"MAP", "KNOBS", "STATE"};
@@ -2517,6 +2521,7 @@ static void ui_draw(void)
         lcd_fill(0, 0, 240, 240, T_BG);
     }
 #if FELUCCA_UNIFIED_DRUMS
+    if(ui.menu){draw_menu();ui.force=0;scr_shown();return;}
     if(ud_ui_active){ud_ui_draw();scr_shown();return;}
 #endif
     ui_draw_page(counting);
