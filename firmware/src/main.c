@@ -125,8 +125,16 @@ static void fm1_fault(const fm1_crash_t *c)
         hex8(b + str_len(b), v[i]);
         draw_text_line(10, 84 + 20 * i, 220, &AF_M, b, UI_CRASH_INK, UI_CRASH_BG, 0);
     }
+#if FELUCCA_UNIFIED_DRUMS
+    str_cpy(b,"R2 ",sizeof b);hex8(b+3,c->r2);
+    draw_text_line(10,184,220,&AF_S,b,UI_CRASH_INK,UI_CRASH_BG,0);
+    str_cpy(b,"R6 ",sizeof b);hex8(b+3,c->r6);
+    draw_text_line(10,201,220,&AF_S,b,UI_CRASH_INK,UI_CRASH_BG,0);
+    str_cpy(b,"SP ",sizeof b);hex8(b+3,c->sp);
+    draw_text_line(10,218,220,&AF_S,b,UI_CRASH_INK,UI_CRASH_BG,0);
+#endif
     t0 = fm1_ticks();
-    while ((uint32_t)(fm1_ticks() - t0) < 4000u * 1000u * FM1_TICKS_PER_US)
+    while ((uint32_t)(fm1_ticks() - t0) < (FELUCCA_UNIFIED_DRUMS?8000u:4000u) * 1000u * FM1_TICKS_PER_US)
         ;
     fm1_reboot();
 }

@@ -50,6 +50,9 @@ typedef struct {
     uint32_t magic, count, vec, pc, rets, emu, dbg, sp, psr, icfg, uptime_ms;
     uint32_t etm[4];
     uint32_t early;                          /* consecutive crashes < 3 s after boot */
+#if FELUCCA_UNIFIED_DRUMS
+    uint32_t r2,r6;                           /* diagnose invalid font pointer vs XIP bus fault */
+#endif
 } fm1_crash_t;
 /* Not static: .noinit holds whatever the last run (or power-on) left, and a
  * file-local object would let the compiler assume its zero initial value and
@@ -149,6 +152,9 @@ void fm1_fault_c(uint32_t *f)
     fm1_crash.emu = FM1_EMU_MSG;
     fm1_crash.dbg = FM1_DBG_MSG;
     fm1_crash.sp = f[24];
+#if FELUCCA_UNIFIED_DRUMS
+    fm1_crash.r2=f[2];fm1_crash.r6=f[6];
+#endif
     fm1_crash.psr = f[20];
     fm1_crash.icfg = f[21];
     fm1_crash.uptime_ms = *(volatile uint32_t *)0x10804u / 24000u;   /* TIMER4 since boot */

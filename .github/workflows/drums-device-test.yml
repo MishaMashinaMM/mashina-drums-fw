@@ -10,6 +10,7 @@ on:
       - 'tools/build.py'
       - 'tools/gen_aa_font.py'
       - 'firmware/src/**'
+      - 'firmware/hal/**'
       - 'web/drums-installer.html'
       - 'web/drums-installer.mjs'
 permissions:
