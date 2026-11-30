@@ -3,6 +3,7 @@
  * voicings added here, not claims of additional original TR-909 instruments.
  */
 #include <string.h>
+#define X0X_DRUM_TABLES_DEFINE
 #include "classic_hit.h"
 #include "drum909.c"
 static const uint8_t c9_base[C9_COUNT]={DR_BD,DR_SD,DR_LT,DR_MT,DR_HT,DR_RS,DR_CP,DR_CH,DR_OH,DR_CR,DR_RD,DR_BD,DR_SD,DR_CH,DR_RD,DR_CR};
