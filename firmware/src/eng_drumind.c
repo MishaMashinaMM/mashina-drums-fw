@@ -292,6 +292,10 @@ static __attribute__((noinline)) void ind_render_core(ind_voice_t *a, const uint
     }
     a->lp=lp;a->mid=mid;a->slow=slow;a->rough=rough;
     a->band=band;a->band_low=band_low;a->bright_lp=bright_lp;
+    /* Advance the exact block endpoint when integer interpolation stalls.
+     * Without this, a quiet envelope can occupy a voice forever. */
+    if(amp>0&&!step_b)amp=(int32_t)(((int64_t)amp*mul_b)>>16);
+    if(trans>0&&!step_t)trans=(int32_t)(((int64_t)trans*mul_t)>>16);
     a->rng=seed;a->age=age;a->amp=amp>0?amp:0;a->hit=trans>0?trans:0;
     if(a->amp<100)a->active=0;
 }

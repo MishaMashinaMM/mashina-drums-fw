@@ -522,6 +522,12 @@ static __attribute__((noinline)) void ac_render_core(ac_voice_t *a, int32_t *pla
     a->phase[0] = ph0; a->phase[1] = ph1; a->phase[2] = ph2;
     a->seed = rng; a->age = age;
     a->noise_lp = lp; a->noise_fast = fast; a->wires_lp = wire;
+    /* Integer interpolation can round a nonzero envelope decrement to
+     * zero per sample. Commit the exact block endpoint in that case,
+     * otherwise the voice may never reach the retirement threshold.
+     * Preserve every sample and the previous endpoint on non-stalled blocks. */
+    if (body > 0 && !step_b) body = (int32_t)(((int64_t)body * mul_b) >> 16);
+    if (trans > 0 && !step_t) trans = (int32_t)(((int64_t)trans * mul_t) >> 16);
     a->body = body > 0 ? body : 0; a->transient = trans > 0 ? trans : 0;
     if (a->body < 100) a->active = 0;
 }

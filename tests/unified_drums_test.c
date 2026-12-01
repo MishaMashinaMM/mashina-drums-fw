@@ -48,6 +48,32 @@ int main(void){
     puts("PASS bit-identical workload assignment: 10000 randomized masks");
     const uint8_t models[]={ENGI_DRUM,ENGI_DRUMLAB,ENGI_DRUMAC,ENGI_DRUMIND};
     int32_t l[CTL],r[CTL];int bad=0;
+    /* Exercise the actual shared renderer with a quiet envelope above the
+     * retirement threshold. The previous implementation froze here. */
+    for(uint32_t model=2;model<4;++model)for(uint32_t kind=0;kind<12;++kind){
+        ud_init(&d);
+        ud_layer_init(&d.kit.pad[0].layer[0],models[model],kind);
+        if(ud_hit(&d,36,110)!=1)return 105;
+        ud_voice_t *v=&d.voice[0];
+        if(model==2)v->state.legacy.ac.voice.body=v->state.legacy.ac.voice.transient=200;
+        else v->state.legacy.ind.amp=v->state.legacy.ind.hit=200;
+        for(uint32_t i=0;i<2000&&ud_awake(&d);++i)ud_render(&d,l,r);
+        if(ud_awake(&d)){fprintf(stderr,"FAIL quiet voice stuck model=%u kind=%u\n",models[model],kind);return 106;}
+        if(ud_busy(&d))return 107;
+    }
+    puts("PASS all 24 AC/IND quiet envelopes retire; storage silence gate opens");
+    /* Default and shortened decays must also finish naturally, not just
+     * manually seeded tail states. Check the complete real hit lifecycle. */
+    for(uint32_t model=2;model<4;++model)for(uint32_t kind=0;kind<12;++kind){
+        ud_init(&d);
+        ud_layer_t *layer=&d.kit.pad[0].layer[0];
+        ud_layer_init(layer,models[model],kind);
+        layer->patch.noise.patch[1]=127;
+        if(ud_hit(&d,36,110)!=1)return 108;
+        for(uint32_t i=0;i<FS*30u/CTL&&ud_awake(&d);++i)ud_render(&d,l,r);
+        if(ud_awake(&d)){fprintf(stderr,"FAIL shortened hit stuck model=%u kind=%u\n",models[model],kind);return 109;}
+    }
+    puts("PASS all 24 AC/IND shortened hits retire naturally");
     for(uint32_t a=0;a<4;++a)for(uint32_t b=0;b<4;++b){
         ud_init(&d);
         ud_pad_t *p=&d.kit.pad[0];
