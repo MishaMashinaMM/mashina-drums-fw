@@ -110,6 +110,14 @@ jobs:
           EMU_VERSION: 'drums-808-909-preview'
           EMU_STORE_SUFFIX: '-mashina-drums-classic-preview-v1'
         run: sh web/emu/build.sh
+      - name: Verify EQ optimization against build 9
+        run: |
+          sh tests/run_global_eq_tests.sh
+          git fetch --depth=1 origin f1edb062ff8306ba0d4fa26df9d25fe496ed1d0c
+          git show f1edb062ff8306ba0d4fa26df9d25fe496ed1d0c:firmware/src/track_eq_dsp.c > /tmp/eq-reference.c
+          cc -O2 -std=gnu99 -I firmware/src -Deq_dsp_init=eq_ref_init -Deq_dsp_tick=eq_ref_tick -Deq_dsp_process=eq_ref_process -c /tmp/eq-reference.c -o /tmp/eq-reference.o
+          cc -O2 -std=gnu99 -I firmware/src tests/global_eq_parity_test.c firmware/src/track_eq_dsp.c /tmp/eq-reference.o -o /tmp/eq-parity
+          /tmp/eq-parity
       - name: Validate new models and existing device functions
         run: |
           node tests/classic_device_wasm_test.mjs

@@ -182,19 +182,21 @@ void eq_dsp_process(eq_dsp_t *s, unsigned stream, int32_t *buf, unsigned n)
 #else
         if (!s->gain[band]) {
 #endif
-            for (i = 0; i < n; i++) {
-                int32_t x = buf[i];
-                h->x2 = h->x1; h->x1 = x;
-                h->y2 = h->y1; h->y1 = x;
-                if (band == 0)
+            /* Unity output leaves the buffer untouched. Only the last
+             * two input/output samples can affect the next block. */
+            if (n) {
+                h->x2 = n > 1u ? buf[n-2u] : h->x1;
+                h->y2 = n > 1u ? buf[n-2u] : h->y1;
+                h->x1 = h->y1 = buf[n-1u];
+                if (band == 0) {
                     s->low_frac[stream][0] = s->low_frac[stream][1] = 0;
 #if defined(EQ_DIAG_LOW_DOUBLE) && EQ_DIAG_LOW_DOUBLE
-                if (band == 0) {
                     double *q = s->low_hist[stream];
-                    q[1] = q[0]; q[0] = (double)x;
-                    q[3] = q[2]; q[2] = (double)x;
-                }
+                    q[1] = n > 1u ? (double)buf[n-2u] : q[0];
+                    q[3] = n > 1u ? (double)buf[n-2u] : q[2];
+                    q[0] = q[2] = (double)buf[n-1u];
 #endif
+                }
             }
             continue;
         }
@@ -234,36 +236,44 @@ void eq_dsp_process(eq_dsp_t *s, unsigned stream, int32_t *buf, unsigned n)
              * summation. 64-bit products retain 28 fractional bits without
              * floating point; MID and HIGH continue on the original path. */
             int32_t *frac = s->low_frac[stream];
+            int32_t x1=h->x1,x2=h->x2,y1=h->y1,y2=h->y2,f1=frac[0],f2=frac[1];
+            const int32_t b0=c->b0,b1=c->b1,b2=c->b2,a1=c->a1,a2=c->a2;
             for (i = 0; i < n; i++) {
                 int32_t x = buf[i];
-                int64_t feedback = (int64_t)c->a1 * frac[0] +
-                                   (int64_t)c->a2 * frac[1];
-                int64_t acc = (int64_t)c->b0 * x +
-                              (int64_t)c->b1 * h->x1 +
-                              (int64_t)c->b2 * h->x2 -
-                              (int64_t)c->a1 * h->y1 -
-                              (int64_t)c->a2 * h->y2 -
+                int64_t feedback = (int64_t)a1 * f1 + (int64_t)a2 * f2;
+                int64_t acc = (int64_t)b0 * x +
+                              (int64_t)b1 * x1 +
+                              (int64_t)b2 * x2 -
+                              (int64_t)a1 * y1 -
+                              (int64_t)a2 * y2 -
                               (feedback >> 28);
                 int64_t yi = acc >> 28;
                 int32_t y = eq_sat(yi);
                 int32_t rem = yi == (int64_t)y
                                 ? (int32_t)(acc - yi * INT64_C(268435456))
                                 : 0;
-                frac[1] = frac[0]; frac[0] = rem;
-                h->x2 = h->x1; h->x1 = x;
-                h->y2 = h->y1; h->y1 = y;
+                f2=f1;f1=rem;
+                x2=x1;x1=x;
+                y2=y1;y1=y;
                 buf[i] = y;
             }
+            frac[0]=f1;frac[1]=f2;
+            h->x1=x1;h->x2=x2;h->y1=y1;h->y2=y2;
             continue;
         }
-        for (i = 0; i < n; i++) {
-            int32_t x = buf[i];
-            int64_t acc = (int64_t)c->b0 * x + (int64_t)c->b1 * h->x1 + (int64_t)c->b2 * h->x2
-                        - (int64_t)c->a1 * h->y1 - (int64_t)c->a2 * h->y2;
-            int32_t y = eq_sat(acc >> 28);
-            h->x2 = h->x1; h->x1 = x;
-            h->y2 = h->y1; h->y1 = y;
-            buf[i] = y;
+        {
+            int32_t x1=h->x1,x2=h->x2,y1=h->y1,y2=h->y2;
+            const int32_t b0=c->b0,b1=c->b1,b2=c->b2,a1=c->a1,a2=c->a2;
+            for (i = 0; i < n; i++) {
+                int32_t x = buf[i];
+                int64_t acc = (int64_t)b0 * x + (int64_t)b1 * x1 + (int64_t)b2 * x2
+                            - (int64_t)a1 * y1 - (int64_t)a2 * y2;
+                int32_t y = eq_sat(acc >> 28);
+                x2=x1;x1=x;
+                y2=y1;y1=y;
+                buf[i] = y;
+            }
+            h->x1=x1;h->x2=x2;h->y1=y1;h->y2=y2;
         }
     }
 }
