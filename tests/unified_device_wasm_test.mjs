@@ -126,50 +126,45 @@ const {instance:poly}=await WebAssembly.instantiate(readFileSync('build/emu/felu
 const p=poly.exports;p._initialize();p.web_nor_erase();p.web_boot();
 p.web_ud_track_rx(0,1);for(let t=1;t<4;t++)p.web_ud_track_rx(t,16);
 p.web_ud_device_cores(2);
-assert.equal(p.web_ud_device_voice_limit(),12,'conservative startup cap');
-assert.equal(p.web_ud_device_governor(0,172*20),12,'idle cannot earn capacity');
+p.web_ud_probe_clear_voices();
+assert.equal(p.web_ud_device_governor(0,24*8),16,'dual-core baseline');
+assert.equal(p.web_ud_device_governor(0,172*20),16,'idle cannot earn capacity above baseline');
 for(let i=0;i<16;i++)for(let j=0;j<2;j++){
   p.web_ud_device_set(i,j,2,19);p.web_ud_device_set(i,j,3,10);
   p.web_ud_device_set(i,j,1,1);p.web_ud_device_set(i,j,12,35);
   p.web_ud_device_set(i,j,13,40);p.web_ud_device_set(i,j,14,45);p.web_ud_device_set(i,j,15,20);
 }
-for(let i=0;i<6;i++)assert.equal(p.web_ud_device_probe_hit(36+i,110),2);
-assert.equal(p.web_ud_device_busy(),12);
 const initialSteals=p.web_ud_device_budget_steals();
-for(let i=6;i<8;i++)assert.equal(p.web_ud_device_probe_hit(36+i,110),2);
-assert.equal(p.web_ud_device_busy(),12);
-assert.equal(p.web_ud_device_budget_steals()-initialSteals,4,'eight doubled pads at cap 12 steal four voices');
-// Four short measured-load bursts with silence between them. Idle never
-// contributes credit, but does not immediately discard prior evidence.
-for(let b=0;b<4;b++){
-  if(b){for(let i=0;i<6;i++)p.web_ud_device_probe_hit(36+i,110);}
-  assert.equal(p.web_ud_device_governor(0,43),b===3?13:12);
-  if(b!==3){p.web_ud_probe_clear_voices();assert.equal(p.web_ud_device_governor(0,86),12);}
-}
-assert.equal(p.web_ud_device_voice_limit(),13);
-p.web_ud_device_probe_hit(42,110);
-for(let cap=14;cap<=28;cap++){
-  assert.equal(p.web_ud_device_governor(0,172),cap);
-  p.web_ud_device_probe_hit(36+(cap%16),115);
+assert.equal(p.web_ud_device_probe_hit(36,110),2);
+assert.equal(p.web_ud_device_governor(1,1),16,'one expensive half must not reduce the cap');
+assert.equal(p.web_ud_device_actual_cap(),16,'allocator cannot collapse to two active voices');
+for(let i=1;i<8;i++)assert.equal(p.web_ud_device_probe_hit(36+i,110),2);
+assert.equal(p.web_ud_device_busy(),16);
+assert.equal(p.web_ud_device_budget_steals(),initialSteals,'eight doubled pads fit the baseline');
+assert.equal(p.web_ud_device_governor(2,2),16,'brief attack spike tolerated');
+for(let cap=18;cap<=28;cap+=2){
+  assert.equal(p.web_ud_device_governor(0,24),cap);
+  p.web_ud_device_probe_hit(36+(cap/2-1),115);
   assert.equal(p.web_ud_device_busy(),cap);
 }
-assert.equal(p.web_ud_device_voice_limit(),28);
-assert.equal(p.web_ud_device_governor(2,8),20,'hot load reduces cap by one per half');
-assert.equal(p.web_ud_device_busy(),20);
-assert.equal(p.web_ud_device_governor(3,1),18,'overload guard reduces cap by two');
-assert.equal(p.web_ud_device_busy(),18);
-assert.equal(p.web_ud_device_governor(0,172),19,'headroom recovers capacity');
-p.web_ud_device_cores(1);
-assert.ok(p.web_ud_device_voice_limit()<=8,'one-core fallback stays conservative');
-p.web_ud_probe_clear_voices();
-assert.equal(p.web_ud_device_governor(2,32),4,'one core can fall to minimum during overload');
-assert.equal(p.web_ud_device_governor(0,172*4),8,'one core recovers baseline from silence');
-assert.equal(p.web_ud_device_governor(0,172*20),8,'one core cannot exceed baseline');
-p.web_ud_device_cores(2);
-assert.equal(p.web_ud_device_governor(2,32),4,'two core overload can reduce to minimum');
-assert.equal(p.web_ud_device_governor(0,172*8),12,'two cores recover baseline from silence');
-assert.equal(p.web_ud_device_governor(0,172*20),12,'idle cannot qualify more than baseline');
-console.log('PASS: measured-load governor from 12 to 28 voices, short burst recovery, four capacity steals, idle baseline recovery on both core configurations, hot reduction and emergency shed');
+assert.equal(p.web_ud_device_budget_steals(),initialSteals,'28 layers fit after measured headroom');
+assert.equal(p.web_ud_device_governor(2,8),27,'sustained hot load reduces cap');
+assert.equal(p.web_ud_device_busy(),27);
+assert.equal(p.web_ud_device_governor(3,1),25,'overload guard cuts actual work immediately');
+assert.equal(p.web_ud_device_busy(),25);
+assert.equal(p.web_ud_device_governor(0,24),27,'headroom recovers capacity');
+p.web_ud_device_cores(1);p.web_ud_probe_clear_voices();
+assert.equal(p.web_ud_device_governor(0,24),8,'one-core ceiling');
+assert.equal(p.web_ud_device_governor(2,100),8,'idle FX pressure must not ratchet down the voice cap');
+assert.equal(p.web_ud_device_probe_hit(36,110),2);
+assert.equal(p.web_ud_device_governor(1,1),8);
+assert.equal(p.web_ud_device_actual_cap(),8);
+assert.equal(p.web_ud_device_probe_hit(37,110),2);
+assert.equal(p.web_ud_device_busy(),4,'two doubled pads never lose voices merely because of a prior soft spike');
+p.web_ud_device_cores(2);p.web_ud_probe_clear_voices();
+assert.equal(p.web_ud_device_governor(0,24*4),16,'dual core baseline recovery from silence');
+assert.equal(p.web_ud_device_governor(0,172*20),16,'idle cannot qualify higher capacity');
+console.log('PASS: measured headroom to 28 voices, no occupancy clamp, transient attack tolerance, immediate emergency shed and core fallback');
 
 // Four independent tracks share the same governor and voice pool.
 for(let t=0;t<4;t++){e.web_ud_track_rx(t,t+1);e.web_ud_track_set(t,0,0,0,60);e.web_ud_track_set(t,0,1,1,0);}

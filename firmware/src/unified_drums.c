@@ -443,11 +443,10 @@ static void ud_limit(ud_machine_t *d,uint32_t limit,int emergency)
 }
 static void ud_budget(ud_machine_t *d,uint32_t limit,int tight)
 {
-    /* Do not allow a burst to raise concurrent work while the previous
-     * audio half already exceeded its soft deadline. */
-    uint32_t busy=ud_busy(d);
+    /* The measured governor owns the cap. Transient pressure suppresses
+     * extra fade synthesis, but must not turn two sounding voices into a
+     * two-voice ceiling for the next hit. */
     d->tight=(uint8_t)!!tight;
-    if(tight&&busy<limit)limit=busy?busy:1u;
     ud_limit(d,limit,0);
 }
 static void ud_panic(ud_machine_t *d){memset(d->voice,0,sizeof d->voice);memset(d->tail,0,sizeof d->tail);}

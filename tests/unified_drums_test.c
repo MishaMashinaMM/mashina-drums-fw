@@ -102,9 +102,11 @@ int main(void){
     ud_hit(&d,40,100);
     bad+=check(d.voice[2].pad==4&&d.tail[0].pad==2&&d.tail[0].active,"quiet tail fades, new strike starts immediately");
     ud_budget(&d,8,1);
-    bad+=check(d.limit==4&&d.tight,"CPU pressure freezes voice expansion");
+    bad+=check(d.limit==8&&d.tight,"CPU pressure does not shrink the governor cap to current occupancy");
     ud_hit(&d,41,100);
-    bad+=check(ud_busy(&d)==4&&!d.tail[1].active,"tight CPU avoids extra fade synthesis");
+    bad+=check(ud_busy(&d)==5&&!d.tail[1].active,"tight CPU still permits hits within the governor cap");
+    for(uint32_t i=0;i<4;i++)ud_hit(&d,42+i,100);
+    bad+=check(ud_busy(&d)==8&&!d.tail[1].active,"tight CPU avoids extra fade synthesis at capacity");
     ud_limit(&d,2,1);
     bad+=check(ud_busy(&d)==2&&!d.tail[0].active,"emergency cap reduces real work and drops fade tails");
     ud_budget(&d,8,0);ud_hit(&d,42,100);

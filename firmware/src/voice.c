@@ -300,7 +300,7 @@ static volatile uint8_t sys_load;
  * governor's) */
 #if FELUCCA_UNIFIED_DRUMS
 /* Start conservatively, earn higher capacity only under measured load. */
-static volatile uint8_t gov_cap = 12u, gov_lite;
+static volatile uint8_t gov_cap = 16u, gov_lite;
 #define GOV_MAX_VOICES UD_VOICES
 #else
 static volatile uint8_t gov_cap = 16u, gov_lite;

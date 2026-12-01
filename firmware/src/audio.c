@@ -137,6 +137,7 @@ static uint16_t gov_hot, gov_calm, gov_win, gov_lcalm;
 static uint8_t gov_sheds, gov_floor;
 #if FELUCCA_UNIFIED_DRUMS
 static uint16_t gov_gap; /* quiet intervals between short percussion bursts */
+static uint8_t ud_gov_max_last; /* reset evidence on core/load changes */
 #endif
 static void gov_tick(int over, int hot, int under, int shed)
 {
@@ -145,8 +146,55 @@ static void gov_tick(int over, int hot, int under, int shed)
     /* Recover to the conservative startup allowance even on one core.
      * Idle may restore a baseline, but cannot qualify higher capacity. */
     uint32_t maximum=sys_load==LOAD_ECO?ECO_VOICES:mc_two()?UD_VOICES:NVOICE;
-    uint32_t baseline=maximum<12u?maximum:12u;
-    if(c>maximum)c=maximum;
+    uint32_t baseline=maximum<16u?maximum:16u;
+    uint32_t busy=ud_busy(&ud_device);
+    if(ud_gov_max_last!=maximum){
+        /* A change of core configuration invalidates the old load evidence.
+         * Never infer extra capacity above baseline from an idle machine. */
+        gov_calm=gov_hot=gov_gap=0;
+        ud_gov_max_last=(uint8_t)maximum;
+        if(c>maximum)c=maximum;
+    }
+    if(shed){
+        /* Real deadline pressure: cut actual work, even if the allowance
+         * is much larger than the number of sounding voices. */
+        if(busy){
+            uint32_t target=busy>6u?busy-2u:4u;
+            if(target<c)c=target;
+        }
+        gov_calm=gov_hot=gov_gap=0;
+        if(!gov_win)gov_sheds=0;
+        gov_win=344u;
+        if(++gov_sheds>=2u){gov_lite=LOAD_LITE;gov_lcalm=0;}
+    }else if(over||hot){
+        gov_calm=gov_gap=0;
+        /* Soft pressure alone must not collapse the allowance at idle or
+         * during a short attack. Require consecutive overloaded halves. */
+        if(busy&&++gov_hot>=(hot?8u:24u)){
+            gov_hot=0;
+            if(busy+2u>=c&&c>4u)c--;
+            else if(hot&&busy>4u&&busy<c)c=busy-1u;
+            else if(hot&&++gov_floor>=8u){gov_lite=LOAD_LITE;gov_lcalm=0;gov_floor=0;}
+        }
+    }else{
+        gov_hot=gov_floor=0;
+        if(!under){gov_calm=gov_gap=0;}
+        else if(c<maximum&&(c<baseline||busy+4u>=c)){
+            gov_gap=0;
+            /* Approximately 70 ms of qualified headroom per two voices.
+             * Brief quiet gaps between drum hits retain measured credit. */
+            if(++gov_calm>=24u){
+                uint32_t target=c<baseline?baseline:maximum;
+                c=c+2u>target?target:c+2u;
+                gov_calm=0;
+            }
+        }else if(c>=maximum){gov_calm=gov_gap=0;}
+        else if(gov_calm&&++gov_gap>=688u){gov_calm=gov_gap=0;}
+    }
+    if(gov_win)gov_win--;
+    if(gov_lite&&(under?++gov_lcalm>=1720u:(gov_lcalm=0,0)))gov_lite=0;
+    gov_cap=(uint8_t)c;
+    return;
 #endif
     if (shed) {
         c = c > 6u ? c - 2u : 4u;
@@ -165,27 +213,15 @@ static void gov_tick(int over, int hot, int under, int shed)
         }
     } else {
         gov_hot = 0;
-#if FELUCCA_UNIFIED_DRUMS
-        /* Accumulate measured headroom across short percussion bursts,
-         * without treating idle blocks as evidence of capacity.
-         * Any loss of headroom resets the evidence. Two seconds without
-         * near-cap demand also expires it. Never relax the overload guard. */
-        if(!under||shed){gov_calm=gov_gap=0;}
-        else if(c<maximum&&(c<baseline||ud_busy(&ud_device)+2u>=c)){
-            gov_gap=0;
-            if(++gov_calm>=172u){gov_calm=0;c++;}
-        }else if(c>=maximum){gov_calm=gov_gap=0;}
-        else if(gov_calm&&++gov_gap>=688u){gov_calm=gov_gap=0;}
-#else
         if (under && ++gov_calm >= 172u) { gov_calm = 0; if (c < GOV_MAX_VOICES) c++; }
-#endif
+
     }
     if (gov_lite && (under ? ++gov_lcalm >= 1720u : (gov_lcalm = 0, 0))) gov_lite = 0;
     gov_cap = (uint8_t)c;
 }
 static __attribute__((noinline)) uint32_t shed_check(uint32_t all)
 {
-    uint32_t r = all - t5_nested_ticks;                /* (0.6.19) the budget on the render alone: a key scan or
+    uint32_t r = all > t5_nested_ticks ? all - t5_nested_ticks : 0u;                /* (0.6.19) the budget on the render alone: a key scan or
                                                          * USB burst nested in it is not the sound's */
     uint32_t eco = sys_load == LOAD_ECO, one = TIGHT_1C();
     if (r > (eco ? TIGHT_ON_ECO : one ? TIGHT_ON_1C : TIGHT_ON)) {   /* (voice.c load_tight: no voice added while set) */
@@ -200,7 +236,7 @@ static __attribute__((noinline)) uint32_t shed_check(uint32_t all)
         shed_req = 1;
     gov_tick(r > (eco ? TIGHT_ON_ECO : one ? TIGHT_ON_1C : TIGHT_ON), r > (eco ? GOV_HOT_ECO : one ? GOV_HOT_1C : GOV_HOT),
              r < (eco ? TIGHT_OFF_ECO : one ? TIGHT_OFF_1C : TIGHT_OFF), shed_req);
-    return (all - t5_nested_ticks) / FM1_TICKS_PER_US;
+    return r / FM1_TICKS_PER_US;
 }
 
 static void shed_voice(void)

@@ -3295,7 +3295,7 @@ static void persist_boot(void)                    /* before settings_init / pane
             persist_saved = p;
             settings_jiant_once(&p);               /* (0.6.81: the saved copy without the mark: saved again later) */
         } else {
-#if MASHINA_LIBRARY_SLOTS == 96u
+#if MASHINA_LIBRARY_SLOTS == 96u && !FELUCCA_UNIFIED_DRUMS
             if(!MASHINA_FACTORY_UNPACK(1,&p) && settings_import(&p,sizeof p)){persist_saved=p;settings_jiant_once(&p);}
             else settings_fresh();
 #else
