@@ -2,6 +2,8 @@
 #define main hostsim_main
 #include "hostsim.c"
 #undef main
+/* The standalone legacy host mixer does not instantiate the DRUMS UI mute. */
+static uint8_t ud_live_muted;
 #include "../firmware/src/unified_drums.c"
 
 static ud_machine_t d;
