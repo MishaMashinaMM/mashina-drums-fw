@@ -134,20 +134,28 @@ for(let i=0;i<16;i++)for(let j=0;j<2;j++){
   p.web_ud_device_set(i,j,1,1);p.web_ud_device_set(i,j,12,35);
   p.web_ud_device_set(i,j,13,40);p.web_ud_device_set(i,j,14,45);p.web_ud_device_set(i,j,15,20);
 }
-const initialSteals=p.web_ud_device_budget_steals();
 assert.equal(p.web_ud_device_probe_hit(36,110),2);
 assert.equal(p.web_ud_device_governor(1,1),16,'one expensive half must not reduce the cap');
 assert.equal(p.web_ud_device_actual_cap(),16,'allocator cannot collapse to two active voices');
+assert.equal(p.web_ud_device_governor(3,12),16,'repeated guard pressure at two voices does not shrink admission cap');
+assert.equal(p.web_ud_device_busy(),2);
+for(let i=1;i<3;i++)p.web_ud_device_probe_hit(36+i,110);
+assert.equal(p.web_ud_device_busy(),6);
+assert.equal(p.web_ud_device_governor(3,1),16,'low-occupancy emergency preserves admission cap');
+assert.equal(p.web_ud_device_busy(),4,'low-occupancy emergency still removes two actual voices');
+p.web_ud_probe_clear_voices();
+const afterEmergency=p.web_ud_device_budget_steals();
+p.web_ud_device_probe_hit(36,110);
 for(let i=1;i<8;i++)assert.equal(p.web_ud_device_probe_hit(36+i,110),2);
 assert.equal(p.web_ud_device_busy(),16);
-assert.equal(p.web_ud_device_budget_steals(),initialSteals,'eight doubled pads fit the baseline');
+assert.equal(p.web_ud_device_budget_steals(),afterEmergency,'eight doubled pads fit the baseline');
 assert.equal(p.web_ud_device_governor(2,2),16,'brief attack spike tolerated');
 for(let cap=18;cap<=28;cap+=2){
   assert.equal(p.web_ud_device_governor(0,24),cap);
   p.web_ud_device_probe_hit(36+(cap/2-1),115);
   assert.equal(p.web_ud_device_busy(),cap);
 }
-assert.equal(p.web_ud_device_budget_steals(),initialSteals,'28 layers fit after measured headroom');
+assert.equal(p.web_ud_device_budget_steals(),afterEmergency,'28 layers fit after measured headroom');
 assert.equal(p.web_ud_device_governor(2,8),27,'sustained hot load reduces cap');
 assert.equal(p.web_ud_device_busy(),27);
 assert.equal(p.web_ud_device_governor(3,1),25,'overload guard cuts actual work immediately');

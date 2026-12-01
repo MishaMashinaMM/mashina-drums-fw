@@ -138,6 +138,23 @@ static uint8_t gov_sheds, gov_floor;
 #if FELUCCA_UNIFIED_DRUMS
 static uint16_t gov_gap; /* quiet intervals between short percussion bursts */
 static uint8_t ud_gov_max_last; /* reset evidence on core/load changes */
+/* Separate total deadline pressure from render-only pressure. Counters
+ * reset on boot and do not require extra flash writes. */
+static struct {
+    volatile uint32_t total_peak, requests, soft_down, emergency_down;
+    volatile uint32_t last_busy, last_render, last_total;
+} ud_gov_diag;
+static void ud_emergency_shed(void)
+{
+    uint32_t before=ud_busy(&ud_device),cap=voice_cap();
+    uint32_t target=before>6u?before-2u:4u;
+    if(target>cap)target=cap;
+    /* Shed actual work for this emergency, not the unused future allowance.
+     * The next mix block applies the measured governor cap as usual. */
+    ud_limit(&ud_device,target,1);
+    ud_device.limit=(uint8_t)cap;
+    shed_count+=before-ud_busy(&ud_device);
+}
 #endif
 static void gov_tick(int over, int hot, int under, int shed)
 {
@@ -156,11 +173,12 @@ static void gov_tick(int over, int hot, int under, int shed)
         if(c>maximum)c=maximum;
     }
     if(shed){
-        /* Real deadline pressure: cut actual work, even if the allowance
-         * is much larger than the number of sounding voices. */
-        if(busy){
-            uint32_t target=busy>6u?busy-2u:4u;
-            if(target<c)c=target;
+        /* Emergency shedding of actual work is separate from the persistent
+         * admission allowance. Only near-cap demand qualifies a reduction.
+         * A costly FX/IRQ half with two voices must not set CAP to four. */
+        if(busy+2u>=c&&busy>4u&&c>4u){
+            c=c>6u?c-2u:4u;
+            ud_gov_diag.emergency_down++;
         }
         gov_calm=gov_hot=gov_gap=0;
         if(!gov_win)gov_sheds=0;
@@ -173,8 +191,7 @@ static void gov_tick(int over, int hot, int under, int shed)
         if(!busy)gov_hot=gov_floor=0;
         if(busy&&++gov_hot>=(hot?8u:24u)){
             gov_hot=0;
-            if(busy+2u>=c&&c>4u)c--;
-            else if(hot&&busy>4u&&busy<c)c=busy-1u;
+            if(busy+2u>=c&&c>4u){c--;ud_gov_diag.soft_down++;}
             else if(hot&&++gov_floor>=8u){gov_lite=LOAD_LITE;gov_lcalm=0;gov_floor=0;}
         }
     }else{
@@ -235,6 +252,18 @@ static __attribute__((noinline)) uint32_t shed_check(uint32_t all)
     if ((shed_over & 3u) == 3u)                        /* (0.6.19: two in a row again, as before 0.6.17: one
                                                          * spike shed a voice every 2.9 ms, tails cut, clicks) */
         shed_req = 1;
+#if FELUCCA_UNIFIED_DRUMS
+    {
+        uint32_t total_pc=(all/FM1_TICKS_PER_US)*100u/(HALF_FRAMES*1000000u/FS);
+        if(total_pc>ud_gov_diag.total_peak)ud_gov_diag.total_peak=total_pc;
+        if(shed_req){
+            ud_gov_diag.requests++;
+            ud_gov_diag.last_busy=ud_busy(&ud_device);
+            ud_gov_diag.last_render=(r/FM1_TICKS_PER_US)*100u/(HALF_FRAMES*1000000u/FS);
+            ud_gov_diag.last_total=total_pc;
+        }
+    }
+#endif
     gov_tick(r > (eco ? TIGHT_ON_ECO : one ? TIGHT_ON_1C : TIGHT_ON), r > (eco ? GOV_HOT_ECO : one ? GOV_HOT_1C : GOV_HOT),
              r < (eco ? TIGHT_OFF_ECO : one ? TIGHT_OFF_1C : TIGHT_OFF), shed_req);
     return r / FM1_TICKS_PER_US;
@@ -292,7 +321,7 @@ void fm1_alnk0_irq(void)                       /* via isr_alnk0 (hal/fm1_isr.S) 
         if (shed_req) {
             shed_req = 0;
             #if FELUCCA_UNIFIED_DRUMS
-            {uint32_t before=ud_busy(&ud_device);ud_limit(&ud_device,voice_cap(),1);shed_count+=before-ud_busy(&ud_device);}
+            ud_emergency_shed();
             #else
             shed_voice();
             #endif

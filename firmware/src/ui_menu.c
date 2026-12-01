@@ -310,6 +310,18 @@ static int32_t menu_document(int32_t y, int draw)
         str_cpy(b,"GOV ",sizeof b);fmt_int(b+4,voice_cap());
         str_cpy(b+str_len(b)," CAP ",6);fmt_int(b+str_len(b),ud_device.limit);
         y=menu_text(b,y,T_TEXT,draw);
+        str_cpy(b,"TOTAL PEAK ",sizeof b);fmt_int(b+str_len(b),(int32_t)ud_gov_diag.total_peak);
+        str_cpy(b+str_len(b),"%",2);y=menu_text(b,y,T_TEXT,draw);
+        str_cpy(b,"GUARD ",sizeof b);fmt_int(b+str_len(b),(int32_t)ud_gov_diag.requests);
+        y=menu_text(b,y,T_TEXT,draw);
+        str_cpy(b,"CAP DOWN S ",sizeof b);fmt_int(b+str_len(b),(int32_t)ud_gov_diag.soft_down);
+        str_cpy(b+str_len(b)," E ",4);fmt_int(b+str_len(b),(int32_t)ud_gov_diag.emergency_down);
+        y=menu_text(b,y,T_TEXT,draw);
+        str_cpy(b,"LAST GUARD: ",sizeof b);fmt_int(b+str_len(b),(int32_t)ud_gov_diag.last_busy);
+        str_cpy(b+str_len(b)," VOICES",8);y=menu_text(b,y,T_TEXT,draw);
+        str_cpy(b,"RENDER ",sizeof b);fmt_int(b+str_len(b),(int32_t)ud_gov_diag.last_render);
+        str_cpy(b+str_len(b),"% ALL ",7);fmt_int(b+str_len(b),(int32_t)ud_gov_diag.last_total);
+        str_cpy(b+str_len(b),"%",2);y=menu_text(b,y,T_TEXT,draw);
 #else
         cpt_line(b);                                    /* (0.9.14) */
         y = menu_text(b, y, T_TEXT, draw);
@@ -544,7 +556,12 @@ static void draw_menu(void)
           midi_out_mode * 89u + midi_rx[0] * 157u + midi_rx[1] * 471u + midi_rx[2] * 785u + midi_rx[3] * 1099u + midi_rx[4] * 1727u + midi_rx[5] * 2041u + cpu_cfg * 197u + ui_load * 433u + ui_scope * 71u +
           (ui.menu >= 2 ? ui.menu_scroll * 48611u : 0u) + (ui.menu == 3 ? prf_seq * 2971u + 1u : 0u) +
           (ui.menu == 2 ? (song.cpu_q8 >> 3) * 7741u + load_diag.peak * 3329u + load_diag.late * 1931u +
-                          load_diag.shed * 2671u : 0u);   /* (0.6.19) ABOUT's AUDIO LOAD: live (NOW in ~3 % steps) */
+                          load_diag.shed * 2671u : 0u);
+#if FELUCCA_UNIFIED_DRUMS
+    if(ui.menu==2)sig+=ud_gov_diag.total_peak*83u+ud_gov_diag.requests*101u+
+        ud_gov_diag.soft_down*109u+ud_gov_diag.emergency_down*127u+
+        ud_device.budget_steals*137u+(uint32_t)ud_device.limit*139u;
+#endif   /* (0.6.19) ABOUT's AUDIO LOAD: live (NOW in ~3 % steps) */
     draw_head();                                      /* (0.8.5: the pages' header, "MENU . SCREEN") */
     if (!ui.force && sig == ui.menu_sig)
         return;

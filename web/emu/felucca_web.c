@@ -498,6 +498,7 @@ EXPORT uint32_t web_ud_device_core_mask(void){return ud_mc_last;}
 EXPORT uint32_t web_ud_device_governor(uint32_t mode,uint32_t halves){
     for(uint32_t i=0;i<halves;++i){
         gov_tick(mode==1,mode==2,mode==0,mode==3);
+        if(mode==3)ud_emergency_shed();
         ud_budget(&ud_device,voice_cap(),mode!=0);
     }
     return gov_cap;
