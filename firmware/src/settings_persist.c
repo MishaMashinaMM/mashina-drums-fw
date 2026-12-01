@@ -144,6 +144,10 @@ static void settings_fresh(void)
     /* New DRUMS settings only: two cores at the rated 320 MHz.
      * Existing valid settings are imported unchanged, including CPU fallback. */
     favorites.factory[15][17] = 4u; /* CPU_320 */
+    /* Fresh settings already implement the retired FX latch migration.
+     * Do not enqueue an unnecessary settings-sector write on first boot. */
+    prefs_rev=2u;
+    ui_prefs&=(uint8_t)~PREF_LATCH;
 #endif
     favorites.factory[15][29] = 0;
     favorites.factory[15][30] |= 34u;

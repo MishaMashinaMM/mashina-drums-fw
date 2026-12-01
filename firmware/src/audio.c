@@ -170,6 +170,7 @@ static void gov_tick(int over, int hot, int under, int shed)
         gov_calm=gov_gap=0;
         /* Soft pressure alone must not collapse the allowance at idle or
          * during a short attack. Require consecutive overloaded halves. */
+        if(!busy)gov_hot=gov_floor=0;
         if(busy&&++gov_hot>=(hot?8u:24u)){
             gov_hot=0;
             if(busy+2u>=c&&c>4u)c--;
