@@ -503,6 +503,15 @@ EXPORT uint32_t web_ud_device_governor(uint32_t mode,uint32_t halves){
     }
     return gov_cap;
 }
+/* Deterministic capture probe: hardware tick timings are not emulated. */
+EXPORT void web_ud_peak_probe(uint32_t total,uint32_t voices,uint32_t setup){
+    ud_half_profile.voices=voices;ud_half_profile.stage[UDP_SETUP]=setup;
+    ud_profile_capture(total,0);
+}
+EXPORT uint32_t web_ud_peak_read(uint32_t low,uint32_t field){
+    const ud_peak_profile_t *p=low?&ud_low_profile:&ud_peak_profile;
+    return field==0?p->total:field==1?p->voices:p->stage[UDP_SETUP];
+}
 EXPORT uint32_t web_ud_device_voice_limit(void){return voice_cap();}
 EXPORT uint32_t web_ud_device_actual_cap(void){return ud_device.limit;}
 EXPORT uint32_t web_ud_device_budget_steals(void){return ud_device.budget_steals;}

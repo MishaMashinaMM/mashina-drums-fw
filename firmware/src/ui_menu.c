@@ -194,6 +194,36 @@ static int32_t prf_row(int32_t y, int draw, const char *name, uint32_t k)
     }
     return y + 18;
 }
+#if FELUCCA_UNIFIED_DRUMS
+static int32_t ud_peak_row(int32_t y,int draw,const char *name,uint32_t value)
+{
+    char b[40];
+    str_cpy(b,name,sizeof b);
+    fmt_int(b+str_len(b),(int32_t)(value*100u/(HALF_FRAMES*544u)));
+    str_cpy(b+str_len(b),"%",2);
+    return menu_text(b,y,T_TEXT,draw);
+}
+static int32_t ud_peak_document(int32_t y,int draw,const char *name,const ud_peak_profile_t *p)
+{
+    char b[40];
+    /* The audio ISR alone publishes snapshots. Copy while interrupts are
+     * held, then format outside the critical section. */
+    ud_peak_profile_t snap;
+    uint32_t flags=irq_save();snap=*p;irq_restore(flags);
+    y=menu_text(name,y+4,T_THEME,draw);
+    str_cpy(b,"MAX ACTIVE ",sizeof b);fmt_int(b+str_len(b),(int32_t)snap.voices);
+    y=menu_text(b,y,T_TEXT,draw);
+    y=ud_peak_row(y,draw,"TOTAL ",snap.total);
+    y=ud_peak_row(y,draw,"SETUP ",snap.stage[UDP_SETUP]);
+    y=ud_peak_row(y,draw,"C0 DRUMS ",snap.stage[UDP_VOICES]);
+    y=ud_peak_row(y,draw,"C0 WAIT ",snap.stage[UDP_WAIT]);
+    y=ud_peak_row(y,draw,"C1 JOB ",snap.stage[UDP_C1]);
+    y=ud_peak_row(y,draw,"FX BUSES ",snap.stage[UDP_FX]);
+    y=ud_peak_row(y,draw,"POST + OUT ",snap.stage[UDP_POST]);
+    y=ud_peak_row(y,draw,"TIMER5 ",snap.nested);
+    return y;
+}
+#endif
 static int32_t prof_document(int32_t y, int draw)
 {
     static const char *const NM[] = {"SEQUENCER", "FX BUSES", "REVERB ", "DELAY+CHORUS", "CORE 0 WAITS", "FX LAYER..CLIP",
@@ -204,6 +234,11 @@ static int32_t prof_document(int32_t y, int draw)
     const prf_win_t *w = &prf_win[prf_have >> 1];
     char b[40];
     uint32_t k, i;
+#if FELUCCA_UNIFIED_DRUMS
+    y=ud_peak_document(y,draw,"PEAK HALF (SINCE BOOT)",&ud_peak_profile);
+    y=ud_peak_document(y,draw,"PEAK HALF: <=6 VOICES",&ud_low_profile);
+    y=menu_text("C1 AND FX OVERLAP C0",y,T_MID,draw);
+#endif
     y = menu_text("% OF A BLOCK: PLAY AVG MAX, STOP AVG MAX", y + 4, T_THEME, draw);
     for (i = 0; i < NELEM(KS); i++) {
         str_cpy(b, NM[i], sizeof b);

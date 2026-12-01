@@ -2241,6 +2241,7 @@ static void mix_part_m(track_t *t, uint32_t n);         /* (below) */
 #if FELUCCA_UNIFIED_DRUMS
 #define MC_UD 0x40u
 static uint32_t ud_mc_mask,ud_mc_last;
+static uint32_t ud_profile_block_voices; /* core 0, after event admission */
 #endif
 #define MC_FX 0x80u                                       /* (0.6.75) mc_job: the buses too */
 static void fx_run(uint32_t n);                          /* (below) */
@@ -2538,6 +2539,9 @@ static __attribute__((noinline)) void mix_block(int32_t *out, uint32_t n)   /* (
 #endif
     events_block(n);
     drum_delay_process(n);           /* deferred drum hits, before audio rendering */
+#if FELUCCA_UNIFIED_DRUMS
+    ud_profile_block_voices=ud_busy(&ud_device);
+#endif
     if (song.playing)                                   /* (JIANT) the modulation sequences' clock (mod.c): the block's end on
                                                          * the transport's grid (through tempo changes, an external clock) */
         ms_clock = clk_pos == CLK_START ? ms_clock + n : clk_n * div_samples(2) + clk_pos + n;

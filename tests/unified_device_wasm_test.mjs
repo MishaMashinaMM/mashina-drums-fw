@@ -174,6 +174,18 @@ assert.equal(p.web_ud_device_governor(0,24*4),16,'dual core baseline recovery fr
 assert.equal(p.web_ud_device_governor(0,172*20),16,'idle cannot qualify higher capacity');
 console.log('PASS: measured headroom to 28 voices, no occupancy clamp, transient attack tolerance, immediate emergency shed and core fallback');
 
+// The historical peak survives idle and later lower-cost halves. A second
+// snapshot independently retains low-occupancy timing (<=6 voices).
+p.web_ud_peak_probe(100,12,10);
+p.web_ud_peak_probe(90,4,30);
+p.web_ud_peak_probe(80,2,40);
+assert.deepEqual([0,1,2].map(i=>p.web_ud_peak_read(0,i)),[100,12,10]);
+assert.deepEqual([0,1,2].map(i=>p.web_ud_peak_read(1,i)),[90,4,30]);
+p.web_ud_peak_probe(110,6,50);
+assert.deepEqual([0,1,2].map(i=>p.web_ud_peak_read(0,i)),[110,6,50]);
+assert.deepEqual([0,1,2].map(i=>p.web_ud_peak_read(1,i)),[110,6,50]);
+console.log('PASS: retained peak half and low-occupancy timing snapshots');
+
 // Four independent tracks share the same governor and voice pool.
 for(let t=0;t<4;t++){e.web_ud_track_rx(t,t+1);e.web_ud_track_set(t,0,0,0,60);e.web_ud_track_set(t,0,1,1,0);}
 e.web_ud_device_panic();run(100);

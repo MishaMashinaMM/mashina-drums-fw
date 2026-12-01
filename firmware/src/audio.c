@@ -28,10 +28,34 @@ static uint32_t audio_last_half = 2u, audio_lost;    /* (0.8.9) halves never ren
 #define SCOPE_N 512u
 static int16_t scope_buf[SCOPE_N];
 static uint32_t scope_w;
+#if FELUCCA_UNIFIED_DRUMS
+/* Retain the complete timing breakdown of the worst half, even after a
+ * player stops to open ABOUT. C1 and FX overlap the core-0 timeline. */
+enum { UDP_SETUP, UDP_VOICES, UDP_WAIT, UDP_C1, UDP_FX, UDP_POST, UDP_N };
+typedef struct {
+    uint32_t stage[UDP_N], total, nested, voices;
+} ud_peak_profile_t;
+static ud_peak_profile_t ud_half_profile,ud_peak_profile,ud_low_profile;
+static void ud_profile_capture(uint32_t all,uint32_t nested)
+{
+    ud_half_profile.total=all;ud_half_profile.nested=nested;
+    if(all>ud_peak_profile.total)ud_peak_profile=ud_half_profile;
+    if(ud_half_profile.voices<=6u&&all>ud_low_profile.total)ud_low_profile=ud_half_profile;
+}
+#endif
 
 static __attribute__((noinline)) void prf_block(void)   /* core 0, a block's end (audio.c audio_block) */
 {
     uint32_t k, m = mc_mask_last;
+#if FELUCCA_UNIFIED_DRUMS
+    ud_half_profile.stage[UDP_SETUP]+=prf_blk[PRF_SEQ];
+    ud_half_profile.stage[UDP_VOICES]+=prf_blk[PRF_T1];
+    ud_half_profile.stage[UDP_WAIT]+=prf_blk[PRF_WAIT];
+    ud_half_profile.stage[UDP_C1]+=prf_blk[PRF_C1];
+    ud_half_profile.stage[UDP_FX]+=prf_blk[PRF_FX];
+    ud_half_profile.stage[UDP_POST]+=prf_blk[PRF_POST]+prf_blk[PRF_MST]+prf_blk[PRF_IO];
+    if(ud_profile_block_voices>ud_half_profile.voices)ud_half_profile.voices=ud_profile_block_voices;
+#endif
     if (prf_on) {
         for (k = 0; k < PRF_NB; k++) {
             prf_cur.sum[k] += prf_blk[k];
@@ -318,6 +342,10 @@ void fm1_alnk0_irq(void)                       /* via isr_alnk0 (hal/fm1_isr.S) 
         if (half == audio_last_half)                    /* and this ISR runs again at once for the other half (until */
             audio_lost++;                               /* 0.8.8 the ack after the render cleared it: every late half */
         audio_last_half = half;                         /* lost the next one, its stale audio played again and USB short) */
+#if FELUCCA_UNIFIED_DRUMS
+        /* Only reset the current half. Peak snapshots survive until reboot. */
+        memset(&ud_half_profile,0,sizeof ud_half_profile);
+#endif
         if (shed_req) {
             shed_req = 0;
             #if FELUCCA_UNIFIED_DRUMS
@@ -340,6 +368,9 @@ void fm1_alnk0_irq(void)                       /* via isr_alnk0 (hal/fm1_isr.S) 
 #endif
         audio_halves++;
         b = fm1_ticks() - t0;
+#if FELUCCA_UNIFIED_DRUMS
+        ud_profile_capture(b,t5_nested_ticks);
+#endif
         prf_half(b, t5_nested_ticks, t0);              /* (0.9.14) PROFILE */
         us = shed_check(b);
         if (us > audio_max_us)
