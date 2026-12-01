@@ -7,7 +7,43 @@
 static ud_machine_t d;
 static uint64_t energy(const int32_t *x){uint64_t e=0;for(uint32_t i=0;i<CTL;++i)e+=x[i]<0?-(int64_t)x[i]:x[i];return e;}
 static int check(int ok,const char *s){printf("%s: %s\n",ok?"PASS":"FAIL",s);return !ok;}
+static uint32_t old_split(const ud_machine_t *d,uint32_t fx_cost)
+{
+    uint32_t weights[UD_VOICES+UD_FADE_VOICES],mask=0,c0=0,c1=fx_cost;
+    for(uint32_t k=0;k<UD_VOICES+UD_FADE_VOICES;++k){
+        const ud_voice_t *v=k<UD_VOICES?&d->voice[k]:&d->tail[k-UD_VOICES];
+        weights[k]=(!v->active||(!v->started&&(v->wait||ud_is_classic(v->cfg.model))))?0:
+            (ud_is_classic(v->cfg.model)?5u:v->cfg.model==ENGI_DRUMAC?4u:v->cfg.model==ENGI_DRUMIND?3u:2u)
+            +(v->cfg.fx[3]!=0||(d->multi&&d->tracks[v->track].fx[0]!=0));
+    }
+    for(uint32_t w=6;w;--w)for(uint32_t k=0;k<UD_VOICES+UD_FADE_VOICES;++k)if(weights[k]==w){
+        if(c1<c0){mask|=1u<<k;c1+=w;}else c0+=w;
+    }
+    return mask;
+}
+static uint32_t test_rng(uint32_t *s){*s^=*s<<13;*s^=*s>>17;*s^=*s<<5;return *s;}
 int main(void){
+    uint32_t rng=0x71829546u;
+    for(uint32_t g=0;g<=UD_GAIN_DEN;++g){
+        int32_t x=(int32_t)test_rng(&rng);
+        uint32_t scale=ud_gain_scale(g);
+        if(ud_gain_sample(x,(int32_t)g,scale)!=(int32_t)(((int64_t)x*g)/UD_GAIN_DEN))return 101;
+        if(ud_gain_sample(INT32_MIN,(int32_t)g,scale)!=(int32_t)(((int64_t)INT32_MIN*g)/UD_GAIN_DEN))return 102;
+        if(ud_gain_sample(INT32_MAX,(int32_t)g,scale)!=(int32_t)(((int64_t)INT32_MAX*g)/UD_GAIN_DEN))return 103;
+    }
+    puts("PASS exact gain division: all legal gains, random and extreme signed samples");
+    ud_init(&d);
+    for(uint32_t trial=0;trial<10000;++trial){
+        for(uint32_t k=0;k<UD_VOICES+UD_FADE_VOICES;++k){
+            ud_voice_t *v=k<UD_VOICES?&d.voice[k]:&d.tail[k-UD_VOICES];
+            uint32_t a=test_rng(&rng);
+            v->active=a&1u;v->started=(a>>1)&1u;v->wait=(a>>2)&1u;
+            v->cfg.model=(uint8_t)(a>>3)%24u;v->cfg.fx[3]=(a>>8)&1u;
+        }
+        uint32_t fx=trial%17;
+        if(ud_split_mask(&d,fx)!=old_split(&d,fx))return 104;
+    }
+    puts("PASS bit-identical workload assignment: 10000 randomized masks");
     const uint8_t models[]={ENGI_DRUM,ENGI_DRUMLAB,ENGI_DRUMAC,ENGI_DRUMIND};
     int32_t l[CTL],r[CTL];int bad=0;
     for(uint32_t a=0;a<4;++a)for(uint32_t b=0;b<4;++b){

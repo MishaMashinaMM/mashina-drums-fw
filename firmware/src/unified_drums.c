@@ -504,6 +504,27 @@ static inline void ud_clear_samples(int32_t *p)
 {
     for(uint32_t i=0;i<CTL;++i)p[i]=0;
 }
+/* Exact signed truncating gain division, without a wide divide per sample.
+ * For 0 <= gain < D, floor(gain*2^32/D) underestimates the ratio by
+ * less than 2^-32. For a 32-bit magnitude the quotient is therefore
+ * exact or one too small. One comparison corrects that last unit.
+ * Compute the reciprocal once per voice block. */
+#define UD_GAIN_DEN (16129u*127u)
+static inline uint32_t ud_gain_scale(uint32_t gain)
+{
+    return gain<UD_GAIN_DEN?(uint32_t)(((uint64_t)gain<<32)/UD_GAIN_DEN):0u;
+}
+static inline int32_t ud_gain_sample(int32_t sample,int32_t gain,uint32_t scale)
+{
+    if(gain==(int32_t)UD_GAIN_DEN)return sample;
+    if(!gain)return 0;
+    if((uint32_t)gain>UD_GAIN_DEN)
+        return (int32_t)(((int64_t)sample*gain)/(int32_t)UD_GAIN_DEN);
+    uint32_t mag=sample<0?0u-(uint32_t)sample:(uint32_t)sample;
+    uint32_t q=(uint32_t)(((uint64_t)mag*scale)>>32);
+    if((uint64_t)(q+1u)*UD_GAIN_DEN<=(uint64_t)mag*(uint32_t)gain)++q;
+    return sample<0?(int32_t)(0u-q):(int32_t)q;
+}
 static uint32_t ud_render_range(ud_machine_t *d,int32_t *left,int32_t *right,
     int32_t *chor,int32_t *delay,int32_t *rev,uint32_t mask)
 {
@@ -589,19 +610,24 @@ static uint32_t ud_render_range(ud_machine_t *d,int32_t *left,int32_t *right,
         }
         dist=clamp((int32_t)dist+ud_fx_dist[0]*100/127,0,100);
         ud_distort_block(v,y,dist);
-        uint32_t peak=0;
+        uint32_t peak=0,scale=ud_gain_scale((uint32_t)gain);
+        int32_t pl=pan>0?64-pan:64,pr=pan<0?64+pan:64;
+        uint32_t sendmask=(chor&&cs?1u:0u)|(delay&&ds?2u:0u)|(rev&&rs?4u:0u);
         for(uint32_t i=0;i<CTL;++i){
-            int32_t x=(int32_t)(((int64_t)y[i]*gain)/(16129*127));
+            int32_t x=ud_gain_sample(y[i],gain,scale);
             uint32_t amp=(uint32_t)(x<0?-(int64_t)x:x);if(amp>peak)peak=amp;
             if(v->fade)x=x*(int32_t)(v->fade*CTL-i)/(int32_t)(UD_FADE_BLOCKS*CTL);
-            int32_t xl=x*(pan>0?64-pan:64)/64,xr=x*(pan<0?64+pan:64)/64;
+            /* Keep the original signed truncation on the attenuated side. */
+            int32_t xl=pl==64?x:x*pl/64,xr=pr==64?x:x*pr/64;
             left[i]+=xl;right[i]+=xr;
             /* Post-level, post-distortion, post-pan mono sends into the
              * three shared stereo-return processors, not serial FX. */
-            int32_t mono=(xl+xr)/2;
-            if(chor&&cs)chor[i]+=(int32_t)(((int64_t)mono*cs)/100);
-            if(delay&&ds)delay[i]+=(int32_t)(((int64_t)mono*ds)/100);
-            if(rev&&rs)rev[i]+=(int32_t)(((int64_t)mono*rs)/100);
+            if(sendmask){
+                int32_t mono=(xl+xr)/2;
+                if(sendmask&1u)chor[i]+=(int32_t)(((int64_t)mono*cs)/100);
+                if(sendmask&2u)delay[i]+=(int32_t)(((int64_t)mono*ds)/100);
+                if(sendmask&4u)rev[i]+=(int32_t)(((int64_t)mono*rs)/100);
+            }
         }
         v->loudness=(uint16_t)(peak>65535u?65535u:peak);
         if(v->rendered<65535u)v->rendered++;
@@ -621,18 +647,21 @@ static uint32_t ud_render(ud_machine_t *d,int32_t *l,int32_t *r)
  * for a delayed onset stay on core 0 until their next block is due. */
 static uint32_t ud_split_mask(const ud_machine_t *d,uint32_t fx_cost)
 {
-    uint32_t weights[UD_VOICES+UD_FADE_VOICES],mask=0,c0=0,c1=fx_cost;
+    uint32_t buckets[7]={0},mask=0,c0=0,c1=fx_cost;
     for(uint32_t k=0;k<UD_VOICES+UD_FADE_VOICES;++k){
         const ud_voice_t *v=k<UD_VOICES?&d->voice[k]:&d->tail[k-UD_VOICES];
         /* Pending classic onsets use core 0's shared setup workspace, never core 1. */
-        weights[k]=(!v->active||(!v->started&&(v->wait||ud_is_classic(v->cfg.model))))?0:
-            (ud_is_classic(v->cfg.model)?5u:v->cfg.model==ENGI_DRUMAC?4u:v->cfg.model==ENGI_DRUMIND?3u:2u)
+        if(!v->active||(!v->started&&(v->wait||ud_is_classic(v->cfg.model))))continue;
+        uint32_t weight=(ud_is_classic(v->cfg.model)?5u:v->cfg.model==ENGI_DRUMAC?4u:v->cfg.model==ENGI_DRUMIND?3u:2u)
             +(v->cfg.fx[3]!=0||(d->multi&&d->tracks[v->track].fx[0]!=0));
+        buckets[weight]|=1u<<k;
     }
-    /* Five possible costs; bounded passes preserve the previous descending
-     * weight / ascending index tie order without repeated maximum searches. */
-    for(uint32_t w=6;w;--w)for(uint32_t k=0;k<UD_VOICES+UD_FADE_VOICES;++k)if(weights[k]==w){
-        if(c1<c0){mask|=1u<<k;c1+=w;}else c0+=w;
+    /* Lowest set bit first preserves the old ascending index tie order.
+     * No full-pool scans for empty buckets or unoccupied slots. */
+    for(uint32_t w=6;w;--w)while(buckets[w]){
+        uint32_t bit=buckets[w]&(0u-buckets[w]);
+        buckets[w]^=bit;
+        if(c1<c0){mask|=bit;c1+=w;}else c0+=w;
     }
     return mask;
 }
