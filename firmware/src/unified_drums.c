@@ -497,6 +497,13 @@ static void ud_distort_block(ud_voice_t *v,int32_t *y,uint32_t amt){
 }
 /* Separate output arrays allow a later core-1 renderer to sum its own
  * dry stereo and all three sends without concurrent writes. */
+/* All these buffers are aligned int32_t audio samples. The target's
+ * generic memset clears bytes; use word stores and avoid clearing scratch
+ * for inactive/pending slots altogether. */
+static inline void ud_clear_samples(int32_t *p)
+{
+    for(uint32_t i=0;i<CTL;++i)p[i]=0;
+}
 static uint32_t ud_render_range(ud_machine_t *d,int32_t *left,int32_t *right,
     int32_t *chor,int32_t *delay,int32_t *rev,uint32_t mask)
 {
@@ -504,19 +511,20 @@ static uint32_t ud_render_range(ud_machine_t *d,int32_t *left,int32_t *right,
     /* Exactly one of the disjoint renderer masks owns bit zero. The clock
      * is read only when creating hits on core 0 before dispatching work. */
     if(mask&1u)++d->lfo_clock;
-    memset(left,0,CTL*sizeof *left);memset(right,0,CTL*sizeof *right);
-    if(chor)memset(chor,0,CTL*sizeof *chor);
-    if(delay)memset(delay,0,CTL*sizeof *delay);
-    if(rev)memset(rev,0,CTL*sizeof *rev);
+    ud_clear_samples(left);ud_clear_samples(right);
+    if(chor)ud_clear_samples(chor);
+    if(delay)ud_clear_samples(delay);
+    if(rev)ud_clear_samples(rev);
     for(uint32_t k=0;k<UD_VOICES+UD_FADE_VOICES;++k){
         if(!(mask&(1u<<k)))continue;
         ud_voice_t *v=k<UD_VOICES?&d->voice[k]:&d->tail[k-UD_VOICES];const ud_layer_t *l=&v->cfg;
-        int32_t y[CTL]={0};
         if(!v->active)continue;
         if(!v->started){
             if(v->wait){--v->wait;continue;}
             ud_start(v);
         }
+        int32_t y[CTL];
+        ud_clear_samples(y);
         count++;
         int32_t mod=ud_lfo_mod(v),pitch=ud_lfo_pitch(v,mod);
         v->lfo_phase+=v->lfo_step;

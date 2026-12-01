@@ -2250,12 +2250,17 @@ static __attribute__((noinline)) void mc_job(uint32_t a)  /* core 1: the buses (
     uint32_t i, n = a >> 8, t0 = PRF_T();
     if (a & MC_FX)
         fx_run(n);
+#if FELUCCA_UNIFIED_DRUMS
+    /* ud_render_range already clears its five output buses. There is no
+     * SLICER input from the unified drum renderer. */
+    if(a&MC_UD){
+        for(i=0;i<n;++i)c1_mix.sl[i]=c1_mix.sr[i]=0;
+        ud_render_range(&ud_device,c1_mix.l,c1_mix.r,c1_mix.c,c1_mix.d,c1_mix.rv,ud_mc_mask);
+    }else
+        for(i=0;i<n;++i)c1_mix.l[i]=c1_mix.r[i]=c1_mix.c[i]=c1_mix.d[i]=c1_mix.rv[i]=c1_mix.sl[i]=c1_mix.sr[i]=0;
+#else
     for (i = 0; i < n; i++)
         c1_mix.l[i] = c1_mix.r[i] = c1_mix.c[i] = c1_mix.d[i] = c1_mix.rv[i] = c1_mix.sl[i] = c1_mix.sr[i] = 0;
-#if FELUCCA_UNIFIED_DRUMS
-    if(a&MC_UD)
-        ud_render_range(&ud_device,c1_mix.l,c1_mix.r,c1_mix.c,c1_mix.d,c1_mix.rv,ud_mc_mask);
-#else
     for (i = 0; i < NPART; i++)
         if ((a >> i) & 1u) {
             mc_cur = (int8_t)i;
