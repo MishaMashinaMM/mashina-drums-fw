@@ -33,7 +33,7 @@ Cada capa puede usar cualquiera de los seis motores. EDIT muestra sus parámetro
 
 | Motor | Sonidos |
 | --- | --- |
-| DRUM-X | 12 electrónicos; morph, afinación, tono, decay, ruido, FM y filtros |
+| DRUM-X | 8 electrónicos; morph, afinación, tono, decay, ruido, FM y filtros |
 | DRUM-LAB | 12 sintéticos; pitch, sweep, body, snap, noise, tone, drive, wires, weight, metal |
 | DRUM-AC | 12 de estilo acústico; tune, damp, body, hit, wires, bright, metal, ring |
 | DRUM-IND | 12 industriales; grain, decay, weight, strike, motion, air, crunch, tail |

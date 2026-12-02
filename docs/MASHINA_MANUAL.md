@@ -33,7 +33,7 @@ Choose any of the six engines independently for each layer. EDIT exposes its own
 
 | Engine | Sounds and character |
 | --- | --- |
-| DRUM-X | 12 electronic sounds; morph, tune, tone, decay, noise, FM, oscillator and filter shaping |
+| DRUM-X | 8 electronic sounds; morph, tune, tone, decay, noise, FM, oscillator and filter shaping |
 | DRUM-LAB | 12 synthesized percussion sounds; pitch, sweep, body, snap, noise, tone, drive, wires, weight, metal |
 | DRUM-AC | 12 acoustic-style sounds; tune, damp, body, hit, wires, brightness, metal, ring |
 | DRUM-IND | 12 mechanical/industrial sounds; grain, decay, weight, strike, motion, air, crunch, tail |

@@ -33,7 +33,7 @@ SEL → PAD MAP: K1 MIDI NOTE 0–127, K2 PAD ON (оба слоя), K3 ENGINE, K
 
 | Движок | Звуки |
 | --- | --- |
-| DRUM-X | 12 электронных; морфинг, настройка, тембр, спад, шум, FM, фильтры |
+| DRUM-X | 8 электронных; морфинг, настройка, тембр, спад, шум, FM, фильтры |
 | DRUM-LAB | 12 синтезированных; pitch, sweep, body, snap, noise, tone, drive, wires, weight, metal |
 | DRUM-AC | 12 акустического характера; tune, damp, body, hit, wires, bright, metal, ring |
 | DRUM-IND | 12 индустриальных; grain, decay, weight, strike, motion, air, crunch, tail |

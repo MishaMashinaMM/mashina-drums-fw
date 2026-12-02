@@ -33,7 +33,7 @@ SEL → PAD MAP：K1 MIDI NOTE 0–127、K2 PAD ON（両レイヤー）、K3 ENG
 
 | エンジン | 音色 |
 | --- | --- |
-| DRUM-X | 電子的な12音、モーフ、チューン、トーン、ディケイ、ノイズ、FM、フィルター |
+| DRUM-X | 電子的な8音、モーフ、チューン、トーン、ディケイ、ノイズ、FM、フィルター |
 | DRUM-LAB | 合成打楽器12音、pitch、sweep、body、snap、noise、tone、drive、wires、weight、metal |
 | DRUM-AC | アコースティック風12音、tune、damp、body、hit、wires、bright、metal、ring |
 | DRUM-IND | インダストリアル12音、grain、decay、weight、strike、motion、air、crunch、tail |

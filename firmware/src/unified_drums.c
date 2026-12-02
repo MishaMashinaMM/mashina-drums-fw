@@ -29,7 +29,16 @@ static int ud_write_allowed(uint32_t off,uint32_t n)
 #include "classic/classic_api.h"
 #endif
 static int ud_is_classic(uint32_t model){return UD_CLASSIC&&(model==21u||model==22u);}
-static uint32_t ud_kind_count(uint32_t model){return ud_is_classic(model)?16u:model==ENGI_DRUMLAB?DLAB_KIND_COUNT:12u;}
+/* Legacy DRUM-X kind IDs 8..11 were extra independently editable
+ * MIDI lanes, not new instruments. Keep their wire IDs valid and intact
+ * so old kits and project references round-trip byte for byte. Only the
+ * selectable/rendered instrument is canonicalized. */
+static uint32_t ud_sound_kind(uint32_t model,uint32_t kind)
+{
+    static const uint8_t aliases[]={DV_KICK,DV_SNARE,DV_HATO,DV_TOM};
+    return model==ENGI_DRUM&&kind>=DV_NLANE&&kind<DV_NLANE12?aliases[kind-DV_NLANE]:kind;
+}
+static uint32_t ud_kind_count(uint32_t model){return ud_is_classic(model)?16u:model==ENGI_DRUM?DV_NLANE:model==ENGI_DRUMLAB?DLAB_KIND_COUNT:12u;}
 #define UD_PADS 16u
 #define UD_LAYERS 2u
 #define UD_TRACKS 4u
@@ -99,13 +108,12 @@ typedef struct {
 
 static void ud_layer_init(ud_layer_t *l,uint32_t model,uint32_t kind)
 {
-    static const uint8_t clones[]={DV_KICK,DV_SNARE,DV_HATO,DV_TOM};
     memset(l,0,sizeof *l);
     l->enabled=1;l->model=(uint8_t)model;l->level=100;l->vmin=1;l->vmax=127;
     l->human_depth=25;l->alt[0]=l->alt[1]=100;
     if(model==ENGI_DRUM){
-        l->kind=(uint8_t)(kind%DV_NLANE12);
-        uint32_t k=l->kind<DV_NLANE?l->kind:clones[l->kind-DV_NLANE];
+        uint32_t k=ud_sound_kind(model,kind%DV_NLANE12);
+        l->kind=(uint8_t)k;
         l->patch.x.patch=DX_KIT_DEF[k];l->patch.x.layer=DX_LAY_DEF[k];
         l->patch.x.morph=64;l->patch.x.tune=l->patch.x.tone=l->patch.x.decay=l->patch.x.noise=64;
     }else if(model==ENGI_DRUMLAB){
@@ -553,7 +561,7 @@ static uint32_t ud_render_range(ud_machine_t *d,int32_t *left,int32_t *right,
         int32_t kit[8]={0},origin[8];
         switch(l->model){
         case ENGI_DRUM:
-            dx_run_core(&l->patch.x.patch,l->kind,&v->state.legacy.dx.x,l->patch.x.morph,
+            dx_run_core(&l->patch.x.patch,ud_sound_kind(l->model,l->kind),&v->state.legacy.dx.x,l->patch.x.morph,
               pitch+((int32_t)l->patch.x.tune-64)*3,
               (int32_t)l->patch.x.decay-64,(int32_t)l->patch.x.tone-64,
               (int32_t)l->patch.x.noise-64,l->patch.x.fold,l->patch.x.fm,y,CTL,
@@ -687,6 +695,9 @@ static uint32_t ud_set_track(ud_machine_t *d,uint32_t track,uint32_t pad,uint32_
         {ud_layer_t n;ud_layer_init(&n,(uint32_t)value,0);l->model=n.model;l->kind=n.kind;l->patch=n.patch;}break;
     case 3:
         if(value<0||(uint32_t)value>=ud_kind_count(l->model))return 1;
+        /* A clamped selector turn on an imported alias must not erase
+         * its customized patch or mark its project reference dirty. */
+        if(l->model==ENGI_DRUM&&l->kind>=DV_NLANE&&ud_sound_kind(l->model,l->kind)==(uint32_t)value)break;
         {ud_layer_t n;ud_layer_init(&n,l->model,(uint32_t)value);l->kind=n.kind;l->patch=n.patch;}break;
     case 4:l->level=(uint8_t)clamp(value,0,127);break;
     case 5:l->pan=(int8_t)clamp(value,-64,64);break;
@@ -745,7 +756,7 @@ static int32_t ud_get_track(const ud_machine_t *d,uint32_t track,uint32_t pad,ui
 {
     if(track>=UD_TRACKS||pad>=UD_PADS||layer>=UD_LAYERS)return -1;
     const ud_pad_t *p=&(track?&d->extra[track-1]:&d->kit)->pad[pad];const ud_layer_t *l=&p->layer[layer];
-    switch(field){case 0:return p->note;case 1:return l->enabled;case 2:return l->model;case 3:return l->kind;case 4:return l->level;case 5:return l->pan;case 6:return l->pitch;case 7:return l->delay;case 8:return l->curve;case 9:return l->vmin;case 10:return l->vmax;case 11:return p->enabled;default:break;}
+    switch(field){case 0:return p->note;case 1:return l->enabled;case 2:return l->model;case 3:return ud_sound_kind(l->model,l->kind);case 4:return l->level;case 5:return l->pan;case 6:return l->pitch;case 7:return l->delay;case 8:return l->curve;case 9:return l->vmin;case 10:return l->vmax;case 11:return p->enabled;default:break;}
     if(field==45)return p->channel;
     if(field==46)return p->choke;
     if(field==47)return p->retrigger;

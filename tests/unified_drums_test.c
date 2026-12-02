@@ -48,6 +48,33 @@ int main(void){
     puts("PASS bit-identical workload assignment: 10000 randomized masks");
     const uint8_t models[]={ENGI_DRUM,ENGI_DRUMLAB,ENGI_DRUMAC,ENGI_DRUMIND};
     int32_t l[CTL],r[CTL];int bad=0;
+    /* Every legacy alias keeps its original wire bytes and customized
+     * patch, but displays and renders its canonical sound. Compare the
+     * two actual rendered voices with identical seeds and modulation. */
+    const uint8_t aliases[]={DV_KICK,DV_SNARE,DV_HATO,DV_TOM};
+    for(uint32_t aidx=0;aidx<4;++aidx)for(uint32_t extended=0;extended<2;++extended){
+        static ud_machine_t canonical;
+        uint8_t oldwire[UD_KIT_WIRE],roundtrip[UD_KIT_WIRE];
+        ud_init(&d);
+        if(ud_kind_count(ENGI_DRUM)!=8||ud_set(&d,0,0,3,8)==0)return 110;
+        ud_set(&d,0,0,3,aliases[aidx]);ud_set(&d,0,0,19,23);ud_set(&d,0,0,43,9);
+        if(extended){ud_set(&d,0,0,52,19);ud_set(&d,0,0,56,1);}
+        d.kit.pad[0].layer[0].kind=8+aidx;
+        ud_kit_save(&d,oldwire);
+        ud_init(&d);
+        if(ud_kit_load(&d,oldwire,sizeof oldwire)||ud_get(&d,0,0,3)!=aliases[aidx]||ud_get(&d,0,0,19)!=23)return 111;
+        if(ud_set(&d,0,0,3,aliases[aidx]))return 112;
+        ud_kit_save(&d,roundtrip);
+        if(memcmp(oldwire,roundtrip,sizeof oldwire))return 113;
+        canonical=d;canonical.kit.pad[0].layer[0].kind=aliases[aidx];
+        if(ud_hit(&d,36,110)!=1||ud_hit(&canonical,36,110)!=1)return 114;
+        for(uint32_t block=0;block<256;++block){
+            int32_t ll[CTL],rr[CTL];
+            ud_render(&d,l,r);ud_render(&canonical,ll,rr);
+            if(memcmp(l,ll,sizeof l)||memcmp(r,rr,sizeof r))return 115;
+        }
+    }
+    puts("PASS four legacy DRUM-X aliases: hidden selectors, unchanged UDK2/UDK7 bytes, customized patch and bit-exact audio");
     /* Exercise the actual shared renderer with a quiet envelope above the
      * retirement threshold. The previous implementation froze here. */
     for(uint32_t model=2;model<4;++model)for(uint32_t kind=0;kind<12;++kind){

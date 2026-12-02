@@ -34,7 +34,7 @@ static const uint8_t ud_ui_models[]={ENGI_DRUM,ENGI_DRUMLAB,ENGI_DRUMAC,ENGI_DRU
 #define UD_UI_MODELS (sizeof ud_ui_models/sizeof ud_ui_models[0])
 static const char *const ud_ui_model_names[]={"DRUM-X","DRUM-LAB","DRUM-AC","DRUM-IND","DRUM-808","DRUM-909"};
 static const char *const ud_ui_sounds[6][16]={
-    {"KICK","SNARE","CLAP","C-HAT","O-HAT","TOM","RIM","BELL","KICK 2","SNARE 2","O-HAT 2","TOM 2"},
+    {"KICK","SNARE","CLAP","C-HAT","O-HAT","TOM","RIM","BELL"},
     {"KICK","SNARE","HEAVY SNARE","CLAP","C-HAT","O-HAT","TOM","METAL","CRASH","NOISE TOM"},
     {"KICK","SNARE","CRASH","C-HAT","O-HAT","FLOOR TOM","LOW TOM","MID TOM","HIGH TOM","CLAP","RIDE BELL","RIDE SPLASH"},
     {"CLANG","ANVIL","METAL","SCRAPE","WHISTLE","SCREECH","BUZZ","LIGHTNING","ENGINE","WHOOSH","MOTOR","EXPLOSION"},
@@ -989,7 +989,7 @@ static void ud_ui_edit_draw(void){
         draw_text_line(3,4,59,&AF_S,b,T_MID,T_BG,0);
         str_cpy(b,ud_ui_model_names[model],sizeof b);
         str_cpy(b+str_len(b)," / ",4);
-        str_cpy(b+str_len(b),ud_ui_sounds[model][l->kind],sizeof b-str_len(b));
+        str_cpy(b+str_len(b),ud_ui_sounds[model][ud_sound_kind(l->model,l->kind)],sizeof b-str_len(b));
         draw_text_line(66,4,171,&AF_S,b,T_VALUE,T_BG,0);
         }
     }
@@ -1000,7 +1000,7 @@ static void ud_ui_edit_draw(void){
         cv_rect(48,1,(ud_ui_page==UDUI_PERF||lfo||bank||arp)?110:65,16,RGB(58,58,58));
         cv_text_in(51,1,(ud_ui_page==UDUI_PERF||lfo||bank||arp)?104:59,&AF_S,env?(ud_ui_page==UDUI_PERF?"PERFORMANCE":ud_ui_page==UDUI_VEL?"VELOCITY":"MIX"):fxpage?ud_fx_groups[ud_fx_page]:map?"PAD MAP":lfo?"MODULATION":bank?"BANK MODE":arp?(ud_ui_page==UDUI_ALT?"ALTERNATE":"HUMANIZE"):edit?ud_ui_model_names[model]:"SOUND",T_TEXT,RGB(58,58,58));
         if(fxpage&&ud_fx_page)cv_text(118,1,&AF_S,ud_fx_titles[ud_fx_page],T_VALUE);
-        if(edit)cv_text_fit(117,1,&AF_S,ud_ui_sounds[model][l->kind],T_VALUE,T_BG,94);
+        if(edit)cv_text_fit(117,1,&AF_S,ud_ui_sounds[model][ud_sound_kind(l->model,l->kind)],T_VALUE,T_BG,94);
         fmt_int(b,env?(ud_ui_env_index()+1):arp?(ud_ui_page==UDUI_ALT?2:1):fxpage?ud_fx_page+1:edit?ud_ui_sub+1:1);str_cpy(b+str_len(b),"/",2);fmt_int(b+str_len(b),pages);
         cv_text_r(237,1,&AF_S,b,T_VALUE,T_BG);
         if(cm_wait==2){cv_rect(0,0,240,18,T_BG);cv_text_in(0,1,240,&AF_S,"CC CAPTURED - TURN KNOB",T_VALUE,T_BG);}

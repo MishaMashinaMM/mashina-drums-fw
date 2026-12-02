@@ -33,7 +33,7 @@ SEL → PAD MAP: K1 MIDI NOTE 0–127, K2 PAD ON (оба слоја), K3 ENGINE,
 
 | Енџин | Звукови |
 | --- | --- |
-| DRUM-X | 12 електронских, morph, tune, tone, decay, noise, FM, осцилатори и филтер |
+| DRUM-X | 8 електронских, morph, tune, tone, decay, noise, FM, осцилатори и филтер |
 | DRUM-LAB | 12 синтетичких удараљки, pitch, sweep, body, snap, noise, tone, drive, wires, weight, metal |
 | DRUM-AC | 12 акустички обликованих, tune, damp, body, hit, wires, bright, metal, ring |
 | DRUM-IND | 12 индустријских, grain, decay, weight, strike, motion, air, crunch, tail |

@@ -33,7 +33,7 @@ SEL → PAD MAP: K1 MIDI NOTE 0–127, K2 PAD ON (दोनों लेयर),
 
 | इंजन | साउंड |
 | --- | --- |
-| DRUM-X | 12 इलेक्ट्रॉनिक, morph, tune, tone, decay, noise, FM और फ़िल्टर |
+| DRUM-X | 8 इलेक्ट्रॉनिक, morph, tune, tone, decay, noise, FM और फ़िल्टर |
 | DRUM-LAB | 12 सिंथेटिक, pitch, sweep, body, snap, noise, tone, drive, wires, weight, metal |
 | DRUM-AC | 12 अकूस्टिक शैली, tune, damp, body, hit, wires, bright, metal, ring |
 | DRUM-IND | 12 इंडस्ट्रियल, grain, decay, weight, strike, motion, air, crunch, tail |

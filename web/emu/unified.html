@@ -18,7 +18,7 @@
 const $=id=>document.getElementById(id);
 const models=[10,15,19,20], names=["DRUM-X","DRUM-LAB","DRUM-AC","DRUM-IND"];
 const kinds=[
-["Kick","Snare","Clap","Closed hat","Open hat","Tom","Rim","Bell","Kick 2","Snare 2","Open hat 2","Tom 2"],
+["Kick","Snare","Clap","Closed hat","Open hat","Tom","Rim","Bell"],
 ["Kick","Snare","Heavy snare","Clap","Closed hat","Open hat","Tom","Metal","Crash","Noise tom"],
 ["Kick","Snare","Crash","Closed hat","Open hat","Floor tom","Low tom","Mid tom","High tom","Clap","Ride bell","Ride splash"],
 ["Clang","Anvil","Metal","Scrape","Whistle","Screech","Buzz","Lightning","Engine","Whoosh","Motor","Explosion"]];
@@ -55,7 +55,7 @@ function paintPatch(m){
  });
 }
 const defaults=(model=10,kind=0,enabled=true)=>({enabled,model,kind,level:100,pan:0,pitch:0,delay:0,curve:0,vmin:1,vmax:127,chor:0,echo:0,rev:0,dist:0});
-const pads=Array.from({length:16},(_,i)=>({note:36+i,enabled:true,channel:0,choke:0,layers:[defaults(10,i%12),defaults(15,0,false)]}));
+const pads=Array.from({length:16},(_,i)=>({note:36+i,enabled:true,channel:0,choke:0,layers:[defaults(10,[0,1,2,3,4,5,6,7,0,1,4,5][i%12]),defaults(15,0,false)]}));
 function send(...args){if(ready)node.port.postMessage({type:"set",args});}
 function hit(i){if(ready)node.port.postMessage({type:"pad-hit",pad:i,vel:+$("velocity").value});}
 function sync(i,j){const p=pads[i],l=p.layers[j];send(i,j,0,p.note);send(i,j,11,+p.enabled);send(i,j,45,p.channel);send(i,j,46,p.choke);send(i,j,2,l.model);send(i,j,3,l.kind);send(i,j,1,+l.enabled);["level","pan","pitch","delay","curve","vmin","vmax"].forEach((k,f)=>send(i,j,4+f,l[k]));["chor","echo","rev","dist"].forEach((k,f)=>send(i,j,12+f,l[k]));}
