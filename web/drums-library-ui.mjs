@@ -80,7 +80,8 @@ function changeTab(t){tab=t;if(t==='user'&&kitSlot>=32)kitSlot=0;if(t==='library
 function inline(k,d,onchange,onselect){
  if(!d||!d[0])return el('span',d?'EMPTY':'—');
  const n=el('input');n.className='inline';n.value=nameOf(k,d);n.maxLength=16;n.readOnly=busy;n.setAttribute('aria-label','Rename '+n.value);n.title='Click to edit name';
- n.addEventListener('pointerdown',e=>{e.stopPropagation();onselect?.();});
+ n.addEventListener('pointerdown',e=>{e.stopPropagation();onselect?.(e);});
+ n.addEventListener('click',e=>e.stopPropagation());
  n.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();n.blur();}if(e.key==='Escape'){n.value=nameOf(k,d);n.blur();}e.stopPropagation();});
  n.onchange=()=>{try{onchange(renamed(k,d,n.value));}catch(e){n.value=nameOf(k,d);err(e);}};return n;
 }
@@ -114,7 +115,7 @@ function renderCollection(){
  $('kit-count').textContent=kits.length;const list=$('kit-list'),scroll=list.scrollTop;list.replaceChildren();
  for(const {x,i} of visibleKits()){
   const row=el('div');row.className='item';row.dataset.id=i;row.dataset.selected=String(selected.has(i));row.draggable=!busy;row.tabIndex=0;
-  row.append(inline(KIND.KIT,x.data,d=>{x.data=d;render();},()=>{if(!selected.has(i))pickKit(i,{});}),el('small',x.origin));
+  row.append(inline(KIND.KIT,x.data,d=>{x.data=d;render();},e=>{if(e.ctrlKey||e.metaKey||e.shiftKey||!selected.has(i))pickKit(i,e);}),el('small',x.origin));
   row.onclick=e=>pickKit(i,e);row.onkeydown=e=>{if(e.key==='Enter')pickKit(i,e);};row.ondragstart=e=>{if(!selected.has(i))pickKit(i,{});dragIds=[...selected].sort((a,b)=>a-b);e.dataTransfer.setData('application/x-drums-kits',JSON.stringify(dragIds));e.dataTransfer.effectAllowed='copy';};list.append(row);
  }
  list.scrollTop=scroll;

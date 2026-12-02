@@ -138,7 +138,21 @@ jobs:
           cp web/presets-library-guide.html build/drums-preview/web-library/guide.html
           python3 web/make_site.py manual build/drums-preview
           cp -r build/emu build/drums-preview/emu
+          cp web/drums-library.html build/drums-preview/web-library/index.html
+          cp web/drums-library.css web/drums-library-*.mjs build/drums-preview/web-library/
+          cp web/emu/drums-library-protocol.mjs build/drums-preview/web-library/
+          cp build/emu/felucca.wasm build/drums-preview/web-library/
           node web/drums_site_test.mjs
+          node tests/drums_library_manager_test.mjs
+      - name: Exercise the DRUMS Web Library in a real browser
+        run: |
+          npm install --no-save --no-package-lock playwright@1.51.1
+          node tests/drums_library_browser_test.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mashina-drums-web-library
+          path: build/drums-preview/web-library/
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
           name: mashina-drums-documentation-preview

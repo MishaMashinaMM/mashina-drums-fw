@@ -36,7 +36,7 @@ Choose any of the six engines independently for each layer. EDIT exposes its own
 | Engine | Sounds and character |
 | --- | --- |
 | DRUM-X | 8 electronic sounds; morph, tune, tone, decay, noise, FM, oscillator and filter shaping |
-| DRUM-LAB | 12 synthesized percussion sounds; pitch, sweep, body, snap, noise, tone, drive, wires, weight, metal |
+| DRUM-LAB | 10 synthesized percussion sounds; pitch, sweep, body, snap, noise, tone, drive, wires, weight, metal |
 | DRUM-AC | 12 acoustic-style sounds; tune, damp, body, hit, wires, brightness, metal, ring |
 | DRUM-IND | 12 mechanical/industrial sounds; grain, decay, weight, strike, motion, air, crunch, tail |
 | DRUM-808 | 16 classic electronic percussion sounds |
@@ -82,7 +82,13 @@ SAVE → USER: ALGORITHM selects track, PRESET or K1 selects USER slot, K2 LOAD,
 
 SAVE → PROJECTS selects the project and section; SAVE → SECTIONS selects A–D in the current project. K3 LOAD and K4 SAVE, confirm with OCT+. Save each kit you want to include in USER first. A section may use one to four assigned tracks; unassigned tracks recall silent. Edited assigned kits must be saved before storing a section. Use separate slots for different versions. SAVE → TOOLS provides current-performance storage/restore; follow the on-screen action and confirmation. HOME → CONTROLS → RESTORE LAST (ON by default) loads the last explicitly saved SAVE ALL snapshot at startup. OFF starts from defaults; LOAD ALL remains available. Screen sleep is always NEVER.
 
-The dedicated DRUMS Web Library protocol supports complete kit records, project sections and current-performance snapshots, with checked writes and referenced-slot protection. The final browser manager and factory LIBRARY collection are not yet released. The original MASHINA 96-slot library and synthesizer Web Editor are incompatible. Do not use them with DRUMS. USB is for library transfer; Bluetooth is for playing. Back up before firmware changes. A complete performance snapshot does not include Bluetooth pairings or every system setting.
+The dedicated DRUMS Web Library manages complete kits, project sections and current performance over USB MIDI. Use Chrome or Edge on HTTPS or localhost. Download and extract the **mashina-drums-web-library** preview artifact, start a local server (python -m http.server 8000), and open localhost:8000. CONNECT FM1 opens a progress dialog and verifies the device snapshot. Stop playing during transfers.
+
+**USER / LIBRARY:** the left table shows the 32 positions of the selected bank. Add device kits or the entire bank to Available kits, or open/add a portable JSON collection. Add factory kits without connecting. Save collection writes a JSON file to your computer; Open JSON replaces the offline list and Add JSON appends. Click kits to select, Ctrl/Command-click for multiple, Shift-click for a range; choose a destination or drag onto a slot. Names are edited inline. Queue selected stages consecutive positions within one bank. Clearing a USER slot and restoring a factory LIBRARY kit also stage changes. Review shared project references before writing; nothing is sent until Write queued changes is confirmed.
+
+**PROJECTS:** add a section to the offline collection with its exact dependent kits. Save/open the JSON section collection. To restore a section at any destination, add bundled kits to the kit collection, queue them into your chosen slots, then select the matching positions for T1–T4. Unassigned tracks remain unassigned. A project cannot be written with missing dependencies.
+
+**BACKUP:** Save complete backup writes the verified device snapshot, including 64 kit positions, 32 sections and current performance. Save staged performance includes queued changes. Open offline workspace permits rearranging a backup without connecting. Open backup for restore and Stage restore prepare the complete restore; Write queued changes confirms it. Writes stop on failure and are individually verified, not one atomic device transaction. Reconnect and inspect before retrying. Current performance restores to RAM; use SAVE ALL to persist it. Export USER 001–032 creates a slot-ordered collection of 32 refined factory kits for handover. Factory restoration writes the compiled default kit bytes into a LIBRARY position. The original MASHINA 96-slot library and synthesizer Web Editor are incompatible. Do not use them with DRUMS. USB is for library transfer; Bluetooth is for playing. Back up before firmware changes. A complete performance snapshot does not include Bluetooth pairings or every system setting.
 
 ## 8. Emulator and installation
 

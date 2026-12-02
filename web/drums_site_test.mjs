@@ -17,5 +17,5 @@ for(const f of ['index.html','manual/index.html','web-library/guide.html','emu/i
  const h=read(root+f);assert.match(h,/MASHINA DRUMS/);assert.doesNotMatch(h,/@PRODUCT_NAME@|@PRODUCT_REPO@|@DRUMS_BUILD@|<!--LOCALIZED_LIBRARY_GUIDE-->|<!--MASHINA_MANUAL_CONTENT-->/);
  if(!f.startsWith('emu/'))for(const l of ['en','es','ja','ru','sr','hi'])assert.match(h,new RegExp('data-manual-lang="'+l+'"'));
 }
-for(const f of ['mashina-overview.svg','emu/felucca.wasm','mashina-nav.js'])assert.ok(existsSync(root+f));
+for(const f of ['mashina-overview.svg','emu/felucca.wasm','mashina-nav.js','web-library/index.html','web-library/drums-library-ui.mjs','web-library/drums-library-core.mjs','web-library/felucca.wasm'])assert.ok(existsSync(root+f));
 console.log('PASS: DRUMS overview, six manuals, six-language home and library guide, branded emulator and preview assets');

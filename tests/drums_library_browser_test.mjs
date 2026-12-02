@@ -1,0 +1,36 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+import assert from 'node:assert/strict';
+import {chromium} from 'playwright';
+import {createServer} from 'node:http';
+import {readFileSync} from 'node:fs';
+import {resolve,extname} from 'node:path';
+const root=resolve('build/drums-preview/web-library');
+const server=createServer((req,res)=>{try{const p=resolve(root,'.'+new URL(req.url,'http://localhost').pathname.replace(/\/$/,'/index.html'));if(!p.startsWith(root+'/'))throw Error('bad path');res.setHeader('Content-Type',({'.html':'text/html','.mjs':'text/javascript','.css':'text/css','.wasm':'application/wasm','.json':'application/json'})[extname(p)]||'application/octet-stream');res.end(readFileSync(p));}catch{res.statusCode=404;res.end();}});
+await new Promise(r=>server.listen(0,'127.0.0.1',r));
+let browser;
+try{
+ browser=await chromium.launch({channel:'chrome',headless:true,args:['--no-sandbox']});
+ const page=await browser.newPage({viewport:{width:1440,height:1000}});const errors=[];page.on('pageerror',e=>errors.push(e.message));
+ await page.addInitScript(()=>{
+  Object.defineProperty(navigator,'requestMIDIAccess',{value:async()=>{
+   const {instance}=await WebAssembly.instantiate(await(await fetch('felucca.wasm')).arrayBuffer(),{}),e=instance.exports;e._initialize();e.web_nor_erase();e.web_boot();
+   let now=0;const input={id:'in',name:'FM1 mock',state:'connected',open:async()=>{}};
+   const out={id:'out',name:'FM1 mock',state:'connected',open:async()=>{},send:a=>{const q=Uint8Array.from(a.slice(5,-1));new Uint8Array(e.memory.buffer,e.web_ud_wire_in(),q.length).set(q);const n=e.web_ud_wire_call(q.length,++now,1);const d=new Uint8Array(e.memory.buffer,e.web_ud_wire_out(),n).slice();queueMicrotask(()=>input.onmidimessage?.({data:Uint8Array.from([240,125,70,76,110,...d,247])}));}};
+   const access=new EventTarget();access.inputs=new Map([['in',input]]);access.outputs=new Map([['out',out]]);return access;
+  }});
+ });
+ await page.goto('http://127.0.0.1:'+server.address().port+'/');
+ await page.waitForFunction(()=>document.getElementById('status').textContent.startsWith('Ready.'));
+ await page.click('#add-factory');assert.equal(await page.locator('#kit-list .item').count(),32);
+ const download=page.waitForEvent('download');await page.click('#kit-save');await page.getByRole('button',{name:'Save',exact:true}).click();const f=await download;assert.match(f.suggestedFilename(),/collection\.json$/);
+ const path=await f.path();await page.click('#kit-open');await page.locator('#file').setInputFiles(path);await page.getByRole('button',{name:'Open collection',exact:true}).click();await page.waitForFunction(()=>document.getElementById('kit-count').textContent==='32');
+ await page.click('#connect');await page.waitForFunction(()=>document.getElementById('status').textContent.startsWith('Connected:'),{},{timeout:60000});
+ await page.locator('#kit-list .item').first().click();await page.selectOption('#kit-target','2');await page.click('#queue-kits');assert.match(await page.locator('#queue-count').textContent(),/1 changes/);
+ await page.click('[data-tab=library]');await page.selectOption('#kit-target','39');await page.click('#queue-kits');assert.match(await page.locator('#queue-count').textContent(),/2 changes/);
+ await page.click('#apply');await page.getByRole('button',{name:'Write to FM1',exact:true}).click();await page.waitForFunction(()=>document.getElementById('status').textContent.startsWith('All changes written'),{},{timeout:60000});
+ assert.equal(await page.locator('#queue-count').textContent(),'0 changes queued');
+ assert.match(await page.locator('#kit-rows tr[data-slot="39"] td:nth-child(2)').textContent(),/X ORIGINAL/);
+ await page.click('[data-tab=user]');assert.match(await page.locator('#kit-rows tr[data-slot="2"] td:nth-child(2)').textContent(),/X ORIGINAL/);
+ await page.click('[data-tab=backup]');const saved=page.waitForEvent('download');await page.click('#save-backup');await page.getByRole('button',{name:'Save',exact:true}).click();assert.match((await saved).suggestedFilename(),/backup\.json$/);
+ assert.deepEqual(errors,[]);console.log('PASS: browser offline collection save/open, connect progress, staged USER/LIBRARY write, complete backup download');
+}finally{await browser?.close();await new Promise(r=>server.close(r));}

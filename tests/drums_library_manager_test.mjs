@@ -1,0 +1,64 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+import assert from 'node:assert/strict';
+import {readFileSync,writeFileSync,mkdirSync} from 'node:fs';
+import {DrumLibraryProtocol,crc32} from '../web/emu/drums-library-protocol.mjs';
+import {createValidator} from '../build/drums-preview/web-library/drums-library-validator.mjs';
+import {KIND,zero,equal,renamed,kitItem,projectItem,collectionJSON,projectsJSON,importCollection,backupJSON,importBackup,cloneSnapshot,capture,matchingSlots,remapProject,planChanges,applyChanges,factoryExport,nameOf} from '../build/drums-preview/web-library/drums-library-core.mjs';
+import {midiPorts,openMidi} from '../build/drums-preview/web-library/drums-library-midi.mjs';
+const wasm=readFileSync('build/emu/felucca.wasm');
+const {validate,factory}=await createValidator(wasm);
+async function boot(){
+ const {instance}=await WebAssembly.instantiate(wasm,{}),e=instance.exports;e._initialize();e.web_nor_erase();e.web_boot();
+ let now=0,link=1;const exchange=a=>{new Uint8Array(e.memory.buffer,e.web_ud_wire_in(),a.length).set(a);let n=e.web_ud_wire_call(a.length,++now,link);return new Uint8Array(e.memory.buffer,e.web_ud_wire_out(),n).slice();};
+ return {e,exchange,nor:()=>new Uint8Array(e.memory.buffer,e.web_nor(),e.web_nor_size())};
+}
+const b=await boot(),c=new DrumLibraryProtocol(b.exchange);await c.connect();
+const initial=await capture(c,validate);assert.equal(initial.kits.filter(d=>d[0]).length,32);
+assert.deepEqual(factory.map(x=>x.data),initial.kits.slice(32));
+const collect=collectionJSON([kitItem(initial.kits[32],'Factory',32),kitItem(initial.kits[56],'Factory',56)]);
+const round=importCollection(JSON.parse(JSON.stringify(collect)),validate).kits;
+assert.deepEqual(round.map(x=>x.data),[initial.kits[32],initial.kits[56]]);
+const invalid=structuredClone(collect);invalid.kits[0].record.hex='ff'+invalid.kits[0].record.hex.slice(2);assert.throws(()=>importCollection(invalid,validate),/checksum/);
+const broken=initial.kits[32].slice();broken[20]=0;assert.equal(validate(KIND.KIT,broken),false);
+assert.throws(()=>importCollection({...collect,format:'MASHINA'},validate),/Not a supported/);
+const staged=cloneSnapshot(initial);staged.kits[0]=renamed(KIND.KIT,round[0].data,'MY DRUM KIT');staged.kits[47]=round[1].data.slice();
+assert.equal(planChanges(initial,staged,validate).length,2);
+assert.equal((await applyChanges(c,initial,staged,validate)).length,2);
+let snap=await capture(c,validate);assert.equal(nameOf(KIND.KIT,snap.kits[0]),'MY DRUM KIT');assert.deepEqual(snap.kits[47],round[1].data);
+assert.deepEqual(importBackup(JSON.parse(JSON.stringify(backupJSON(snap))),validate),snap);
+console.log('PASS: portable kit JSON, exact cross-bank destination, name, CRC and native validation');
+const section=new Uint8Array(380);section[0]=1;section.fill(255,1,5);section[1]=0;section.set(new TextEncoder().encode('P1:A'),8);for(let t=0;t<4;t++)section[24+32*t+1]=100;
+assert.ok(validate(KIND.PROJECT,section));let next=cloneSnapshot(snap);next.projects[0]=section;
+await applyChanges(c,snap,next,validate);snap=await capture(c,validate);
+const bundle=importCollection(projectsJSON([projectItem(snap.projects[0],snap.kits,'P1:A',0)]),validate).projects[0];
+assert.deepEqual(matchingSlots(bundle.dependencies[0],snap),[0]);
+next=cloneSnapshot(snap);next.kits[1]=bundle.dependencies[0].data.slice();next.projects[7]=remapProject(bundle,[1,255,255,255],next,validate);
+assert.throws(()=>remapProject(bundle,[33,255,255,255],next,validate),/matching kit/);
+await applyChanges(c,snap,next,validate);snap=await capture(c,validate);
+assert.equal(snap.projects[7][1],1);assert.equal(b.e.web_ud_project_recall(1,3),0);
+snap=await capture(c,validate);
+next=cloneSnapshot(snap);next.kits[0]=factory[1].data;
+await assert.rejects(applyChanges(c,snap,next,validate),/Explicit approval/);
+next.kits[0]=zero(KIND.KIT);assert.throws(()=>planChanges(snap,next,validate),/empty kit/);
+next.projects[0]=zero(KIND.PROJECT);await applyChanges(c,snap,next,validate);snap=await capture(c,validate);assert.equal(snap.kits[0][0],0);
+console.log('PASS: project collection dependencies, remapping, reference protection and ordered deletion');
+const restored=cloneSnapshot(initial);restored.current=snap.current.slice(); // clear association with deleted track before full restore
+restored.current[1190]=0;
+await applyChanges(c,snap,restored,validate,{restoreCurrent:true,allowReferenced:true});
+snap=await capture(c,validate);assert.deepEqual(snap,restored);
+let changed=cloneSnapshot(snap);changed.kits[4]=factory[2].data;
+await c.write(KIND.KIT,5,factory[3].data,crc32(snap.kits[5]));
+const pre=b.nor().slice();await assert.rejects(applyChanges(c,snap,changed,validate),/Device changed/);assert.deepEqual(b.nor(),pre);
+snap=await capture(c,validate);next=cloneSnapshot(snap);next.kits[0]=factory[0].data;next.kits[1]=factory[1].data;
+let writes=0;const faulty={read:(...a)=>c.read(...a),write:async(...a)=>{if(++writes===2)throw Error('Injected lost response');return c.write(...a);}};
+await assert.rejects(applyChanges(faulty,snap,next,validate),e=>e.done.length===1&&e.active.id===1);
+const partial=await capture(c,validate);assert.deepEqual(partial.kits[0],factory[0].data);assert.deepEqual(partial.kits[1],snap.kits[1]);
+const all=cloneSnapshot(initial);all.kits.splice(0,32,...factory.map(x=>x.data.slice()));assert.equal(factoryExport(all).kits.length,32);assert.throws(()=>factoryExport(initial),/32 USER/);
+console.log('PASS: complete backup restore, stale detection before writes, partial-write accounting, factory handover');
+// Actual SysEx framing and selected MIDI port, against the same dispatcher.
+const usb=await boot(),input={id:'in',name:'FM1',state:'connected',open:async()=>{}},out={id:'out',name:'FM1',state:'connected',open:async()=>{},send:a=>{assert.deepEqual(a.slice(0,5),[240,125,70,76,110]);assert.equal(a.at(-1),247);const d=usb.exchange(Uint8Array.from(a.slice(5,-1)));queueMicrotask(()=>input.onmidimessage?.({data:Uint8Array.from([240,125,70,76,110,...d,247])}));}};
+const access=new EventTarget();access.inputs=new Map([['in',input]]);access.outputs=new Map([['out',out]]);
+const ports=await midiPorts({requestMIDIAccess:async opt=>{assert.equal(opt.sysex,true);return access;}});let lost=false;const link=await openMidi(access,ports.pairs[0],{onDisconnect:()=>lost=true});await link.protocol.connect();assert.deepEqual((await link.protocol.read(KIND.KIT,32)).data,factory[0].data);
+input.state='disconnected';access.dispatchEvent(new Event('statechange'));assert.ok(lost&&!link.connected);await assert.rejects(link.protocol.read(KIND.KIT,32),/disconnected/);
+console.log('PASS: USB SysEx frame, verified device identity, disconnect handling');
+mkdirSync('build/drums-preview/web-library',{recursive:true});writeFileSync('build/drums-preview/web-library/factory-kits.json',JSON.stringify(collectionJSON(factory),null,2));

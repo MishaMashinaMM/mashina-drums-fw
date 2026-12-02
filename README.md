@@ -4,7 +4,7 @@
 
 ![MASHINA DRUMS — six engines, dual-layer pads, live modulation and performance banks](docs/mashina-overview.svg)
 
-**Feature-complete preview.** Automated firmware compilation and emulator tests have passed. Physical testing, final factory kits, Web Library browser manager and public installer are still pending. This branch is not a public hardware release.
+**Feature-complete preview.** Automated firmware compilation and emulator tests have passed. Physical testing, final factory kits, Web Library USB validation and public installer are still pending. This branch is not a public hardware release.
 
 ## Performance features
 
@@ -35,7 +35,7 @@ The emulator includes the physical panel, all six engines, kit/project storage a
 
 ## Kits and projects
 
-Create a complete kit with 16 pads and two layers per pad, then save it in USER. Each project section references four kit slots; changes to a shared kit affect every referencing section. Save edited kits before saving project sections. The dedicated DRUMS Web Library protocol supports verified transfers, but the browser manager and final factory collection are not yet published. The original MASHINA Web Editor and 96-slot Web Library are **not compatible**.
+Create a complete kit with 16 pads and two layers per pad, then save it in USER. Each project section references four kit slots; changes to a shared kit affect every referencing section. Save edited kits before saving project sections. The dedicated **DRUMS Web Library** supports portable JSON collections, any USER/LIBRARY destination, project bundles, complete backup/restore and verified write queues. Download the **mashina-drums-web-library** artifact from a successful integrated workflow, extract it, serve it locally with `python -m http.server 8000`, and open `http://localhost:8000`. Use Chrome or Edge with USB MIDI SysEx permission. The 32 factory drafts can be added to collections offline. The original MASHINA Web Editor and 96-slot Web Library are **not compatible**.
 
 Do not flash an inherited installer. Back up data before any firmware change; incompatible firmware uses a different storage layout.
 
