@@ -137,6 +137,7 @@ static int udl_record_valid(const uint8_t *r)
     if(r[0]!=1||r[1]||r[2]||r[3]||!udl_name_valid(r+4))return 0;
     return !ud_kit_decode(&ud_store_stage,r+20,UD_KIT_WIRE);
 }
+#include "unified_factory.h"
 static int udl_slot_read(uint32_t slot,uint8_t *out)
 {
     if(slot>=UDL_SLOTS)return UDL_INVALID;
@@ -145,6 +146,11 @@ static int udl_slot_read(uint32_t slot,uint8_t *out)
     if(rc)return -rc;
     const uint8_t *r=st_buf+(slot%UDL_PER_BANK)*UDL_REC;
     if(!udl_record_valid(r))return UDL_INVALID;
+#if UD_CLASSIC
+    /* Factory fallback only for a genuinely empty, validated record.
+     * No writes, no boot-time migration, no loss of custom overrides. */
+    if(!r[0]&&slot>=UDL_USER){udf_record(slot,out);return UDL_OK;}
+#endif
     memcpy(out,r,UDL_REC);
     return r[0]?UDL_OK:UDL_EMPTY;
 }
@@ -197,6 +203,11 @@ static int udl_referenced(uint32_t slot,uint32_t *mask)
 static int udl_slot_write(uint32_t slot,const uint8_t *in,uint32_t allow_replace)
 {
     if(slot>=UDL_SLOTS||allow_replace>1u||!udl_record_valid(in))return UDL_INVALID;
+#if UD_CLASSIC
+    /* Factory slots are never logically empty; an explicit zero record
+     * cannot satisfy wire readback. Existing populated overrides work. */
+    if(slot>=UDL_USER&&!in[0])return UDL_INVALID;
+#endif
     if(!udl_write_enabled())return UDL_LOCKED;
     uint32_t refs;int rc=udl_referenced(slot,&refs);if(rc)return rc;
     if(refs&&(!allow_replace||!in[0]))return UDL_REFERENCED;
@@ -337,6 +348,11 @@ static void udl_ui_meta_poll(void){
         uint32_t k=i*3+j;const uint8_t *p=st_buf+j*UDL_REC;
         ud_ui_kit_used[k]=!rc&&p[0]==1&&udl_record_valid(p);
         memset(ud_ui_kit_names[k],0,17);if(ud_ui_kit_used[k])memcpy(ud_ui_kit_names[k],p+4,16);
+#if UD_CLASSIC
+        else if(!rc&&k>=UDL_USER&&!p[0]&&udl_record_valid(p)){
+            ud_ui_kit_used[k]=1;memcpy(ud_ui_kit_names[k],udf_names[k-UDL_USER],16);
+        }
+#endif
     }else for(uint32_t j=0;j<UDL_PROJ_HALF;++j){
         uint32_t k=(i-22)*UDL_PROJ_HALF+j;const uint8_t *p=st_buf+j*UDL_PROJ_REC;
         ud_ui_proj_used[k]=!rc&&p[0]==1&&udl_project_valid(p);

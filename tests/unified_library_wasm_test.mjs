@@ -30,7 +30,42 @@ assert.equal(e.web_ud_library_slots(),64);
 assert.equal(e.web_ud_library_user_slots(),32);
 assert.equal(e.web_ud_library_entry_size(),1184);
 const before=nor(e).slice();
-for(let i=0;i<64;i++)assert.equal(e.web_ud_library_read(i),EMPTY);
+for(let i=0;i<32;i++)assert.equal(e.web_ud_library_read(i),EMPTY);
+const factoryNames=["X ORIGINAL","LAB ORIGINAL","AC ORIGINAL","IND ORIGINAL","808 ORIGINAL","909 ORIGINAL","X DELUXE","LAB DELUXE","AC DELUXE","IND DELUXE","808 DELUXE","909 DELUXE","ORGANIC","MACHINE","ANALOG","METALLIC","MINIMAL","COLOSSAL","TECHNO","HIP HOP","POST PUNK","INDUSTRIAL","ELECTRO","ROCK","VELOCITY","ALTERNATE","MOTION","HUMAN","TUNED","AMBIENT","GLITCH","MASHINA"];
+const hasClassic=e.web_ud_classic_enabled();
+for(let i=0;i<32;i++){
+ assert.equal(e.web_ud_library_read(i+32),hasClassic?OK:EMPTY);
+ if(!hasClassic)continue;
+ const record=entry(e).slice();
+ assert.equal(new TextDecoder().decode(record.slice(4,20)).replace(/\0.*$/,''),factoryNames[i]);
+ assert.equal(e.web_ud_library_recall(i+32),OK);
+ let a=0,b=0,models=new Set(),kinds=new Set();
+ for(let p=0;p<16;p++){
+  assert.equal(e.web_ud_device_get(p,0,0),36+p);
+  assert.equal(e.web_ud_device_get(p,0,11),1);
+  a+=e.web_ud_device_get(p,0,1);b+=e.web_ud_device_get(p,1,1);
+  models.add(e.web_ud_device_get(p,0,2));kinds.add(e.web_ud_device_get(p,0,3));
+  if(i===24){assert.equal(e.web_ud_device_get(p,0,10),79);assert.equal(e.web_ud_device_get(p,1,9),80);}
+  if(i===25){assert.equal(e.web_ud_device_get(p,0,60),0);assert.equal(e.web_ud_device_get(p,0,61),0);}
+  if(i===26)assert.ok(e.web_ud_device_get(p,0,52)>0);
+  if(i===27)assert.equal(e.web_ud_device_get(p,0,56),1);
+ }
+ assert.equal(a,16);assert.equal(b,i<6?0:i<12?5:i<18?0:i<26?16:i===31?7:0);
+ if(i<6){assert.equal(models.size,1);assert.equal(kinds.size,[8,10,12,12,16,16][i]);}
+ if(i>=12&&i<18)assert.equal(models.size,6);
+ e.web_ud_device_kit_save();
+ assert.deepEqual(new Uint8Array(e.memory.buffer,e.web_ud_kit_buffer(),e.web_ud_kit_size()),record.slice(20));
+}
+assert.deepEqual(nor(e),before,'factory reads and recalls do not write flash');
+if(hasClassic){
+ assert.equal(e.web_ud_library_recall(32),OK);
+ assert.equal(e.web_ud_track_set(0,0,0,4,77),0);
+ assert.equal(e.web_ud_capture_track(0,0,0),OK);
+ assert.equal(e.web_ud_library_recall(0),OK);assert.equal(e.web_ud_device_get(0,0,4),77);
+ assert.equal(e.web_ud_library_recall(32),OK);assert.notEqual(e.web_ud_device_get(0,0,4),77);
+ entry(e).fill(0);assert.equal(e.web_ud_library_write(0,0),OK);
+}
+console.log('PASS: 32 factory kits with exact saved records, engine coverage, layer counts, performance features and USER edit/copy');
 for(let p=0;p<8;p++)for(let s=0;s<4;s++)assert.equal(e.web_ud_project_read(p,s),EMPTY);
 const saved=[];
 for(let i=0;i<64;i++){
@@ -65,8 +100,8 @@ assert.equal(e.web_ud_device_get(0,0,12),97);
 entry(e).fill(0);
 assert.equal(e.web_ud_library_write(0,1),REFERENCED,'cannot delete referenced kit');
 assert.equal(e.web_ud_library_read(0),OK);assert.deepEqual(entry(e),replacement);
-entry(e).fill(0);assert.equal(e.web_ud_library_write(47,0),OK);
-ref(e,47,'EMPTY TARGET');assert.equal(e.web_ud_project_write(0,0),EMPTY);
+entry(e).fill(0);assert.equal(e.web_ud_library_write(31,0),OK);
+ref(e,31,'EMPTY TARGET');assert.equal(e.web_ud_project_write(0,0),EMPTY);
 project(e).fill(0);assert.equal(e.web_ud_project_write(0,0),OK);
 entry(e).fill(0);assert.equal(e.web_ud_library_write(0,0),OK);
 assert.equal(e.web_ud_library_read(0),EMPTY);
