@@ -291,7 +291,7 @@ static const udf_layer_t udf_kits[32][16][2]={
         {{78,79,22,0,0,{0,0,2,2},{64,46,0,73,64,67,5,0,255,255}},{255,0,0,0,0,{0},{0}}},
         {{5,91,24,0,0,{0,0,2,2},{64,76,73,46,64,8,5,255,255,255}},{255,0,0,0,0,{0},{0}}},
         {{54,91,-30,0,0,{0,0,2,2},{88,100,78,86,98,94,85,55,255,255}},{255,0,0,0,0,{0},{0}}},
-        {{89,85,26,0,0,{0,0,9,2},{64,46,0,73,64,67,5,0,255,255}},{255,0,0,0,0,{0},{0}}},
+        {{34,85,26,0,0,{0,0,9,2},{72,88,80,92,92,96,72,48,255,255}},{255,0,0,0,0,{0},{0}}},
         {{58,91,30,0,0,{0,0,2,2},{90,82,78,86,70,105,85,44,255,255}},{255,0,0,0,0,{0},{0}}},
         {{23,85,18,0,0,{0,0,9,2},{96,24,64,115,95,64,73,74,110,94}},{255,0,0,0,0,{0},{0}}},
     },
@@ -629,7 +629,8 @@ static void udf_layer(ud_layer_t *l,const udf_layer_t *r)
     ud_layer_init(l,models[m],r->sound&15);
     l->level=r->level;l->pan=r->pan;l->pitch=r->pitch;l->delay=r->delay;memcpy(l->fx,r->fx,4);
     if(m==0){
-        uint8_t *p=&l->patch.x.morph;for(uint32_t i=0;i<7;++i)if(r->edit[i]!=255)p[i]=r->edit[i];
+        l->patch.x.morph=r->edit[0];l->patch.x.tune=r->edit[1];l->patch.x.tone=r->edit[2];
+        l->patch.x.decay=r->edit[3];l->patch.x.noise=r->edit[4];l->patch.x.fm=r->edit[5];l->patch.x.fold=r->edit[6];
         if(r->edit[7]!=255)l->patch.x.layer=r->edit[7];
         if(r->edit[8]!=255)l->patch.x.colour=r->edit[8];
         if(r->edit[9]!=255)l->patch.x.hands=r->edit[9];

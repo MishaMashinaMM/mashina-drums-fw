@@ -55,6 +55,30 @@ for(let i=0;i<32;i++){
  if(i>=12&&i<18)assert.equal(models.size,6);
  e.web_ud_device_kit_save();
  assert.deepEqual(new Uint8Array(e.memory.buffer,e.web_ud_kit_buffer(),e.web_ud_kit_size()),record.slice(20));
+ // Isolate each enabled layer through the actual synthesis path, with
+ // the supplied patch, pitch, velocity limits, offsets and modulation.
+ // This is a signal sanity check, not subjective acoustic approval.
+ for(let p=0;p<16;p++)for(let j=0;j<2;j++){
+  if(!e.web_ud_device_get(p,j,1))continue;
+  e.web_ud_init();
+  new Uint8Array(e.memory.buffer,e.web_ud_kit_buffer(),e.web_ud_kit_size()).set(record.slice(20));
+  assert.equal(e.web_ud_kit_load(e.web_ud_kit_size()),0);
+  assert.equal(e.web_ud_set(p,j^1,1,0),0);
+  // Alternate layers can be silent on the first hit by design; audition
+  // the enabled hit directly in the isolated fixture, without changing
+  // the actual factory record.
+  if(i===25){assert.equal(e.web_ud_set(p,j,59+j,100),0);assert.equal(e.web_ud_set(p,j,61+j,100),0);}
+  assert.equal(e.web_ud_hit_pad(p,i===24&&j===0?60:110),1,'factory trigger '+i+'/'+p+'/'+j);
+  let peak=0;
+  for(let block=0;block<6;block++){
+   e.web_ud_render(1024);
+   for(const ch of [e.web_out_l(),e.web_out_r()])for(const v of new Float32Array(e.memory.buffer,ch,1024)){
+    assert.ok(Number.isFinite(v));peak=Math.max(peak,Math.abs(v));
+   }
+  }
+  assert.ok(peak>0.00001,'silent factory layer '+i+'/'+p+'/'+j);
+ }
+
 }
 assert.deepEqual(nor(e),before,'factory reads and recalls do not write flash');
 if(hasClassic){
