@@ -458,6 +458,16 @@ EXPORT uint32_t web_ud_bank_state(void){return ud_device.bank_on|(ud_device.bank
 EXPORT uint32_t web_ud_ui_state(uint32_t field){switch(field){case 0:return ud_ui_page;case 1:return ui.menu;case 2:return ui.menu?menu_page():0;case 3:return ud_ui_pad;case 4:return ud_ui_layer;case 5:return ui.menu_sel;case 6:return ud_ui_sub;default:return 0;}}
 EXPORT uint32_t web_ud_model_count(void){return UD_UI_MODELS;}
 EXPORT uint32_t web_ud_layout_ready(void){return ud_layout_ready;}
+/* Offline Web Library preflight: the exact native validators, not a
+ * second JS implementation of UDK7 or the global FX/macro constraints.
+ * This private WASM instance never applies the records or writes flash. */
+EXPORT uint8_t *web_ud_validate_buffer(void){return udw_data;}
+EXPORT uint32_t web_ud_validate_record(uint32_t kind,uint32_t size){
+    if(kind==UDW_KIT&&size==UDL_REC)return udl_record_valid(udw_data);
+    if(kind==UDW_PROJECT&&size==UDL_PROJ_REC)return udl_project_valid(udw_data);
+    if(kind==UDW_CURRENT&&size==UDS_BYTES){memcpy(ud_store_wire,udw_data,UDS_BYTES);return uds_validate();}
+    return 0;
+}
 /* Exact shared command dispatcher; JS tests simulate request frames. */
 static uint8_t web_udw_in[192],web_udw_out[UDW_REPLY];
 EXPORT uint8_t *web_ud_wire_in(void){return web_udw_in;}
