@@ -414,31 +414,49 @@ static void ui_leds(void)
     if (song.playing || (seq_counting() && cin_pos < click_beat_len() / 4u))   /* counting in: green on each beat */
         nl[LED_PLAY_GREEN >> 3] |= (uint8_t)(1u << (LED_PLAY_GREEN & 7u));
 #if FELUCCA_UNIFIED_DRUMS
-    /* Bank status must be unambiguous even in inverted/dim LED modes.
-     * Keep PLAY and OCT indicators independent of the legacy octave LEDs. */
+    /* One authoritative picture for all fourteen DRUMS panel buttons.
+     * The inherited melodic family/layer/transport LEDs do not describe
+     * the pad-centric UI. Availability of an action is not an active
+     * state: no breathing prompts or stuck legacy page indicators.
+     * Keep the piano-key LED modes independent. HIGH is the regular
+     * button glow; LOW is the optional darker glow. Legacy OFF/INVERT
+     * only affect the keys, never invert or extinguish panel controls. */
     {
-        const uint8_t ids[]={B_PLAY,B_OCTDN,B_OCTUP};
-        uint32_t oct_status=oct_leds();
-        for(uint32_t j=0;j<3;++j){
-            uint32_t id=panel.btn[ids[j]];
+        uint32_t active=0;
+        if(ui.menu)active|=1u<<B_HOME;
+        else if(cm_ui_open)active|=1u<<B_REC;
+        else if(ud_ui_active){
+            static const uint8_t page_btn[]={
+                B_SCL,B_ENV,B_ENV,B_FX,B_EDIT,B_SAVE,B_GLO,
+                B_ENV,B_LFO,B_SEQ,B_ARP,B_ARP
+            };
+            if(ud_ui_page<sizeof page_btn)active|=1u<<page_btn[ud_ui_page];
+        }
+        if(live_recall_on||(!ui.menu&&(cm_ui_open||cm_wait==2)))active|=1u<<B_REC;
+        if(ud_device.bank_on){
+            active|=1u<<B_PLAY;
+            /* OCT keys represent the bank only when they actually select it.
+             * In menus, SAVE and REC they are momentary controls instead. */
+            if(!ui.menu&&!cm_ui_open&&ud_ui_page!=UDUI_SAVE){
+                if(ud_device.bank_pick==1)active|=1u<<B_OCTDN;
+                else if(ud_device.bank_pick==2)active|=1u<<B_OCTUP;
+            }
+        }
+        uint32_t held=fm1_in.buttons;
+        for(k=0;k<NB;++k){
+            uint32_t id=panel.btn[k];
+            int on=(active&(1u<<k))||(held&(1u<<id));
             led_clear(nl,id);led_clear(nd,id);led_clear(nb,id);led_clear(nm,id);
-            if(!j)led_put(nl,id,ud_device.bank_on);
-            else if(ui.menu||cm_ui_open){
-                led_put(nl,id,j==1?(oct_status&1u):(oct_status&2u));
-                led_put(nb,id,j==1?(oct_status&OCT_BREATH_DN):(oct_status&OCT_BREATH));
-            }else if(ud_ui_page==UDUI_SAVE){
-                /* Match the original action/name dialog: steady cancel,
-                 * breathing confirmation whenever an action is selected. */
-                if(j==1)led_put(nl,id,1);
-                else led_put(nb,id,ud_store_status!=1&&(ud_ui_name_on||ud_ui_allow||
-                    (ud_ui_save_mode==UDSV_USER?ud_ui_save_action>=2:
-                     ud_ui_save_mode==UDSV_PRESETS?ud_ui_save_action==3:
-                     ud_ui_save_mode==UDSV_TOOLS?ud_ui_save_action!=0:ud_ui_save_action>=3)));
-            }else led_put(nl,id,ud_device.bank_on&&ud_device.bank_pick==j);
+            if(on)led_put(nl,id,1);
+            else{
+                led_put(nd,id,1);
+                /* DIM HI uses nd for the mid level below. In legacy
+                 * OFF/INVERT use nm solely to restore that same idle
+                 * brightness for panel buttons (hi mask stays zero). */
+                if(mode!=LEDS_DIM&&mode!=LEDS_DIM_LO)led_put(nm,id,1);
+            }
         }
         nl[LED_PLAY_GREEN>>3]&=(uint8_t)~(1u<<(LED_PLAY_GREEN&7u));
-        if(!ui.menu&&ud_ui_page==UDUI_BANK){led_clear(nb,panel.btn[B_SEQ]);led_put(nl,panel.btn[B_SEQ],1);}
-        if(!ui.menu&&ud_ui_arp()){led_clear(nb,panel.btn[B_ARP]);led_put(nl,panel.btn[B_ARP],1);}
     }
 #endif
     fm1_led_dim_level(mode == LEDS_DIM_LO);

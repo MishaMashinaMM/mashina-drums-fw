@@ -107,7 +107,49 @@ e.web_enc(5,100);run(20);assert.equal(e.web_ud_track_get(pt,pp,pl,2),22);
 e.web_enc(6,15);run(20);assert.equal(e.web_ud_track_get(pt,pp,pl,3),15);
 console.log('PASS: HOME menu press/hold, About navigation, SEL four original grid controls');
 
- // Actual panel workflow for all eight FX screens.
+ // Every DRUMS panel button uses only full/idle levels, not legacy
+// page families, breathing or inverted transport indicators.
+e=await boot();run(900);
+const allPanel=(1<<14)-1;
+const ledState=bits=>{
+ assert.equal(e.web_lit_buttons(),bits);
+ assert.equal(e.web_dim_buttons(),allPanel&~bits);
+ assert.equal(e.web_breath_buttons(),0);
+};
+ledState(1<<5); // boots to GLO, not inherited HOME
+for(const b of [0,1,2,3,4,5,7,8,9]){
+ button(b);ledState(1<<b);
+}
+// HOME and REC overlays replace the previous page's LED.
+button(6);ledState(1<<6);
+button(6);ledState(1<<9);
+button(11);ledState(1<<11);
+e.web_buttons(1<<12);run(20);ledState((1<<11)|(1<<12));
+e.web_buttons(0);run(20);ledState(1<<11);
+button(11);ledState(1<<9);
+button(10);ledState((1<<9)|(1<<10));
+button(12);ledState((1<<9)|(1<<10)|(1<<12));
+button(13);ledState((1<<9)|(1<<10)|(1<<13));
+button(7);ledState((1<<7)|(1<<10));
+button(9);ledState((1<<9)|(1<<10)|(1<<13));
+button(10);ledState(1<<9);
+// Held momentary buttons return to idle on release, including at HOME.
+button(6);ledState(1<<6);
+for(const b of [12,13]){
+ e.web_buttons(1<<b);run(20);ledState((1<<6)|(1<<b));
+ e.web_buttons(0);run(20);ledState(1<<6);
+}
+// All legacy glow values keep the panel state semantics; only the LOW
+// option changes the regular button glow. Piano keys remain independent.
+for(const mode of [0,1,2,3]){
+ e.web_ud_led_mode(mode);run(10);ledState(1<<6);
+ assert.equal(e.web_dim_level(),mode===3?1:0);
+ assert.equal(e.web_ud_mid_buttons(),mode===3?0:allPanel&~(1<<6));
+}
+e.web_ud_led_mode(0);run(10);
+console.log('PASS: all DRUMS panel buttons share active/held vs idle brightness, overlays, bank states and glow modes');
+
+// Actual panel workflow for all eight FX screens.
 e=await boot();run(900);button(0);
 assert.equal(e.web_ud_fx_pages(),8);assert.equal(e.web_ud_fx_page(),0);
 const origPad=e.web_ud_track_get(0,0,0,12);
@@ -397,7 +439,7 @@ const bankHeader=screen().slice(0,240*64);
 e.web_enc(1,1);run(20);assert.equal(e.web_ud_ui_state(4),1);
 e.web_enc(4,1);run(20);assert.equal(get(0,0,1,54),1);e.web_enc(4,-1);run(20);
 const maskBank=(1<<10)|(1<<12)|(1<<13);
-const bankState=(v,led)=>{assert.equal(e.web_ud_bank_state(),v);assert.equal(e.web_lit_buttons()&maskBank,led);assert.equal(e.web_dim_buttons()&maskBank,0);};
+const bankState=(v,led)=>{assert.equal(e.web_ud_bank_state(),v);assert.equal(e.web_lit_buttons()&maskBank,led);assert.equal(e.web_dim_buttons()&maskBank,maskBank&~led);};
 button(12);bankState(0,0);
 button(10);bankState(1,1<<10);
 function hitAll(){for(let track=0;track<4;track++)e.web_ud_device_midi(1,0x90+track,36,120);run(1);}

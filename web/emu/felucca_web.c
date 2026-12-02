@@ -774,6 +774,11 @@ EXPORT uint32_t web_lit_keys(void) { return led_keys(fm1_led); }
 EXPORT uint32_t web_dim_buttons(void) { return led_buttons(fm1_led_dim); }
 EXPORT uint32_t web_dim_keys(void) { return led_keys(fm1_led_dim); }
 EXPORT uint32_t web_dim_level(void) { return web_dim_lo; }
+#if FELUCCA_UNIFIED_DRUMS
+/* Emulator test hooks: inspect the actual published LED masks. */
+EXPORT void web_ud_led_mode(uint32_t mode){if(mode<LEDS_COUNT)settings_leds=(uint8_t)mode;}
+EXPORT uint32_t web_ud_mid_buttons(void){return led_buttons(fm1_led_mid);}
+#endif
 EXPORT uint32_t web_breath_buttons(void) { return led_buttons(fm1_led_breath); }   /* #119: dark .. ~60 % of lit */
 EXPORT uint32_t web_breath_keys(void) { return led_keys(fm1_led_breath); }
 EXPORT uint32_t web_mid_keys(void) { return led_keys(fm1_led_mid); }   /* the DRUM grid's beats: a steady mid level */

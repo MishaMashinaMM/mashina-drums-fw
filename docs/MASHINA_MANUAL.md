@@ -10,6 +10,8 @@ Connect a MIDI pad controller or keyboard via TRS MIDI or USB MIDI from a host. 
 
 On pad pages, PRESET selects pads 1–16, ALGORITHM selects layer A/B, SELECT selects pages, and K1–K4 edit the displayed cards. A selected disabled layer is still editable. HOME opens/closes system settings with a short press. GLO + OCT− is panic. PLAY and OCT buttons have special bank functions outside contextual menus.
 
+Panel buttons are fully bright when held or active, and otherwise share a steady idle glow. The current page (including HOME and REC), armed PLAY mode and selected bank are indicated without blinking. LED GLOW LOW gives a darker idle glow; OFF and INVERT retain their keyboard-key behavior without extinguishing or inverting the panel buttons.
+
 | Button | Purpose |
 | --- | --- |
 | SEL | Pad note, pad enable, engine, sound |
@@ -56,7 +58,7 @@ ARP → HUMANIZE (1/2): K1 HUMANIZE ON/OFF, K2 DEPTH 1–100%, K3 TARGET (ALL, P
 
 ARP → ALTERNATE (2/2): K1 HIT 1 A, K2 HIT 1 B, K3 HIT 2 A, K4 HIT 2 B, each 0–100% of original layer gain. All default to 100%. Example: 100/0 then 0/100 alternates two snares. 100/25 then 25/100 alternates blended layers. Settings are per pad, regardless of selected layer; each pad has its own counter, reset to hit 1 on kit/project recall. Zero gain skips that layer. Silent alternate rows can advance the counter.
 
-SEQ → BANK MODE: K1 MODE, K2 BANK A, K3 BANK B (ON/OFF per layer). MODE OFF ignores bank membership. MODE ON plays the layer only in enabled banks when a bank is selected. Press PLAY to arm bank mode; neither bank is selected initially. OCT− selects A, OCT+ selects B; only the selected OCT LED is lit. PLAY OFF returns to the original setup. All four tracks switch together; existing disabled pads/layers and velocity zones still apply. Newly muted voices fade or cancel if pending. Membership is stored with the kit; live bank selection starts OFF at reboot. SAVE, REC and system dialogs retain their contextual shortcuts.
+SEQ → BANK MODE: K1 MODE, K2 BANK A, K3 BANK B (ON/OFF per layer). MODE OFF ignores bank membership. MODE ON plays the layer only in enabled banks when a bank is selected. Press PLAY to arm bank mode; neither bank is selected initially. OCT− selects A, OCT+ selects B; only the selected OCT LED is fully bright. PLAY OFF returns to the original setup. All four tracks switch together; existing disabled pads/layers and velocity zones still apply. Newly muted voices fade or cancel if pending. Membership is stored with the kit; live bank selection starts OFF at reboot. SAVE, REC and system dialogs retain their contextual shortcuts.
 
 ## 5. Mixing, FX and connectivity
 
