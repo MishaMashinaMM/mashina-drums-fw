@@ -23,7 +23,7 @@ try{
  await page.waitForFunction(()=>document.getElementById('status').textContent.startsWith('Ready.'));
  await page.click('#add-factory');assert.equal(await page.locator('#kit-list .item').count(),32);
  const download=page.waitForEvent('download');await page.click('#kit-save');await page.getByRole('button',{name:'Save',exact:true}).click();const f=await download;assert.match(f.suggestedFilename(),/collection\.json$/);
- const path=await f.path();await page.click('#kit-open');await page.locator('#file').setInputFiles(path);await page.getByRole('button',{name:'Open collection',exact:true}).click();await page.waitForFunction(()=>document.getElementById('kit-count').textContent==='32');
+ const path=await f.path();const chooser=page.waitForEvent('filechooser');await page.click('#kit-open');await (await chooser).setFiles({name:'collection.json',mimeType:'application/json',buffer:readFileSync(path)});await page.getByRole('button',{name:'Open collection',exact:true}).click();await page.waitForFunction(()=>document.getElementById('kit-count').textContent==='32');
  await page.click('#connect');await page.waitForFunction(()=>document.getElementById('status').textContent.startsWith('Connected:'),{},{timeout:60000});
  await page.locator('#kit-list .item').first().click();await page.selectOption('#kit-target','2');await page.click('#queue-kits');assert.match(await page.locator('#queue-count').textContent(),/1 changes/);
  await page.click('[data-tab=library]');await page.selectOption('#kit-target','39');await page.click('#queue-kits');assert.match(await page.locator('#queue-count').textContent(),/2 changes/);
@@ -33,4 +33,4 @@ try{
  await page.click('[data-tab=user]');assert.match(await page.locator('#kit-rows tr[data-slot="2"] td:nth-child(2)').textContent(),/X ORIGINAL/);
  await page.click('[data-tab=backup]');const saved=page.waitForEvent('download');await page.click('#save-backup');await page.getByRole('button',{name:'Save',exact:true}).click();assert.match((await saved).suggestedFilename(),/backup\.json$/);
  assert.deepEqual(errors,[]);console.log('PASS: browser offline collection save/open, connect progress, staged USER/LIBRARY write, complete backup download');
-}finally{await browser?.close();await new Promise(r=>server.close(r));}
+}catch(error){console.error(error);for(const p of browser?.contexts().flatMap(c=>c.pages())||[])console.error('Browser state:',await p.locator('body').innerText());throw error;}finally{await browser?.close();await new Promise(r=>server.close(r));}
