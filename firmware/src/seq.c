@@ -46,6 +46,10 @@ static uint32_t last_note_serial; /* increments on each struck note, even repeat
 static volatile uint8_t transport_req;   /* 1 start, 2 stop, 3 restart (from the UI) */
 static volatile uint8_t panic_req;       /* bit per track: release every sounding note (preset / engine change) */
 static volatile uint8_t panic_all_req;   /* GLO + OCT-: hard silence, including MIDI sustain and ownership */
+#if FELUCCA_UNIFIED_DRUMS
+/* 1: confirmed panel SAVE, 2: commit finished; release after draining MIDI. */
+static volatile uint8_t ud_save_quiet;
+#endif
 static uint8_t panic_mode_screen;         /* temporary monochrome UI overlay while GLO remains held */
 static volatile uint8_t midi_hint;       /* MIDI IN played track n - 1, which is not the selected one (the UI says so) */
 
@@ -1080,7 +1084,7 @@ static void key_on(uint32_t k, track_t *t)
 {
 #if FELUCCA_UNIFIED_DRUMS
     (void)t;
-    if(k<UD_PADS){
+    if(k<UD_PADS&&!ud_save_quiet){
         last_note=ud_track_kit(&ud_device,ud_device.selected)->pad[k].note;last_note_serial++;
         ud_hit_pad(&ud_device,k,100);
     }
@@ -2489,12 +2493,12 @@ static void events_block(uint32_t n)
             ud_release_source(&ud_device,source,16);continue;
         }
         if(status>=0x80u&&status<0xf0u)ud_preview_rx[ch]++;
-        if(st==0x90u){if(d2)ud_hit_from(&ud_device,d1,d2,source,ch);continue;}
+        if(st==0x90u){if(d2&&!ud_save_quiet)ud_hit_from(&ud_device,d1,d2,source,ch);continue;}
         if(st==0x80u)continue;
         if(st==0xB0u&&(d1==120u||d1==123u)){
             ud_release_source(&ud_device,source,ch);continue;
         }
-        if(st==0xB0u){ud_cm_receive(ch,d1,d2);continue;}
+        if(st==0xB0u){if(!ud_save_quiet)ud_cm_receive(ch,d1,d2);continue;}
         /* Do not route unified MIDI into legacy melodic tracks. */
         if(status<0xF8u)continue;
 #endif
@@ -2570,6 +2574,10 @@ static void events_block(uint32_t n)
     }
     if (song.playing)
         song.tick++;
+#if FELUCCA_UNIFIED_DRUMS
+    /* Drop notes arriving during flash operations rather than replaying them. */
+    if(ud_save_quiet==2u)ud_save_quiet=0;
+#endif
 }
 
 #include "song_play.c"                           /* the song: the ISR's part (song_chain.c) */

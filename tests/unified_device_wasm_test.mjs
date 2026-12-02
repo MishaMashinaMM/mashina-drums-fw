@@ -95,8 +95,16 @@ const nor=new Uint8Array(e.memory.buffer,e.web_nor(),e.web_nor_size());
 const first=nor.slice(0xcc000,0xd0000);
 assert.ok(first.some(v=>v!==255));
 e.web_ud_track_set(3,5,0,4,77);e.web_ud_track_rx(3,9);
-e.web_ud_device_set(2,1,12,64);e.web_ud_device_store(1);run(100);
+e.web_ud_device_set(2,1,12,64);
+// A confirmed SAVE must interrupt all voices, including queued note-ons.
+e.web_ud_device_probe_hit(36,110);assert.ok(e.web_ud_device_busy()>0,'active before save');
+e.web_ud_device_store(1);
+assert.ok(e.web_ud_device_midi(1,0x90,36,110));
+run(100);assert.equal(e.web_ud_device_busy(),0,'SAVE panics and suppresses pending notes');
 assert.equal(e.web_ud_device_store_status(),2);
+assert.ok(e.web_ud_device_midi(1,0x90,36,110));run(1);
+assert.ok(e.web_ud_device_busy()>0,'new notes play after save');
+e.web_ud_device_panic();run(6);
 assert.ok(nor.slice(0xcc000,0xce000).some(v=>v!==255));
 assert.ok(nor.slice(0xce000,0xd0000).some(v=>v!==255));
 e.web_ud_device_set(2,1,12,0);

@@ -12,7 +12,14 @@ static void udl_ui_meta_poll(void);
 #endif
 enum { UDS_IDLE,UDS_WAIT,UDS_SAVED,UDS_LOADED,UDS_EMPTY,UDS_ERROR,UDS_FOREIGN };
 static uint8_t ud_store_bad_track;
-static void ud_store_request(uint32_t op){ud_store_bad_track=0;ud_store_req=(uint8_t)op;ud_store_status=UDS_WAIT;}
+static void ud_store_request(uint32_t op)
+{
+    uint32_t f=irq_save();
+    ud_store_bad_track=0;ud_store_req=(uint8_t)op;ud_store_status=UDS_WAIT;
+    /* Only the final confirmed SAVE (not entering SAVE or naming a kit). */
+    if(op==1u||op==3u||op==5u){ud_save_quiet=1;panic_all_req=1;}
+    irq_restore(f);
+}
 #if FELUCCA_FLASH
 #define UDS_BASE 0xCC000u
 #define UDS_BANK 0x2000u
@@ -199,15 +206,18 @@ static void ud_store_save(void)
 static void ud_store_boot(void){if(ud_restore_off!=0xD1u)ud_store_load();}
 static void ud_store_poll(void)
 {
-    if(fm1_in.buttons||fm1_in.notes||ud_awake(&ud_device)||mi_r!=mi_w)return;
+    /* Wait for the audio-block panic acknowledgement, never natural decay
+     * for a confirmed SAVE. Keep the existing hardware/queue safety gates. */
+    if(panic_all_req||fm1_in.buttons||fm1_in.notes||ud_awake(&ud_device)||mi_r!=mi_w)return;
     if(!ud_store_req){udl_ui_meta_poll();return;}
     uint32_t op=ud_store_req;ud_store_req=0;
     if(op==1)ud_store_save();else if(op==2)ud_store_load();
     else {int rc=udl_panel_op(op);ud_store_status=rc?7u+(uint8_t)rc:((op==3||op==5||op>=7)?UDS_SAVED:UDS_LOADED);}
     memset(ud_store_name,0,sizeof ud_store_name);
+    if(ud_save_quiet==1u)ud_save_quiet=2u; /* resume after one audio block */
 }
 #else
 static void ud_store_boot(void){}
-static void ud_store_poll(void){if(ud_store_req){ud_store_req=0;ud_store_status=UDS_ERROR;}}
+static void ud_store_poll(void){if(ud_store_req){ud_store_req=0;ud_store_status=UDS_ERROR;if(ud_save_quiet==1u)ud_save_quiet=2u;}}
 #endif
 #endif
