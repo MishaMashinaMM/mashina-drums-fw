@@ -391,6 +391,25 @@ static void con_exec(const char *p)
         if (code != BLE_NO_PASSKEY) { con_puts("PASSKEY "); for (uint32_t d=100000u; d; d/=10u) con_putc('0'+(code/d)%10u); con_puts("\r\n"); }
     }
 #endif
+#if UD_COST_TIMING
+    else if(con_word(&p,"cost")){
+        if(con_word(&p,"on")){
+            if(mc_two())con_puts("Select one core first for isolated timings.\r\n");
+            else{uint32_t f=irq_save();memset(ud_cost_samples,0,sizeof ud_cost_samples);ud_cost_profile_on=1;irq_restore(f);con_puts("Voice timing capture on.\r\n");}
+        }else if(con_word(&p,"off")){ud_cost_profile_on=0;con_puts("Voice timing capture off.\r\n");}
+        else{
+            static const char *const names[]={"X","LAB","AC","IND","808","909"};
+            con_puts("engine kind stage count min_ticks peak_ticks\r\n");
+            for(uint32_t m=0;m<6u;++m)for(uint32_t k=0;k<16u;++k)for(uint32_t a=0;a<2u;++a){
+                uint32_t f=irq_save();ud_cost_sample_t r=ud_cost_samples[m][k][a];irq_restore(f);
+                if(!r.count)continue;
+                con_puts(names[m]);con_putc(' ');con_dec(k);con_putc(' ');con_dec(a);
+                con_putc(' ');con_dec(r.count);con_putc(' ');con_dec(r.min);
+                con_putc(' ');con_dec(r.peak);con_puts("\r\n");
+            }
+        }
+    }
+#endif
     else if (con_word(&p, "status"))
         con_status();
     else if (con_word(&p, "dbg"))

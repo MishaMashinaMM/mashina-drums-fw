@@ -138,13 +138,14 @@ p.web_ud_probe_clear_voices();
 assert.equal(p.web_ud_device_governor(0,24*8),16,'dual-core baseline');
 assert.equal(p.web_ud_device_governor(0,172*20),16,'idle cannot earn capacity above baseline');
 for(let i=0;i<16;i++)for(let j=0;j<2;j++){
-  p.web_ud_device_set(i,j,2,19);p.web_ud_device_set(i,j,3,10);
-  p.web_ud_device_set(i,j,1,1);p.web_ud_device_set(i,j,12,35);
-  p.web_ud_device_set(i,j,13,40);p.web_ud_device_set(i,j,14,45);p.web_ud_device_set(i,j,15,20);
+  p.web_ud_device_set(i,j,2,15);p.web_ud_device_set(i,j,3,1); // dry LAB snare = four reference units
+  p.web_ud_device_set(i,j,1,1);p.web_ud_device_set(i,j,12,0);
+  p.web_ud_device_set(i,j,13,0);p.web_ud_device_set(i,j,14,0);p.web_ud_device_set(i,j,15,0);
 }
 assert.equal(p.web_ud_device_probe_hit(36,110),2);
 assert.equal(p.web_ud_device_governor(1,1),16,'one expensive half must not reduce the cap');
-assert.equal(p.web_ud_device_actual_cap(),16,'allocator cannot collapse to two active voices');
+assert.equal(p.web_ud_device_cost_limit(),64,'allocator cannot collapse to two active voices');
+assert.equal(p.web_ud_device_actual_cap(),28,'physical pool stays distinct from the work budget');
 assert.equal(p.web_ud_device_governor(3,12),16,'repeated guard pressure at two voices does not shrink admission cap');
 assert.equal(p.web_ud_device_busy(),2);
 for(let i=1;i<3;i++)p.web_ud_device_probe_hit(36+i,110);

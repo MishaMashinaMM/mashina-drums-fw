@@ -2,7 +2,7 @@
 name: MASHINA DRUMS classic integrated emulator and compile
 on:
   push:
-    branches: [classic-808-909]
+    branches: [classic-808-909, weighted-polyphony]
   workflow_dispatch:
 permissions:
   contents: read

@@ -101,7 +101,8 @@ typedef struct {
     ud_voice_t tail[UD_FADE_VOICES];
     uint32_t sequence,stolen,hard_steals,lfo_clock;
     uint32_t budget_steals; /* excludes intentional retriggers and chokes */
-    uint8_t limit, tight; /* budget pressure prevents adding fade work */
+    uint8_t limit, tight; /* physical voice ceiling and fade policy */
+    uint16_t cost_limit; /* zero = count-only standalone test mode */
     uint8_t bank_on,bank_pick; /* global live state: 0 neutral, 1 A, 2 B */
     uint16_t alt_phase[UD_TRACKS];
 } ud_machine_t;
@@ -261,8 +262,63 @@ static void ud_retire(ud_machine_t *d,uint32_t slot,int allow_fade)
     v->active=0;
     d->stolen++;
 }
-static uint32_t ud_allocate(ud_machine_t *d)
+/* Provisional cost units, not FM1 measurements. A reference voice costs
+ * four units. Reserve the full cost of pending hits and fade tails; do not
+ * discount established decays until measured. */
+#define UD_COST_REF 4u
+#define UD_COST_MAX 10u
+static uint32_t ud_layer_cost(const ud_machine_t *d,const ud_layer_t *l,uint32_t track)
 {
+    uint32_t w=4u,k=ud_sound_kind(l->model,l->kind);
+    switch(l->model){
+    case ENGI_DRUM:w=k==DV_KICK?3u:4u;break;
+    case ENGI_DRUMLAB:w=k==DLAB_KICK?3u:k==DLAB_HEAVY_SNARE?5u:4u;break;
+    case ENGI_DRUMAC:w=k==AC_KICK?4u:ac_is_metal(k)?6u:5u;break;
+    case ENGI_DRUMIND:w=(k==IND_METAL||k==IND_WHISTLE||k==IND_SCREECH)?5u:4u;break;
+    case 21u:w=k>=12u?6u:5u;break;
+    case 22u:w=(k==7u||k==8u||k==13u||k==14u)?4u:5u;break;
+    }
+    if(l->fx[3]||ud_fx_dist[0]||(d->multi&&d->tracks[track].fx[0])||
+       (l->lfo_depth&&l->lfo_dest==UDLFO_DIST))++w;
+    if(l->fx[0]||l->fx[1]||l->fx[2]||
+       (l->lfo_depth&&l->lfo_dest>=UDLFO_CHOR))++w;
+    if(l->lfo_depth&&l->lfo_dest==UDLFO_TONE)++w;
+    return w;
+}
+static uint32_t ud_voice_cost(const ud_machine_t *d,const ud_voice_t *v)
+{return ud_layer_cost(d,&v->cfg,v->track);}
+static uint32_t ud_work(const ud_machine_t *d)
+{
+    uint32_t w=0;
+    for(uint32_t k=0;k<UD_VOICES;++k)if(d->voice[k].active)w+=ud_voice_cost(d,&d->voice[k]);
+    for(uint32_t k=0;k<UD_FADE_VOICES;++k)if(d->tail[k].active)w+=ud_voice_cost(d,&d->tail[k]);
+    return w;
+}
+static int ud_drop_quiet_tail(ud_machine_t *d,uint32_t *work)
+{
+    uint32_t best=UD_FADE_VOICES;
+    for(uint32_t i=0;i<UD_FADE_VOICES;++i)
+        if(d->tail[i].active&&(best==UD_FADE_VOICES||ud_prefer_victim(&d->tail[i],&d->tail[best])))best=i;
+    if(best==UD_FADE_VOICES)return 0;
+    *work-=ud_voice_cost(d,&d->tail[best]);d->tail[best].active=0;return 1;
+}
+static uint32_t ud_trim_work(ud_machine_t *d,uint32_t work,uint32_t target)
+{
+    while(work>target){
+        if(ud_drop_quiet_tail(d,&work))continue;
+        uint32_t slot=ud_victim(d);if(slot==UD_VOICES)break;
+        work-=ud_voice_cost(d,&d->voice[slot]);
+        d->budget_steals++;ud_retire(d,slot,0);
+    }
+    return work;
+}
+static uint32_t ud_allocate(ud_machine_t *d,const ud_layer_t *l,uint32_t track)
+{
+    if(d->cost_limit){
+        uint32_t incoming=ud_layer_cost(d,l,track);
+        if(incoming>d->cost_limit)return UD_VOICES;
+        ud_trim_work(d,ud_work(d),d->cost_limit-incoming);
+    }
     uint32_t free=UD_VOICES,busy=0;
     for(uint32_t k=0;k<UD_VOICES;++k){
         if(!d->voice[k].active){if(free==UD_VOICES)free=k;}
@@ -366,7 +422,8 @@ static uint32_t ud_trigger_pad(ud_machine_t *d,uint32_t track,uint32_t p,uint32_
         for(uint32_t j=0;j<UD_LAYERS;++j){
             const ud_layer_t *l=&pad->layer[j];
             if(!l->alt[row]||!ud_layer_accepts(d,l,velocity))continue;
-            uint32_t slot=ud_allocate(d);
+            uint32_t slot=ud_allocate(d,l,track);
+            if(slot==UD_VOICES)continue;
             ud_voice_t *v=&d->voice[slot];memset(v,0,sizeof *v);
             v->cfg=*l;v->hit_gain=l->alt[row];ud_velocity_sound(&v->cfg,velocity);v->track=(uint8_t)track;v->pitch16=l->pitch*16;v->choke=pad->choke;v->age=++d->sequence;v->pad=(uint8_t)p;v->layer=(uint8_t)j;
             uint32_t vel=velocity;
@@ -457,6 +514,13 @@ static void ud_budget(ud_machine_t *d,uint32_t limit,int tight)
     d->tight=(uint8_t)!!tight;
     ud_limit(d,limit,0);
 }
+static void ud_weighted_budget(ud_machine_t *d,uint32_t equivalents,uint32_t ceiling,int tight)
+{
+    d->cost_limit=(uint16_t)(equivalents*UD_COST_REF);
+    d->tight=(uint8_t)!!tight;
+    if(d->limit!=ceiling)ud_limit(d,ceiling,0);
+    ud_trim_work(d,ud_work(d),d->cost_limit);
+}
 static void ud_panic(ud_machine_t *d){memset(d->voice,0,sizeof d->voice);memset(d->tail,0,sizeof d->tail);}
 /* Symmetric, stateless layer distortion. At zero the sample is unchanged.
  * More amount adds drive and blends in saturation; no shared distortion
@@ -533,6 +597,32 @@ static inline int32_t ud_gain_sample(int32_t sample,int32_t gain,uint32_t scale)
     if((uint64_t)(q+1u)*UD_GAIN_DEN<=(uint64_t)mag*(uint32_t)gain)++q;
     return sample<0?(int32_t)(0u-q):(int32_t)q;
 }
+/* Opt-in physical timing capture. In single-core mode store min/peak
+ * timer ticks and count for each instrument's attack and steady render. */
+#if FELUCCA_UNIFIED_DRUMS && !defined(FELUCCA_WEB) && !defined(MASHINA_HOST_TEST)
+#define UD_COST_TIMING 1
+static volatile uint8_t ud_cost_profile_on;
+typedef struct {uint16_t min,peak,count;} ud_cost_sample_t;
+static ud_cost_sample_t ud_cost_samples[6][16][2];
+static uint32_t ud_cost_model_index(uint32_t model)
+{
+    switch(model){
+    case ENGI_DRUM:return 0;case ENGI_DRUMLAB:return 1;
+    case ENGI_DRUMAC:return 2;case ENGI_DRUMIND:return 3;
+    case 21u:return 4;case 22u:return 5;default:return 6;
+    }
+}
+static void ud_cost_record(const ud_voice_t *v,uint32_t stage,uint32_t ticks)
+{
+    uint32_t m=ud_cost_model_index(v->cfg.model),k=ud_sound_kind(v->cfg.model,v->cfg.kind);
+    if(m>=6u||k>=16u)return;
+    ud_cost_sample_t *r=&ud_cost_samples[m][k][stage];
+    uint16_t t=(uint16_t)(ticks>65535u?65535u:ticks);
+    if(!r->count||t<r->min)r->min=t;
+    if(t>r->peak)r->peak=t;
+    if(r->count<65535u)++r->count;
+}
+#endif
 static uint32_t ud_render_range(ud_machine_t *d,int32_t *left,int32_t *right,
     int32_t *chor,int32_t *delay,int32_t *rev,uint32_t mask)
 {
@@ -552,6 +642,10 @@ static uint32_t ud_render_range(ud_machine_t *d,int32_t *left,int32_t *right,
             if(v->wait){--v->wait;continue;}
             ud_start(v);
         }
+        #if UD_COST_TIMING
+        uint32_t measured=ud_cost_profile_on&&mask==UD_ALL_MASK;
+        uint32_t stage=v->rendered>=UD_ATTACK_BLOCKS,t0=measured?fm1_ticks():0;
+        #endif
         int32_t y[CTL];
         ud_clear_samples(y);
         count++;
@@ -640,6 +734,9 @@ static uint32_t ud_render_range(ud_machine_t *d,int32_t *left,int32_t *right,
         v->loudness=(uint16_t)(peak>65535u?65535u:peak);
         if(v->rendered<65535u)v->rendered++;
         if(v->fade&&!--v->fade)v->active=0;
+        #if UD_COST_TIMING
+        if(measured)ud_cost_record(v,stage,fm1_ticks()-t0);
+        #endif
     }
     return count;
 }
@@ -655,18 +752,20 @@ static uint32_t ud_render(ud_machine_t *d,int32_t *l,int32_t *r)
  * for a delayed onset stay on core 0 until their next block is due. */
 static uint32_t ud_split_mask(const ud_machine_t *d,uint32_t fx_cost)
 {
-    uint32_t buckets[7]={0},mask=0,c0=0,c1=fx_cost;
+    uint32_t buckets[UD_COST_MAX+1]={0},mask=0,c0=0,c1=fx_cost;
     for(uint32_t k=0;k<UD_VOICES+UD_FADE_VOICES;++k){
         const ud_voice_t *v=k<UD_VOICES?&d->voice[k]:&d->tail[k-UD_VOICES];
         /* Pending classic onsets use core 0's shared setup workspace, never core 1. */
-        if(!v->active||(!v->started&&(v->wait||ud_is_classic(v->cfg.model))))continue;
-        uint32_t weight=(ud_is_classic(v->cfg.model)?5u:v->cfg.model==ENGI_DRUMAC?4u:v->cfg.model==ENGI_DRUMIND?3u:2u)
+        if(!v->active||(!v->started&&v->wait))continue;
+        uint32_t weight=d->cost_limit?ud_voice_cost(d,v):
+            (ud_is_classic(v->cfg.model)?5u:v->cfg.model==ENGI_DRUMAC?4u:v->cfg.model==ENGI_DRUMIND?3u:2u)
             +(v->cfg.fx[3]!=0||(d->multi&&d->tracks[v->track].fx[0]!=0));
+        if(!v->started&&ud_is_classic(v->cfg.model)){if(d->cost_limit)c0+=weight;continue;}
         buckets[weight]|=1u<<k;
     }
     /* Lowest set bit first preserves the old ascending index tie order.
      * No full-pool scans for empty buckets or unoccupied slots. */
-    for(uint32_t w=6;w;--w)while(buckets[w]){
+    for(uint32_t w=UD_COST_MAX;w;--w)while(buckets[w]){
         uint32_t bit=buckets[w]&(0u-buckets[w]);
         buckets[w]^=bit;
         if(c1<c0){mask|=bit;c1+=w;}else c0+=w;

@@ -2242,6 +2242,11 @@ static void mix_part_m(track_t *t, uint32_t n);         /* (below) */
 #define MC_UD 0x40u
 static uint32_t ud_mc_mask,ud_mc_last;
 static uint32_t ud_profile_block_voices; /* core 0, after event admission */
+static void ud_apply_device_budget(int tight)
+{
+    uint32_t ceiling=sys_load==LOAD_ECO?ECO_VOICES:mc_two()?UD_VOICES:NVOICE;
+    ud_weighted_budget(&ud_device,voice_cap(),ceiling,tight);
+}
 #endif
 #define MC_FX 0x80u                                       /* (0.6.75) mc_job: the buses too */
 static void fx_run(uint32_t n);                          /* (below) */
@@ -2535,7 +2540,7 @@ static __attribute__((noinline)) void mix_block(int32_t *out, uint32_t n)   /* (
 #endif
     pfx_block(n, (perf_kill ? 0u : (perf_held | perf_latched) & PF_MIDI) | scene_pfx);
 #if FELUCCA_UNIFIED_DRUMS
-    ud_budget(&ud_device,voice_cap(),load_tight);
+    ud_apply_device_budget(load_tight);
 #endif
     events_block(n);
     drum_delay_process(n);           /* deferred drum hits, before audio rendering */

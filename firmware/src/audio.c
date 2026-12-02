@@ -170,13 +170,13 @@ static struct {
 } ud_gov_diag;
 static void ud_emergency_shed(void)
 {
-    uint32_t before=ud_busy(&ud_device),cap=voice_cap();
-    uint32_t target=before>6u?before-2u:4u;
-    if(target>cap)target=cap;
-    /* Shed actual work for this emergency, not the unused future allowance.
-     * The next mix block applies the measured governor cap as usual. */
-    ud_limit(&ud_device,target,1);
-    ud_device.limit=(uint8_t)cap;
+    uint32_t before=ud_busy(&ud_device),work=ud_work(&ud_device);
+    uint32_t target=voice_cap()*UD_COST_REF;
+    /* Shed reference units of work rather than an arbitrary voice count. */
+    if(before>4u&&work>2u*UD_COST_REF&&target>work-2u*UD_COST_REF)
+        target=work-2u*UD_COST_REF;
+    memset(ud_device.tail,0,sizeof ud_device.tail);
+    ud_trim_work(&ud_device,ud_work(&ud_device),target);
     shed_count+=before-ud_busy(&ud_device);
 }
 #endif
@@ -188,7 +188,7 @@ static void gov_tick(int over, int hot, int under, int shed)
      * Idle may restore a baseline, but cannot qualify higher capacity. */
     uint32_t maximum=sys_load==LOAD_ECO?ECO_VOICES:mc_two()?UD_VOICES:NVOICE;
     uint32_t baseline=maximum<16u?maximum:16u;
-    uint32_t busy=ud_busy(&ud_device);
+    uint32_t busy=(ud_work(&ud_device)+UD_COST_REF-1u)/UD_COST_REF;
     if(ud_gov_max_last!=maximum){
         /* A change of core configuration invalidates the old load evidence.
          * Never infer extra capacity above baseline from an idle machine. */

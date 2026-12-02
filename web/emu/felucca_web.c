@@ -438,7 +438,7 @@ EXPORT int32_t web_ud_track_get(uint32_t t,uint32_t p,uint32_t l,uint32_t f){ret
 EXPORT uint32_t web_ud_track_rx(uint32_t t,uint32_t rx){if(t>=UD_TRACKS||rx>16)return 1;ud_device.tracks[t].rx=rx;return 0;}
 EXPORT uint32_t web_ud_track_busy(uint32_t t){uint32_t n=0;for(uint32_t i=0;i<UD_VOICES;++i)n+=ud_device.voice[i].active&&ud_device.voice[i].track==t;return n;}
 EXPORT uint32_t web_ud_device_busy(void){return ud_busy(&ud_device);}
-EXPORT uint32_t web_ud_device_hit_pad(uint32_t pad,uint32_t vel){ud_budget(&ud_device,voice_cap(),load_tight);return ud_hit_pad(&ud_device,pad,vel);}
+EXPORT uint32_t web_ud_device_hit_pad(uint32_t pad,uint32_t vel){ud_apply_device_budget(load_tight);return ud_hit_pad(&ud_device,pad,vel);}
 EXPORT uint32_t web_ud_library_slots(void){return UDL_SLOTS;}
 EXPORT uint32_t web_ud_classic_enabled(void){return UD_CLASSIC;}
 EXPORT uint32_t web_ud_fx_page(void){return ud_fx_page;}
@@ -509,7 +509,7 @@ EXPORT uint32_t web_ud_device_governor(uint32_t mode,uint32_t halves){
     for(uint32_t i=0;i<halves;++i){
         gov_tick(mode==1,mode==2,mode==0,mode==3);
         if(mode==3)ud_emergency_shed();
-        ud_budget(&ud_device,voice_cap(),mode!=0);
+        ud_apply_device_budget(mode!=0);
     }
     return gov_cap;
 }
@@ -524,10 +524,12 @@ EXPORT uint32_t web_ud_peak_read(uint32_t low,uint32_t field){
 }
 EXPORT uint32_t web_ud_device_voice_limit(void){return voice_cap();}
 EXPORT uint32_t web_ud_device_actual_cap(void){return ud_device.limit;}
+EXPORT uint32_t web_ud_device_cost_limit(void){return ud_device.cost_limit;}
+EXPORT uint32_t web_ud_device_work(void){return ud_work(&ud_device);}
 EXPORT uint32_t web_ud_device_budget_steals(void){return ud_device.budget_steals;}
 EXPORT void web_ud_probe_clear_voices(void){ud_panic(&ud_device);}
 EXPORT uint32_t web_ud_device_probe_hit(uint32_t note,uint32_t vel){
-    ud_budget(&ud_device,voice_cap(),0);return ud_hit(&ud_device,note,vel);
+    ud_apply_device_budget(0);return ud_hit(&ud_device,note,vel);
 }
 EXPORT uint32_t web_ud_device_source(uint32_t source){
     uint32_t n=0;for(uint32_t i=0;i<UD_VOICES;++i)n+=ud_device.voice[i].active&&ud_device.voice[i].source==source;return n;

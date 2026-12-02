@@ -448,16 +448,16 @@ static void udg_sys_card(uint32_t k,const char *label)
 static void udg_sys_values(int full)
 {
     char b[32];
-    uint32_t load=udg_load,cpu=song.cpu_q8*100u/256u,busy=ud_busy(&ud_device),cap=ud_device.limit;
+    uint32_t load=udg_load,cpu=song.cpu_q8*100u/256u,busy=ud_busy(&ud_device),cap=ud_device.cost_limit,work=ud_work(&ud_device);
     if(ud_changed(&ud_glo_cache[0],load,full))udg_text(6,134,72,&AF_M,N_LOAD[load],T_TEXT,T_BG);
     if(ud_changed(&ud_glo_cache[1],cpu,full)){
         fmt_int(b,cpu);str_cpy(b+str_len(b),"%",2);
         udg_text(84,134,72,&AF_M,b,T_TEXT,T_BG);
     }
-    if(ud_changed(&ud_glo_cache[2],busy|(cap<<16),full)){
+    if(ud_changed(&ud_glo_cache[2],busy|(work<<8)|(cap<<20),full)){
         fmt_int(b,busy);str_cpy(b+str_len(b),"/",2);fmt_int(b+str_len(b),UD_VOICES);
         udg_text(162,134,72,&AF_M,b,T_TEXT,T_BG);
-        str_cpy(b,"CAP ",sizeof b);fmt_int(b+4,cap);
+        fmt_int(b,work);str_cpy(b+str_len(b),"/",2);fmt_int(b+str_len(b),cap);
         udg_text(162,156,72,&AF_S,b,T_MID,T_BG);
     }
 }

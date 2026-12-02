@@ -202,6 +202,17 @@ int main(void){
     bad+=check(ud_busy(&d)==2&&!d.tail[0].active,"emergency cap reduces real work and drops fade tails");
     ud_budget(&d,8,0);ud_hit(&d,42,100);
     bad+=check(ud_busy(&d)==3&&d.limit==8,"headroom restores growth");
+    ud_init(&d);ud_weighted_budget(&d,12,UD_VOICES,0);
+    for(uint32_t i=0;i<16u;++i){ud_set(&d,i,0,2,ENGI_DRUM);ud_set(&d,i,0,3,DV_KICK);ud_hit(&d,36+i,100);}
+    bad+=check(ud_busy(&d)==16u&&ud_work(&d)==48u,"weighted cheap kicks: 16 voices in 12 reference units");
+    ud_init(&d);ud_weighted_budget(&d,12,UD_VOICES,0);
+    for(uint32_t i=0;i<16u;++i){ud_set(&d,i,0,2,ENGI_DRUMAC);ud_set(&d,i,0,3,AC_CRASH);ud_hit(&d,36+i,100);}
+    bad+=check(ud_busy(&d)==8u&&ud_work(&d)==48u,"weighted expensive crashes: 8 voices in same budget");
+    ud_weighted_budget(&d,6,UD_VOICES,1);
+    bad+=check(ud_busy(&d)==4u&&ud_work(&d)<=24u,"weighted reduction removes real work");
+    ud_init(&d);ud_weighted_budget(&d,28,8,0);
+    for(uint32_t i=0;i<16u;++i)ud_hit(&d,36+i,100);
+    bad+=check(ud_busy(&d)==8u,"physical one-core ceiling remains independent of budget");
     ud_init(&d);
     ud_set(&d,0,0,45,2);ud_set(&d,0,0,46,1);
     ud_set(&d,1,0,46,1);ud_set(&d,1,0,45,3);

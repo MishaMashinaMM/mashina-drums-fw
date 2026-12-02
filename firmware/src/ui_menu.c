@@ -342,8 +342,8 @@ static int32_t menu_document(int32_t y, int draw)
         str_cpy(b,"VOICE STEALS ",sizeof b);
         fmt_int(b+str_len(b),(int32_t)ud_device.budget_steals);
         y=menu_text(b,y,T_TEXT,draw);
-        str_cpy(b,"GOV ",sizeof b);fmt_int(b+4,voice_cap());
-        str_cpy(b+str_len(b)," CAP ",6);fmt_int(b+str_len(b),ud_device.limit);
+        str_cpy(b,"WORK ",sizeof b);fmt_int(b+5,ud_work(&ud_device));
+        str_cpy(b+str_len(b),"/",2);fmt_int(b+str_len(b),ud_device.cost_limit);
         y=menu_text(b,y,T_TEXT,draw);
         str_cpy(b,"TOTAL PEAK ",sizeof b);fmt_int(b+str_len(b),(int32_t)ud_gov_diag.total_peak);
         str_cpy(b+str_len(b),"%",2);y=menu_text(b,y,T_TEXT,draw);
@@ -595,7 +595,7 @@ static void draw_menu(void)
 #if FELUCCA_UNIFIED_DRUMS
     if(ui.menu==2)sig+=ud_gov_diag.total_peak*83u+ud_gov_diag.requests*101u+
         ud_gov_diag.soft_down*109u+ud_gov_diag.emergency_down*127u+
-        ud_device.budget_steals*137u+(uint32_t)ud_device.limit*139u;
+        ud_device.budget_steals*137u+(uint32_t)ud_device.cost_limit*139u;
 #endif   /* (0.6.19) ABOUT's AUDIO LOAD: live (NOW in ~3 % steps) */
     draw_head();                                      /* (0.8.5: the pages' header, "MENU . SCREEN") */
     if (!ui.force && sig == ui.menu_sig)
