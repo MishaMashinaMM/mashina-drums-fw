@@ -56,7 +56,7 @@ static int udw_read_record(uint32_t kind,uint32_t id,uint8_t *out)
 {
     if(!udw_size(kind,id))return UDL_INVALID;
     if(kind==UDW_CURRENT){
-        uint32_t f=irq_save();uds_pack();irq_restore(f);
+        uds_pack();
         memcpy(out,ud_store_wire,UDS_BYTES);return UDL_OK;
     }
     if(!flash_ok||!ud_layout_ready)return UDL_LOCKED;

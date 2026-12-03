@@ -22,6 +22,10 @@ static int st_read(uint32_t off, void *dst, uint32_t n)   /* 256-byte IRQ-off wi
 #endif
     while (n) {
         uint32_t k = n > 256u ? 256u : n, f = irq_save();
+#if FELUCCA_UNIFIED_DRUMS
+        /* Name scans and backup reads must not prolong a bright column. */
+        FL_LED_QUIET();
+#endif
         int rc = FL_FAR(fl_read_ram)(off, d, k);
         irq_restore(f);
         if (rc)

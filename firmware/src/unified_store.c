@@ -33,6 +33,9 @@ _Static_assert(UDS_BYTES+256u<=UDS_BANK,"performance fits two sectors");
 typedef struct {uint32_t magic,seq,len,crc,hcrc;} uds_head_t;
 static uint8_t ud_store_wire[UDS_BYTES] __attribute__((aligned(4),section(".lowbuf")));
 static ud_kit_t ud_store_stage;
+/* Capture a coherent raw copy in a short IRQ-off window; encode and CRC
+ * outside it. Use the measured external pool, not the nearly full BSS. */
+static ud_kit_t uds_snapshot_kits[UD_TRACKS] __attribute__((aligned(4),section(".pool")));
 /* Use the existing redundant performance snapshot; no new flash areas. */
 static struct {uint32_t saved,seen,quiet,poll,last;uint8_t initialized,enabled,wrote,err;} ud_as;
 static void ud_auto_hold(void){ud_as.quiet=fm1_ms;}
@@ -134,11 +137,18 @@ static int uds_cm_valid(const uint8_t *p){
     return 1;
 }
 static void uds_cm_load(const uint8_t *p){cm_count=p[0];memcpy(cm_rows,p+1,sizeof cm_rows);cm_pick=cm_count?clamp(cm_pick,0,cm_count-1):0;cm_wait=cm_delete=0;}
+/* Main-loop only; the MIDI ISR may edit live settings, but never this
+ * scratch or wire buffer. Capture all tracks, globals and macros atomically.
+ * Do not run UDK7 bit packing or four CRCs with the panel scan stopped. */
 static void uds_pack(void)
 {
+    uint32_t f=irq_save();
+#ifdef FL_LED_QUIET
+    FL_LED_QUIET();
+#endif
     for(uint32_t t=0;t<UD_TRACKS;++t){
         uint8_t *p=ud_store_wire+t*(UD_KIT_WIRE+UDS_META);
-        ud_kit_pack(ud_track_kit(&ud_device,t),p);ud_kit_finish(p);
+        uds_snapshot_kits[t]=*ud_track_kit(&ud_device,t);
         uds_meta_pack(&ud_device.tracks[t],p+UD_KIT_WIRE);
         p[UD_KIT_WIRE+26]=ud_device.kit_ref[t];
     }
@@ -146,6 +156,11 @@ static void uds_pack(void)
     memset(p,0,8);p[0]=sys_load;p[1]=global_eq_on;
     for(uint32_t i=0;i<3;++i)p[2+i]=(uint8_t)global_eq_gain[i];
     uint8_t fx[UDS_FX_BYTES];uds_fx_encode(fx);uds_fx_current(ud_store_wire,fx,1);uds_cm_pack(ud_store_wire+UDS_BASE_BYTES);
+    irq_restore(f);
+    for(uint32_t t=0;t<UD_TRACKS;++t){
+        uint8_t *p=ud_store_wire+t*(UD_KIT_WIRE+UDS_META);
+        ud_kit_pack(&uds_snapshot_kits[t],p);ud_kit_finish(p);
+    }
 }
 static int uds_validate(void)
 {
@@ -186,7 +201,7 @@ static void ud_store_load(void)
 }
 static uint32_t ud_auto_signature(void)
 {
-    uint32_t f=irq_save();uds_pack();irq_restore(f);
+    uds_pack();
     return st_crc32(ud_store_wire,UDS_BYTES);
 }
 static void ud_store_save(void)
@@ -198,7 +213,7 @@ static void ud_store_save(void)
      * Reject foreign headers below; never overwrite a valid older bank. */
     uint32_t first;
     if(st_read(uds_addr(to),&first,4)||(first!=0xffffffffu&&first!=UDS_MAGIC)){ud_store_status=UDS_FOREIGN;return;}
-    uint32_t f=irq_save();uds_pack();irq_restore(f);
+    uds_pack();
     uds_head_t next={UDS_MAGIC,cur<0?1u:h.seq+1u,UDS_BYTES,st_crc32(ud_store_wire,UDS_BYTES),0};
     next.hcrc=st_crc32(&next,sizeof next-4u);
     uint32_t base=uds_addr(to);udl_io=3;
