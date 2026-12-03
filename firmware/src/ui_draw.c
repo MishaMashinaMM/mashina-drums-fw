@@ -2391,6 +2391,10 @@ static void dlg_crumb(const char *a, const char *b)     /* "SAVE . NOTICE . CONF
 /* (0.8.9) a dialog's card: COLORS rounded, its top THEME; BOTTOM / HUD none (a THEME line over it) */
 static uint16_t dlg_card(int32_t x, int32_t y, int32_t w, int32_t h, uint16_t under)
 {
+#if FELUCCA_UNIFIED_DRUMS
+    ud_modal_frame(x,y,w,h,under);
+    return 0;
+#endif
     if (ux.skin) {
         cv_rect(x, y, w, 1, T_THEME);
         return under;
@@ -2679,6 +2683,15 @@ static void draw_cc_macros(void)
     cv_text(6, CAP_IN(S, 14), &AF_S, "OCT+ ADD   OCT- DELETE", T_DIM);
     cv_blit(0, 199);
     draw_cc_macro_position();
+#if FELUCCA_UNIFIED_DRUMS
+    if(cm_delete||cm_wait==1u){
+        ud_modal_begin(212,90);
+        cv_text_in(8,14,196,&AF_M,cm_delete?"DELETE MACRO?":"CAPTURE MIDI CC",T_VALUE,0);
+        cv_text_in(8,42,196,&AF_X,cm_delete?"REMOVE SELECTED MACRO":"SEND CC FROM CONTROLLER",T_TEXT,0);
+        cv_text_in(8,65,196,&AF_X,cm_delete?"OCT+ OK / OCT- CANCEL":"OCT- CANCEL",T_TEXT,0);
+        ud_modal_blit(14,78);
+    }
+#endif
     ui.force = 0;
 }
 #endif

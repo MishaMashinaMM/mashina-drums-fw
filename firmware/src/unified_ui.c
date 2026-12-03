@@ -848,12 +848,13 @@ static void ud_ui_save_draw(int force){
     static const char *const states[]={"","PLEASE WAIT","SAVED","LOADED","NO SAVED PERFORMANCE","STORAGE ERROR","FOREIGN DATA - BLOCKED","ERROR","INVALID / READ ONLY","STORAGE I/O ERROR","ASSIGN AT LEAST ONE KIT","REFERENCED - CONFIRM","FOREIGN DATA - BLOCKED","BUSY","ERROR","ERROR","ERROR","SAVE EDITED KIT FIRST"};
     uint32_t p=ud_ui_save_mode,sel=ud_ui_section,pr=ud_ui_project,idx=pr*4+sel;
     char b[40],v[20];
-    int full=force||ud_save_drawn!=p||(!ud_ui_name_on&&ud_name_drawn);
-    int open=ud_ui_name_on&&!ud_name_drawn;
-    ud_save_drawn=p;ud_name_drawn=ud_ui_name_on;
+    uint8_t modal=ud_ui_name_on?1u:ud_ui_allow?2u:0u;
+    int full=force||ud_save_drawn!=p||(ud_name_drawn&&ud_name_drawn!=modal);
+    int open=modal&&ud_name_drawn!=modal;
+    ud_save_drawn=p;ud_name_drawn=modal;
     if(full)lcd_fill(0,0,240,240,T_BG);
-    /* Do not draw the page beneath an already-visible naming modal. */
-    if(ud_ui_name_on&&!full&&!open)goto name_modal;
+    /* An open dialog owns its pixels; restore the page only on exit. */
+    if(modal&&!full&&!open)goto name_modal;
     if(p<=UDSV_PRESETS){
         b[0]='T';b[1]='1'+udg_track;b[2]=0;str_cpy(b+2," - ",4);
         ud_kit_label(b+5,udg_track,sizeof b-5);
@@ -949,10 +950,11 @@ static void ud_ui_save_draw(int force){
 name_modal:
     if(ud_ui_name_on){
         if(full||open){
-            lcd_fill(4,73,232,129,RGB(30,30,30));
-            draw_text_line(8,82,224,&AF_M,"NAME",T_VALUE,RGB(30,30,30),1);
-            draw_text_line(8,167,224,&AF_X,"SELECT: CURSOR / K1-4: CHAR",T_TEXT,RGB(30,30,30),1);
-            draw_text_line(8,184,224,&AF_X,"OCT+ OK / OCT- CANCEL",T_TEXT,RGB(30,30,30),1);
+            ud_modal_begin(232,129);
+            cv_text_in(4,9,224,&AF_M,"NAME",T_VALUE,0);
+            cv_text_in(4,94,224,&AF_X,"SELECT: CURSOR / K1-4: CHAR",T_TEXT,0);
+            cv_text_in(4,111,224,&AF_X,"OCT+ OK / OCT- CANCEL",T_TEXT,0);
+            ud_modal_blit(4,73);
         }
         for(uint32_t k=0;k<16;++k){
             int selected=k==ud_ui_name_pos;
@@ -961,6 +963,16 @@ name_modal:
             b[0]=ud_ui_name[k];b[1]=0;cv_begin(26,22,c);
             cv_text_in(0,3,26,&AF_M,b,selected?T_INK:T_TEXT,c);cv_blit(x,y);
         }
+    }else if(modal==2u&&(full||open)){
+        const char *question=ud_ui_confirm_op==3?"OVERWRITE KIT?":
+            ud_ui_confirm_op==5?"OVERWRITE SECTION?":
+            ud_ui_confirm_op==7?"ERASE USER KIT?":
+            ud_ui_confirm_op==8?"ERASE SECTION?":"ERASE PROJECT?";
+        ud_modal_begin(212,90);
+        cv_text_in(8,14,196,&AF_M,question,T_VALUE,0);
+        cv_text_in(8,42,196,&AF_X,ud_ui_confirm_op==9?"ALL FOUR SECTIONS":"CONFIRM ACTION",T_TEXT,0);
+        cv_text_in(8,65,196,&AF_X,"OCT+ OK / OCT- CANCEL",T_TEXT,0);
+        ud_modal_blit(14,78);
     }
 }
 /* Reuse the original MASHINA 115x94 EDIT grid renderer, not a new UI.

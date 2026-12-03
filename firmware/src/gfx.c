@@ -421,6 +421,32 @@ static void cv_rrect(int32_t x, int32_t y, int32_t w, int32_t h, int32_t r, uint
             cv_pset(x + w - 1 - i, y + h - 1 - j, px);
         }
 }
+#if FELUCCA_UNIFIED_DRUMS
+/* Shared modal surface: pure black, one-pixel white outline, radius 5.
+ * Do not repaint the underlying page in the four outside corners. */
+static void ud_modal_frame(int32_t x,int32_t y,int32_t w,int32_t h,uint16_t under)
+{
+    cv_rrect(x,y,w,h,5,0xFFFFu,under);
+    cv_rrect(x+1,y+1,w-2,h-2,4,0,0xFFFFu);
+}
+static void ud_modal_begin(uint32_t w,uint32_t h)
+{
+    cv_begin(w,h,0);
+    ud_modal_frame(0,0,w,h,0);
+}
+static void ud_modal_blit(uint32_t x,uint32_t y)
+{
+    /* Only transmit the covered pixels in each rounded corner row. */
+    for(uint32_t j=0;j<5;++j){
+        uint32_t inset=0;
+        while(inset<5&&rr_cov(5,inset,j)<8u)++inset;
+        uint32_t bottom=cv_h-1-j;
+        lcd_blit(x+inset,y+j,cv_w-2*inset,1,cv_px+j*cv_w+inset);
+        lcd_blit(x+inset,y+bottom,cv_w-2*inset,1,cv_px+bottom*cv_w+inset);
+    }
+    lcd_blit(x,y+5,cv_w,cv_h-10,cv_px+5*cv_w);
+}
+#endif
 /* (0.9.0) a few canvas pixels kept and put back (HUD's picture through a ring's or a disc's hole, ui_draw.c) */
 static void cv_keep(int32_t x, int32_t y, int32_t w, int32_t h, uint16_t *buf, int put)
 {

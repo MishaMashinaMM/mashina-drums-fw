@@ -222,6 +222,12 @@ for(let t=0;t<4;t++){
  if(t){zknob(1,1);zknob(3,1);} // ALGO track, K1 slot
  zbutton(10); // open NAME
  if(t===0){
+   const pix=(x,y)=>new Uint16Array(z.memory.buffer,z.web_screen(),240*240)[y*240+x];
+   assert.equal(pix(120,73),65535,'modal thin white top edge');
+   assert.equal(pix(120,201),65535,'modal thin white bottom edge');
+   assert.equal(pix(4,104),65535,'modal white side');
+   assert.equal(pix(5,104),0,'one pixel border and black interior');
+   assert.notEqual(pix(4,73),65535,'rounded corner');
    let start=z.web_screen_draws();zrun(80);
    assert.equal(z.web_screen_draws()-start,0,'SAVE name modal is idle when no encoder moves');
    zknob(0,1);assert.ok(z.web_screen_draws()-start<=2,'cursor updates only two character cells');
@@ -241,6 +247,16 @@ for(let t=0;t<4;t++){
  }
  zbutton(10);zrun(200);assert.equal(z.web_ud_device_store_status(),2,'panel kit save T'+(t+1));
  assert.equal(z.web_ud_track_ref(t),t+1);
+ if(t===0){
+   const before=new Uint16Array(z.memory.buffer,z.web_screen(),240*240).slice();
+   zbutton(10); // occupied slot -> overwrite confirmation
+   const pix=(x,y)=>new Uint16Array(z.memory.buffer,z.web_screen(),240*240)[y*240+x];
+   assert.equal(pix(120,78),65535,'confirmation white border');
+   assert.equal(pix(15,105),0,'confirmation black interior');
+   assert.equal(pix(14,78),before[78*240+14],'outside rounded corner preserved');
+   zbutton(12); // cancel
+   assert.equal(pix(120,78),before[78*240+120],'cancel restores underlying grid');
+ }
 }
 zbutton(5);zknob(0,-6);zknob(1,-3);zknob(4,-23);zknob(0,2);zknob(3,5);zknob(4,7);
 zbutton(7);zknob(0,2);zrun(200); // SECTIONS
