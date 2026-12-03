@@ -226,6 +226,18 @@ for(let t=0;t<4;t++){
    assert.equal(z.web_screen_draws()-start,0,'SAVE name modal is idle when no encoder moves');
    zknob(0,1);assert.ok(z.web_screen_draws()-start<=2,'cursor updates only two character cells');
    zknob(0,-1);
+   // A blank at the end of USER 001 wraps backwards to colon.
+   zknob(0,8);
+   assert.equal(z.web_ud_name_char(8),32);
+   zknob(3,-1);assert.equal(z.web_ud_name_char(8),58);
+   zknob(3,1);assert.equal(z.web_ud_name_char(8),32);
+   zknob(2,-2);assert.equal(z.web_ud_name_char(8),95);
+   zknob(4,3);assert.equal(z.web_ud_name_char(8),65);
+   zknob(5,-1);assert.equal(z.web_ud_name_char(8),32);
+   zknob(6,-1);assert.equal(z.web_ud_name_char(8),58);
+   zknob(6,1);assert.equal(z.web_ud_name_char(8),32);
+   zknob(0,-8);
+   console.log('PASS: circular SAVE character selection via PRESET and K1-K4');
  }
  zbutton(10);zrun(200);assert.equal(z.web_ud_device_store_status(),2,'panel kit save T'+(t+1));
  assert.equal(z.web_ud_track_ref(t),t+1);

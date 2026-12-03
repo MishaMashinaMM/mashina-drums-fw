@@ -642,7 +642,11 @@ static int ud_ui_input(uint32_t pressed)
             for(uint32_t k=0;k<4;++k)d+=panel_enc(EN_K1+k);
             if(d){uint32_t i=0;while(alphabet[i]&&alphabet[i]!=ud_ui_name[ud_ui_name_pos])++i;
                 if(!alphabet[i])i=0;
-                ud_ui_name[ud_ui_name_pos]=alphabet[clamp((int32_t)i+d,0,(int32_t)sizeof alphabet-2)];}
+                /* Circular alphabet in both directions, including blank. */
+                const int32_t count=(int32_t)sizeof alphabet-1;
+                int32_t next=((int32_t)i+d%count)%count;
+                if(next<0)next+=count;
+                ud_ui_name[ud_ui_name_pos]=alphabet[next];}
             if(UDP(B_OCTDN)||UDP(B_REC)){ud_ui_name_on=0;ud_store_allow=0;ud_ui_dirty=1;return 1;}
             if(UDP(B_OCTUP)||UDP(B_PLAY)){
                 uint32_t n=16;while(n&&ud_ui_name[n-1]==' ')--n;

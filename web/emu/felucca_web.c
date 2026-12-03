@@ -505,6 +505,7 @@ EXPORT uint32_t web_ud_library_refs(uint32_t slot){uint32_t mask=0;return udl_re
 
 EXPORT void web_ud_device_store(uint32_t op){ud_store_request(op);}
 EXPORT uint32_t web_ud_device_store_status(void){return ud_store_status;}
+EXPORT uint32_t web_ud_name_char(uint32_t i){return ud_ui_name_on&&i<16u?(uint8_t)ud_ui_name[i]:0u;}
 EXPORT void web_ud_device_cores(uint32_t n){mc_host=(n==2);mc_host_v12=(n==2);mc_off=0;}
 EXPORT uint32_t web_ud_device_core_mask(void){return ud_mc_last;}
 /* Deterministic governor injection for tests only; not hardware timing. */
