@@ -64,6 +64,8 @@ next.projects[0]=zero(KIND.PROJECT);await applyChanges(c,snap,next,validate);sna
 console.log('PASS: project collection dependencies, remapping, reference protection and ordered deletion');
 const restored=cloneSnapshot(initial);restored.current=snap.current.slice(); // clear association with deleted track before full restore
 restored.current[1190]=0;
+const restorePlan=planChanges(snap,restored,validate,{restoreCurrent:true});
+assert.ok(restorePlan.findIndex(x=>x.kind===KIND.CURRENT)<restorePlan.findIndex(x=>x.kind===KIND.KIT&&!x.to[0]),'RAM associations restored before clearing old slots');
 await applyChanges(c,snap,restored,validate,{restoreCurrent:true,allowReferenced:true});
 snap=await capture(c,validate);assert.deepEqual(snap,restored);
 let changed=cloneSnapshot(snap);changed.kits[4]=factory[2].data;

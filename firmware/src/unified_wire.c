@@ -136,8 +136,15 @@ static uint32_t udw_reply(const uint8_t *a,uint32_t n,uint8_t *out,uint32_t now,
             memcpy(ud_store_wire,udw_data,UDS_BYTES);
             if(!uds_validate())rc=UDL_INVALID;
             else{uds_apply();rc=UDL_OK;}
-        }else if(kind==UDW_KIT)rc=udl_slot_write(id,udw_data,allow);
-        else rc=udl_project_write(id/4,id%4,udw_data);
+        }else if(kind==UDW_KIT){
+            /* Panel ERASE detaches the live track itself. A remote delete
+             * must not leave a stale live association if the device changed
+             * since the browser's preflight. Restore/reassign RAM first. */
+            rc=UDL_OK;
+            if(!udw_data[0])for(uint32_t t=0;t<UD_TRACKS;++t)
+                if(ud_device.kit_ref[t]==id+1u){rc=UDL_REFERENCED;break;}
+            if(!rc)rc=udl_slot_write(id,udw_data,allow);
+        }else rc=udl_project_write(id/4,id%4,udw_data);
         if(!rc){
             rc=udw_read_record(kind,id,udw_verify);
             if(!rc&&memcmp(udw_verify,udw_data,len))rc=UDL_IO;

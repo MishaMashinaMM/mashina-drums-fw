@@ -65,3 +65,15 @@ const part=exchange([2,...p14(token),0,0,112]);assert.equal(part[1],0);
 assert.deepEqual(Array.from(part.slice(7)),pack7(next.data.subarray(0,112)));
 assert.equal(exchange([6,...p14(token)])[1],0);
 console.log('PASS: atomic complete-performance snapshot, verified RAM restore without flash writes');
+
+// The wire API itself must enforce live-reference protection even if a
+// remote caller bypasses the browser's preflight. Panel ERASE is separate.
+const k2=(await c.read(KIND.KIT,2));await c.write(KIND.KIT,2,kit,k2.crc);
+assert.equal(e.web_ud_library_recall(2),0);
+const occupied=await c.read(KIND.KIT,2),beforeDelete=nor().slice();
+await assert.rejects(c.write(KIND.KIT,2,new Uint8Array(1184),occupied.crc),x=>x.code===RC.REFERENCED);
+assert.deepEqual(nor(),beforeDelete);
+assert.equal(e.web_ud_library_recall(32),0);
+await c.write(KIND.KIT,2,new Uint8Array(1184),occupied.crc);
+assert.ok((await c.read(KIND.KIT,2)).data.every(x=>!x));
+console.log('PASS: remote delete protects live kit associations independently of browser checks');

@@ -298,3 +298,44 @@ for(let cut=0;cut<24;cut++)for(const torn of [0,7,127]){
  assert.equal(r.web_ud_fx_value(1,0),v===20?23:41);
 }
 console.log('PASS: complete performance power-cut recovery, coherent four-track kits, EQ and FX');
+
+// Two valid generations exist; tear an erase or program of the inactive
+// older generation during the third write. Neighbor records must survive.
+for(const kind of ['kit','project']){
+ const e=await boot(emptyImage);
+ const records=kind==='kit'?entry:project;
+ const save=kind==='kit'?x=>x.web_ud_library_write(0,0):x=>x.web_ud_project_write(0,0);
+ const load=kind==='kit'?x=>x.web_ud_library_read(0):x=>x.web_ud_project_read(0,0);
+ kit(e,0,12);assert.equal(e.web_ud_library_write(0,0),OK);
+ let a,b,c;
+ if(kind==='kit'){
+  a=kit(e,0,12);b=kit(e,0,34);c=kit(e,0,56);
+  kit(e,1,77);assert.equal(e.web_ud_library_write(1,0),OK);
+ }else{
+  ref(e,0,'OLD SECTION');a=project(e).slice();b=a.slice();b[25]=90;c=a.slice();c[25]=70;
+  ref(e,0,'NEIGHBOR');assert.equal(e.web_ud_project_write(0,1),OK);
+ }
+ for(const d of [a,b]){records(e).set(d);assert.equal(save(e),OK);}
+ const baseline=nor(e).slice();
+ for(let cut=0;cut<(kind==='kit'?16:14);cut++)for(const n of [0,1,127]){
+  const f=await boot(baseline);records(f).set(c);f.web_ud_flash_torn(cut,n);save(f);
+  const r=await boot(nor(f).slice());assert.equal(load(r),OK);
+  const actual=records(r).slice();assert.ok(actual.every((v,i)=>v===b[i])||actual.every((v,i)=>v===c[i]),kind+' old/new '+cut+'/'+n);
+  if(kind==='kit'){assert.equal(r.web_ud_library_read(1),OK);assert.equal(r.web_ud_library_recall(1),OK);assert.equal(r.web_ud_device_get(0,0,12),77);}
+  else{assert.equal(r.web_ud_project_read(0,1),OK);assert.equal(new TextDecoder().decode(project(r).slice(8,16)),'NEIGHBOR');}
+  records(r).set(c);assert.equal(save(r),OK);assert.equal(load(r),OK);assert.deepEqual(records(r),c);
+ }
+}
+console.log('PASS: repeated A/B updates survive torn inactive erase, payload and header with adjacent records intact');
+// Deliberately create a checksum-correct but semantically invalid newest
+// performance. The older semantically valid snapshot must be selected.
+const corrupt=await boot(perfBase);
+corrupt.web_ud_track_set(0,0,0,12,99);assert.equal(corrupt.web_ud_snapshot_save(),2);
+const invalidPerf=nor(corrupt).slice(),view=new DataView(invalidPerf.buffer);
+function snapshotCRC(data){let c=0xffffffff;for(const byte of data){c^=byte;for(let i=0;i<8;i++)c=(c>>>1)^((c&1)?0xedb88320:0);}return (~c)>>>0;}
+invalidPerf[0xce000+256+4784]=255; // invalid system LOAD
+view.setUint32(0xce000+12,snapshotCRC(invalidPerf.subarray(0xce000+256,0xce000+256+5020)),true);
+view.setUint32(0xce000+16,snapshotCRC(invalidPerf.subarray(0xce000,0xce000+16)),true);
+const fallbackPerf=await boot(invalidPerf);
+assert.equal(fallbackPerf.web_ud_snapshot_load(),3);assert.equal(fallbackPerf.web_ud_track_get(0,0,0,12),20);
+console.log('PASS: valid-checksum but invalid newest snapshot falls back to older valid performance');
