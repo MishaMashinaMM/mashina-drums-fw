@@ -80,6 +80,8 @@ SAVE → USER：ALGORITHM トラック、PRESET/K1 スロット、K2 LOAD、K3 E
 
 SAVE → PROJECTS でプロジェクト/セクション、SECTIONS で A–D。K3 LOAD、K4 SAVE、OCT+。使用するキットは先に USER に保存。未割当トラックは呼び出し時に無音となります。割当済みキットの変更はセクション保存前に保存してください。TOOLS は現在状態の保存/復元。HOME → CONTROLS → RESTORE LAST（初期値 ON）は起動時に SAVE ALL で保存した最後のスナップショットを復元します。OFF は初期状態で起動し、LOAD ALL は引き続き利用できます。画面はスリープしません。
 
+HOME → CONTROLS → AUDIO OUT（K2）で STEREO（初期値）または MONO を選択します。MONO は左右の信号をそれぞれ半分のゲインで合成し、両方のアナログ出力に同じ信号を送ります。USB オーディオはステレオのままです。設定はキットやプロジェクトとは独立して保存されます。LED の明るさは HIGH 固定です。
+
 DRUMS 専用 Web Library プロトコルはキット、セクション、現在状態の検証付き書込みと参照保護に対応。最終ブラウザー管理ツールとファクトリーコレクションは未公開。旧 MASHINA の96 LIBRARY 管理ツールと Web Editor は非互換。USB はデータ転送、Bluetooth は演奏用。更新前にバックアップしてください。現在状態には Bluetooth ペアリングや全システム設定は含まれません。
 
 ## 8. エミュレーターとインストール

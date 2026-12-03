@@ -80,6 +80,8 @@ SAVE → USER: ALGORITHM pista, PRESET/K1 posición, K2 LOAD, K3 ERASE, K4 SAVE;
 
 SAVE → PROJECTS elige proyecto/sección; SECTIONS elige A–D. K3 LOAD, K4 SAVE y OCT+. Guardá primero cada kit que quieras incluir en USER. Las pistas sin asignar quedan en silencio al cargar; guardá los cambios de los kits asignados antes de guardar la sección. TOOLS guarda/restaura el estado actual. HOME → CONTROLS → RESTORE LAST (ON por defecto) carga al arrancar la última instantánea guardada con SAVE ALL. OFF arranca con los valores iniciales; LOAD ALL sigue disponible. La pantalla no se suspende.
 
+HOME → CONTROLS → AUDIO OUT (K2) selecciona STEREO (por defecto) o MONO. MONO combina ambos canales al 50 % y envía la misma señal a las dos salidas analógicas. El audio USB sigue en estéreo. El ajuste se guarda globalmente, independientemente de kits y proyectos. El brillo LED es fijo en HIGH.
+
 El protocolo Web Library de DRUMS permite kits, secciones y estado actual con verificación y protección de referencias. El gestor final y la colección de fábrica aún no están publicados. No uses el gestor MASHINA de 96 LIBRARY ni su Web Editor: son incompatibles. USB sirve para transferencias; Bluetooth para tocar. Hacé copia antes de cambiar firmware. Una captura de estado no incluye emparejamientos Bluetooth ni todos los ajustes de sistema.
 
 ## 8. Emulador e instalación

@@ -10,7 +10,7 @@ Connect a MIDI pad controller or keyboard via TRS MIDI or USB MIDI from a host. 
 
 On pad pages, PRESET selects pads 1–16, ALGORITHM selects layer A/B, SELECT selects pages, and K1–K4 edit the displayed cards. A selected disabled layer is still editable. HOME opens/closes system settings with a short press. GLO + OCT− is panic. PLAY and OCT buttons have special bank functions outside contextual menus.
 
-Panel buttons are fully bright when held or active, and otherwise share a steady idle glow. The current page (including HOME and REC), armed PLAY mode and selected bank are indicated without blinking. LED GLOW LOW gives a darker idle glow; OFF and INVERT retain their keyboard-key behavior without extinguishing or inverting the panel buttons.
+Panel buttons are fully bright when held or active, and otherwise share a steady idle glow. The current page (including HOME and REC), armed PLAY mode and selected bank are indicated without blinking.
 
 | Button | Purpose |
 | --- | --- |
@@ -81,6 +81,8 @@ There are 32 USER kits (001–032), 32 LIBRARY kits (033–064), and eight proje
 SAVE → USER: ALGORITHM selects track, PRESET or K1 selects USER slot, K2 LOAD, K3 ERASE, K4 SAVE; choose an action and confirm with OCT+. Follow overwrite confirmation and name prompt. In the name editor SELECT/ALGORITHM moves the cursor, PRESET/K knobs change characters; OCT+ confirms, OCT− cancels. SAVE → PRESETS browses both banks; select track and kit then K3 LOAD and OCT+. LIBRARY is not a panel USER save destination.
 
 SAVE → PROJECTS selects the project and section; SAVE → SECTIONS selects A–D in the current project. K3 LOAD and K4 SAVE, confirm with OCT+. Save each kit you want to include in USER first. A section may use one to four assigned tracks; unassigned tracks recall silent. Edited assigned kits must be saved before storing a section. Use separate slots for different versions. SAVE → TOOLS provides current-performance storage/restore; follow the on-screen action and confirmation. HOME → CONTROLS → RESTORE LAST (ON by default) loads the last explicitly saved SAVE ALL snapshot at startup. OFF starts from defaults; LOAD ALL remains available. Screen sleep is always NEVER.
+
+HOME → CONTROLS → AUDIO OUT (K2) selects STEREO (default) or MONO. MONO combines left and right at half gain each and sends the same signal to both analog output channels. USB audio remains stereo. The setting is saved globally, independently of kits and projects. LED brightness is fixed to HIGH.
 
 The dedicated DRUMS Web Library manages complete kits, project sections and current performance over USB MIDI. Use Chrome or Edge on HTTPS or localhost. Download and extract the **mashina-drums-web-library** preview artifact, start a local server (python -m http.server 8000), and open localhost:8000. CONNECT FM1 opens a progress dialog and verifies the device snapshot. Stop playing during transfers.
 
