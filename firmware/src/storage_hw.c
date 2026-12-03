@@ -58,6 +58,10 @@ static int st_erase(uint32_t off)
     lcd_sync();
 #endif
     f = irq_save();
+#if FELUCCA_UNIFIED_DRUMS
+    /* The next timer tick resumes the unchanged LED brightness masks. */
+    FL_LED_QUIET();
+#endif
     audio_silence();
     rc = FL_FAR(fl_erase4k_ram)(off, &took);
     irq_restore(f);

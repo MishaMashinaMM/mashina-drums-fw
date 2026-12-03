@@ -185,6 +185,11 @@
 #if FELUCCA_DUAL_CORE
 #define FL_PARK() fm1_mc_park()  /* (0.9.12) core 1 out of any job before the flash goes off (hal/fm1_multicore.h) */
 #endif
+#if FELUCCA_UNIFIED_DRUMS
+/* TIMER5 cannot advance the LED matrix during flash erase/program.
+ * Do not leave the currently selected column lit for the entire pause. */
+#define FL_LED_QUIET() fm1__led_lines(0)
+#endif
 #include "fm1_flash.h"
 #include "fm1_clk320.h"          /* (0.9.12) MENU > SYSTEM > CPU CLOCK 320 MHZ's switch (curist's, MIT; main.c) */
 #include "storage_hw.c"
