@@ -46,6 +46,24 @@ int main(void){
         if(ud_split_mask(&d,fx)!=old_split(&d,fx))return 104;
     }
     puts("PASS bit-identical workload assignment: 10000 randomized masks");
+    for(uint32_t send=0;send<=100;++send){
+        static const int32_t edges[]={INT32_MIN,INT32_MAX,-21474837,-21474836,-101,-1,0,1,101,21474836,21474837};
+        for(uint32_t i=0;i<sizeof edges/sizeof *edges;++i)
+            if(ud_send_sample(edges[i],send)!=(int32_t)(((int64_t)edges[i]*send)/100))return 105;
+        for(uint32_t i=0;i<10000;++i){
+            int32_t x=(int32_t)test_rng(&rng);
+            if(ud_send_sample(x,send)!=(int32_t)(((int64_t)x*send)/100))return 106;
+        }
+    }
+    puts("PASS exact FX sends: all percentages, signed limits and 1M random inputs");
+    if(ud_fx_weight(1000,100,0)!=0||ud_fx_weight(0,0,1)!=4||
+       ud_fx_weight(1001,100,1)!=11||ud_fx_weight(90000,100,1)!=64)return 107;
+    ud_init(&d);ud_weighted_budget(&d,28,UD_VOICES,0);
+    for(uint32_t i=0;i<16u;++i)ud_hit(&d,36+i,100);
+    uint32_t c0=0,low=ud_split_mask_ex(&d,4,&c0),high=ud_split_mask_ex(&d,32,&c0);
+    uint32_t lc=0,hc=0;for(uint32_t i=0;i<32;++i){lc+=(low>>i)&1u;hc+=(high>>i)&1u;}
+    if(!lc||hc>=lc||!c0)return 108;
+    puts("PASS measured FX reserve reduces assigned core-1 voice work");
     const uint8_t models[]={ENGI_DRUM,ENGI_DRUMLAB,ENGI_DRUMAC,ENGI_DRUMIND};
     int32_t l[CTL],r[CTL];int bad=0;
     /* Every legacy alias keeps its original wire bytes and customized

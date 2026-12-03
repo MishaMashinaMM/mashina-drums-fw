@@ -1792,7 +1792,9 @@ static void global_eq_block(uint32_t n)
     }
     global_eq_state.was_active = (uint8_t)!!active;
     for (k = 0; k < EQ_STREAMS; k++) {
-        for (i = 0; i < n; i++)
+        /* Only zero/nonzero is used below. Avoid scanning more audio
+         * once a nonzero input has been found. Filter every bus as before. */
+        for (i = 0; i < n && !input; i++)
             input |= (uint32_t)bus[k][i];
         eq_dsp_process(&global_eq_state, k, bus[k], n);
     }
@@ -2294,7 +2296,10 @@ static uint32_t mc_cost(const track_t *t)               /* a part's share of the
 #define MC_TICKS() 0u
 #define MC_VW 1u
 #endif
-static uint32_t mc_tk[NTRK], mc_fx_tk;                  /* (and the buses': fx_run) */
+static uint32_t mc_tk[NTRK], mc_fx_tk;
+#if FELUCCA_UNIFIED_DRUMS
+static uint32_t ud_mc_unit_ticks; /* smoothed core-0 render ticks per cost unit */
+#endif                  /* (and the buses': fx_run) */
 static inline __attribute__((always_inline)) void mix_part_t(track_t *t, uint32_t n)   /* mix_part, timed */
 {
     uint32_t t0 = MC_TICKS(), i = (uint32_t)(t - trk) % NTRK, d;
@@ -2527,7 +2532,7 @@ static __attribute__((noinline)) void mix_block(int32_t *out, uint32_t n)   /* (
     uint32_t i, c1m = 0, c1j = 0, t0 = MC_TICKS(), t1;
     int perf;
 #if FELUCCA_UNIFIED_DRUMS
-    uint32_t c1u=0;
+    uint32_t c1u=0,ud_cost0=0;
     ud_mc_last=0;
 #endif
     int32_t mg = fx_usb_fixed ? MASTER_FULL : (int32_t)song.master_q12;   /* (USB LEVEL FIXED: MASTER after) */
@@ -2563,7 +2568,7 @@ static __attribute__((noinline)) void mix_block(int32_t *out, uint32_t n)   /* (
 #endif
     if (!mc_off && mc_live()) {                         /* (0.6.71) core 1 at its parts meanwhile; (0.6.75) and the buses */
 #if FELUCCA_UNIFIED_DRUMS
-        c1u=ud_split_mask(&ud_device,prf.rest_ph<6u?4u:0u);
+        c1u=ud_split_mask_ex(&ud_device,ud_fx_weight(mc_fx_tk,ud_mc_unit_ticks,prf.rest_ph<6u),&ud_cost0);
         ud_mc_mask=c1u;
         if((c1u||prf.rest_ph<6u)&&mc_run(mc_job,(c1u?MC_UD:0u)|MC_FX|n<<8))
             c1j=1;
@@ -2589,6 +2594,10 @@ static __attribute__((noinline)) void mix_block(int32_t *out, uint32_t n)   /* (
         uint32_t start=MC_TICKS();
         ud_render_range(&ud_device,mix_l,mix_r,send_c,send_d,send_r,UD_ALL_MASK&~c1u);
         prf_blk[PRF_T1]=MC_TICKS()-start;
+        if(c1j&&ud_cost0>=4u&&prf_blk[PRF_T1]){
+            uint32_t u=clamp(prf_blk[PRF_T1]/ud_cost0,24u,4096u);
+            ud_mc_unit_ticks=ud_mc_unit_ticks?(ud_mc_unit_ticks*7u+u+4u)/8u:u;
+        }
     }
 #else
     for (i = 0; i < NPART; i++)

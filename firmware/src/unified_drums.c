@@ -597,6 +597,16 @@ static inline int32_t ud_gain_sample(int32_t sample,int32_t gain,uint32_t scale)
     if((uint64_t)(q+1u)*UD_GAIN_DEN<=(uint64_t)mag*(uint32_t)gain)++q;
     return sample<0?(int32_t)(0u-q):(int32_t)q;
 }
+/* Same signed truncation as the wide reference. Ordinary audio is
+ * comfortably inside the safe 32-bit product range; retain the wide
+ * fallback for every possible int32 input, including saturated signals. */
+static inline int32_t ud_send_sample(int32_t x,uint32_t send)
+{
+    if(send==100u)return x;
+    if((uint32_t)x+21474836u<=42949672u)
+        return x*(int32_t)send/100;
+    return (int32_t)(((int64_t)x*send)/100);
+}
 /* Opt-in physical timing capture. In single-core mode store min/peak
  * timer ticks and count for each instrument's attack and steady render. */
 #if FELUCCA_UNIFIED_DRUMS && !defined(FELUCCA_WEB) && !defined(MASHINA_HOST_TEST)
@@ -726,9 +736,9 @@ static uint32_t ud_render_range(ud_machine_t *d,int32_t *left,int32_t *right,
              * three shared stereo-return processors, not serial FX. */
             if(sendmask){
                 int32_t mono=(xl+xr)/2;
-                if(sendmask&1u)chor[i]+=(int32_t)(((int64_t)mono*cs)/100);
-                if(sendmask&2u)delay[i]+=(int32_t)(((int64_t)mono*ds)/100);
-                if(sendmask&4u)rev[i]+=(int32_t)(((int64_t)mono*rs)/100);
+                if(sendmask&1u)chor[i]+=ud_send_sample(mono,cs);
+                if(sendmask&2u)delay[i]+=ud_send_sample(mono,ds);
+                if(sendmask&4u)rev[i]+=ud_send_sample(mono,rs);
             }
         }
         v->loudness=(uint16_t)(peak>65535u?65535u:peak);
@@ -750,7 +760,7 @@ static uint32_t ud_render(ud_machine_t *d,int32_t *l,int32_t *r)
  * have a core-1 head start in the estimate, so that core need not take
  * half the voices while running expensive shared effects. Voices waiting
  * for a delayed onset stay on core 0 until their next block is due. */
-static uint32_t ud_split_mask(const ud_machine_t *d,uint32_t fx_cost)
+static uint32_t ud_split_mask_ex(const ud_machine_t *d,uint32_t fx_cost,uint32_t *core0_cost)
 {
     uint32_t buckets[UD_COST_MAX+1]={0},mask=0,c0=0,c1=fx_cost;
     for(uint32_t k=0;k<UD_VOICES+UD_FADE_VOICES;++k){
@@ -770,7 +780,19 @@ static uint32_t ud_split_mask(const ud_machine_t *d,uint32_t fx_cost)
         buckets[w]^=bit;
         if(c1<c0){mask|=bit;c1+=w;}else c0+=w;
     }
+    if(core0_cost)*core0_cost=c0;
     return mask;
+}
+static uint32_t ud_split_mask(const ud_machine_t *d,uint32_t fx_cost)
+{return ud_split_mask_ex(d,fx_cost,0);}
+/* Shared FX have measured block timings. Express them in the same
+ * provisional voice units, retaining the old reserve before calibration. */
+static uint32_t ud_fx_weight(uint32_t ticks,uint32_t unit,int active)
+{
+    if(!active)return 0;
+    if(!unit||!ticks)return 4u;
+    uint32_t w=ticks/unit+(ticks%unit!=0);
+    return w<4u?4u:w>64u?64u:w;
 }
 static void ud_drop_mask(ud_machine_t *d,uint32_t mask)
 {
