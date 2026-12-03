@@ -2,7 +2,7 @@
 
 Firmware dedicado a la percusión y al finger drumming en el M-VAVE FM1. Cuatro pistas MIDI, 16 pads por pista y dos capas independientes por pad. Sin secuenciador de canciones ni sintetizadores melódicos.
 
-**Estado:** versión preliminar con funciones completas. Compilación y pruebas del emulador aprobadas; faltan la validación física, los kits de fábrica definitivos y el instalador público. No uses el instalador del sintetizador MASHINA original para DRUMS.
+**Estado:** candidato a versión final para pruebas en el dispositivo. Las funciones principales de interpretación, almacenamiento y Bluetooth se probaron en FM1; faltan los kits definitivos y la publicación. La nueva revisión de memoria y los últimos cambios de control requieren pruebas físicas. Usá solo el instalador DRUMS.
 
 ## 1. Inicio y controles
 
@@ -60,11 +60,13 @@ SEQ → BANK MODE: K1 MODE, K2 BANK A, K3 BANK B ON/OFF por capa. MODE OFF ignor
 
 ## 5. Mezclador, efectos y conexión
 
-GLO tiene MIXER (RX, LEVEL, PAN, actividad), PAD MIXER (16 niveles, grupos de cuatro con ALGORITHM), TUNING (±36 semitonos, ±50 cents, 0–50 ms), SENDS (chorus, delay, reverb, dist), EQ (tres bandas ±15 dB y ON/OFF), SYSTEM (carga, CPU, voces), BLUETOOTH. Polifonía dinámica compartida; reducí la carga si hay cortes.
+GLO tiene MIXER (RX, LEVEL, PAN, actividad), PAD MIXER (16 niveles, grupos de cuatro con PRESET), TUNING (±36 semitonos, ±50 cents, 0–50 ms), SENDS (chorus, delay, reverb, dist), EQ (tres bandas ±15 dB y ON/OFF), SYSTEM (carga, CPU, voces), BLUETOOTH. Polifonía dinámica compartida; reducí la carga si hay cortes.
+
+La polifonía compartida de las cuatro pistas se adapta a la complejidad de sonidos y efectos. Para kits de muchas capas se recomiendan dos núcleos a 320 MHz. Las colas largas de platos pueden cortarse para dar paso a nuevos golpes. SYSTEM muestra carga y voces; reducí LOAD si hace falta.
 
 FX → PAD FX ajusta chorus, delay, reverb, dist por capa 0–100%. Las demás páginas editan procesadores compartidos. SELECT cambia página; ALGORITHM cambia grupo de efectos.
 
-GLO → BLUETOOTH admite hasta dos controladores: K1 RADIO, K2 SCAN, ALGORITHM elige dispositivo, K4 derecha conecta/izquierda desconecta. Esperá LINKED. También se puede usar MIDI cableado. La conexión física y reconexión requieren validación DRUMS; el emulador simula Bluetooth.
+GLO → BLUETOOTH admite hasta dos controladores: K1 RADIO, K2 SCAN, PRESET elige dispositivo, K4 derecha conecta/izquierda desconecta. Esperá LINKED. También se puede usar MIDI cableado. El emulador simula Bluetooth.
 
 ## 6. Macros MIDI y recuperación
 
@@ -78,15 +80,25 @@ Mantené REC para Live Recall: FX, SEL, ENV, LFO recuperan A, B, C, D del proyec
 
 SAVE → USER: ALGORITHM pista, PRESET/K1 posición, K2 LOAD, K3 ERASE, K4 SAVE; OCT+ confirma. Seguí confirmación y nombre: SELECT/ALGORITHM cursor, PRESET/K carácter, OCT+ acepta, OCT− cancela. SAVE → PRESETS recorre ambos bancos; K3 LOAD y OCT+. Los kits editados se guardan en USER desde el panel.
 
-SAVE → PROJECTS elige proyecto/sección; SECTIONS elige A–D. K3 LOAD, K4 SAVE y OCT+. Guardá primero cada kit que quieras incluir en USER. Las pistas sin asignar quedan en silencio al cargar; guardá los cambios de los kits asignados antes de guardar la sección. TOOLS guarda/restaura el estado actual. HOME → CONTROLS → RESTORE LAST (ON por defecto) carga al arrancar la última instantánea guardada con SAVE ALL. OFF arranca con los valores iniciales; LOAD ALL sigue disponible. La pantalla no se suspende.
+Cada sección conserva mezcla, EQ global, FX globales y macros junto a las referencias de kits. SAVE, LOAD y ERASE confirmados detienen las voces antes de operar; los kits referenciados siguen protegidos. La lista de caracteres del nombre recorre el alfabeto circularmente en ambos sentidos, incluido el espacio.
+
+SAVE → PROJECTS elige proyecto/sección; SECTIONS elige A–D. K3 LOAD, K4 SAVE y OCT+. Guardá primero cada kit que quieras incluir en USER. Las pistas sin asignar quedan en silencio al cargar; guardá los cambios de los kits asignados antes de guardar la sección. TOOLS guarda/restaura el estado actual.
+
+HOME → CONTROLS → RESTORE LAST (ON por defecto) guarda automáticamente el estado después de al menos 10 segundos sin cambios ni sonido, como máximo una escritura automática por minuto tras un guardado correcto. Al iniciar lo restaura, incluidos cambios de kits sin guardar. Esperá el guardado antes de apagar o usá SAVE ALL. OFF desactiva el guardado y la restauración automáticos; LOAD ALL sigue disponible. SAVE ALL y el autoguardado comparten la misma instantánea. La pantalla no se suspende.
 
 HOME → CONTROLS → AUDIO OUT (K2) selecciona STEREO (por defecto) o MONO. MONO combina ambos canales al 50 % y envía la misma señal a las dos salidas analógicas. El audio USB sigue en estéreo. El ajuste se guarda globalmente, independientemente de kits y proyectos. El brillo LED es fijo en HIGH.
 
-El protocolo Web Library de DRUMS permite kits, secciones y estado actual con verificación y protección de referencias. El gestor final y la colección de fábrica aún no están publicados. No uses el gestor MASHINA de 96 LIBRARY ni su Web Editor: son incompatibles. USB sirve para transferencias; Bluetooth para tocar. Hacé copia antes de cambiar firmware. Una captura de estado no incluye emparejamientos Bluetooth ni todos los ajustes de sistema.
+HOME → CONTROLS → KNOB SPEEDUP (K4, ON por defecto) acelera los giros rápidos en rangos amplios: mezcla, afinación, envíos y EQ en GLO, SEL, ENV, EDIT, FX, LFO, ARP, rangos de REC y listas largas de SAVE. Los giros lentos son precisos; OFF da un paso por punto de giro. Los interruptores y listas cortas conservan su precisión.
+
+Para una entrada de mezclador en MONO usá un cable estéreo TRS a dos TS y conectá cualquiera de las ramas; no cortocircuites la otra salida con un conector mono.
+
+DRUMS Web Library está disponible como artefacto **mashina-drums-web-library** de GitHub Actions. Extraelo, servilo con `python -m http.server 8000` y abrí localhost:8000 en Chrome o Edge. CONNECT FM1 verifica la lectura por USB MIDI. USER/LIBRARY permite colecciones JSON, edición de nombres, selección múltiple, arrastrar y asignar kits a cualquier posición, restaurar kits de fábrica y confirmar la cola de escritura. PROJECTS permite colecciones de secciones con sus kits dependientes; reasigná las referencias antes de escribir. BACKUP guarda/restaura una copia completa, permite preparar cambios sin conexión y exportar USER 001–032 para integrar los kits de fábrica. Cada escritura se verifica; no se escribe hasta confirmar. La copia no incluye emparejamientos Bluetooth ni todos los ajustes del sistema. No uses el gestor de 96 LIBRARY ni el Web Editor de MASHINA. Hacé copia antes de actualizar.
 
 ## 8. Emulador e instalación
 
 Descargá el artefacto del emulador en GitHub Actions de esta rama, extraé, serví la carpeta por HTTP (python -m http.server 8000) y abrí localhost:8000. Switch on; usá prueba MIDI o controlador. Exportá datos antes de cambiar versión. Separá las copias DRUMS y MASHINA. Todavía no hay instalador físico público.
+
+Los instaladores de prueba están disponibles en el [workflow de instalación](https://github.com/MishaMashinaMM/mashina-drums-fw/actions/workflows/drums-device-test.yml?query=branch%3Aweighted-polyphony). Descargá un artefacto DRUMS exitoso, extraelo, servilo en localhost y seguí las instrucciones en Chrome o Edge. Hacé copia con la Web Library correspondiente. Se reconocen las dos revisiones de memoria FM1; la nueva aún requiere prueba física. No es la publicación definitiva.
 
 ## 9. Créditos
 

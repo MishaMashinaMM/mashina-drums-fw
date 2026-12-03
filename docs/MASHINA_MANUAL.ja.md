@@ -2,7 +2,7 @@
 
 M-VAVE FM1 をフィンガードラムとライブ打楽器演奏に特化させるファームウェア。4 MIDI トラック、各16パッド、各パッドに独立した2レイヤー。ソングシーケンサーやメロディーシンセはありません。
 
-**状態：** 機能実装済みのプレビュー版です。コンパイルとエミュレーター試験は合格していますが、実機検証、最終ファクトリーキット、公開インストーラーは未完了です。旧 MASHINA シンセ用インストーラーは使用しないでください。
+**状態：** 実機テスト用リリース候補です。主要な演奏、保存、Bluetooth 機能は FM1 でテスト済みです。最終ファクトリーキットと一般公開は未完了です。新しいフラッシュメモリー版と最新の操作変更は実機確認が必要です。DRUMS 用インストーラーのみ使用してください。
 
 ## 1. 接続と操作
 
@@ -60,11 +60,13 @@ SEQ → BANK MODE：K1 MODE、K2 BANK A、K3 BANK B、各レイヤー ON/OFF。M
 
 ## 5. ミキサー、FX、接続
 
-GLO は MIXER（RX、LEVEL、PAN、受信）、PAD MIXER（16音量、ALGORITHM で4つずつ）、TUNING（±36半音、±50セント、0–50 ms）、SENDS（chorus、delay、reverb、dist）、EQ（3バンド ±15 dB、ON/OFF）、SYSTEM（負荷、CPU、発音数）、BLUETOOTH。ポリフォニーは全トラック共有で動的。音切れ時は負荷設定を下げてください。
+GLO は MIXER（RX、LEVEL、PAN、受信）、PAD MIXER（16音量、PRESET で4つずつ）、TUNING（±36半音、±50セント、0–50 ms）、SENDS（chorus、delay、reverb、dist）、EQ（3バンド ±15 dB、ON/OFF）、SYSTEM（負荷、CPU、発音数）、BLUETOOTH。ポリフォニーは全トラック共有で動的。音切れ時は負荷設定を下げてください。
+
+4トラックの共有ポリフォニーは音色やエフェクトの負荷に応じて変化します。多層キットでは320 MHz、2コアを推奨します。新しい打音のために長いシンバルの余韻が打ち切られる場合があります。SYSTEM の負荷と発音数を確認し、必要に応じて LOAD を下げてください。
 
 FX → PAD FX でレイヤー別 chorus、delay、reverb、dist 0–100%。他の FX ページは共通プロセッサー。SELECT でページ、ALGORITHM でエフェクトグループ。
 
-GLO → BLUETOOTH：最大2コントローラー。K1 RADIO、K2 SCAN、ALGORITHM で選択、K4 右で接続、左で切断。LINKED を確認します。有線 MIDI も併用可能。DRUMS 実機の接続・再接続は未検証。エミュレーターは模擬接続です。
+GLO → BLUETOOTH：最大2コントローラー。K1 RADIO、K2 SCAN、PRESET で選択、K4 右で接続、左で切断。LINKED を確認します。有線 MIDI も併用可能。エミュレーターは模擬接続です。
 
 ## 6. MIDI マクロとセクション呼出
 
@@ -78,15 +80,25 @@ REC 長押しで Live Recall。FX/SEL/ENV/LFO が選択中プロジェクトの 
 
 SAVE → USER：ALGORITHM トラック、PRESET/K1 スロット、K2 LOAD、K3 ERASE、K4 SAVE、OCT+ 確定。上書き確認と命名に従い、SELECT/ALGORITHM カーソル、PRESET/K 文字、OCT+ 確定、OCT− 取消。SAVE → PRESETS で両バンク選択、K3 LOAD、OCT+。パネルからは編集済みキットを USER に保存。
 
+プロジェクトセクションはキット参照に加え、ミキサー、グローバル EQ、FX、マクロを保存します。確定した SAVE、LOAD、ERASE は処理前に発音を停止し、参照されているキットを保護します。命名時の文字選択は空白を含めて両方向に循環します。
+
 SAVE → PROJECTS でプロジェクト/セクション、SECTIONS で A–D。K3 LOAD、K4 SAVE、OCT+。使用するキットは先に USER に保存。未割当トラックは呼び出し時に無音となります。割当済みキットの変更はセクション保存前に保存してください。TOOLS は現在状態の保存/復元。HOME → CONTROLS → RESTORE LAST（初期値 ON）は起動時に SAVE ALL で保存した最後のスナップショットを復元します。OFF は初期状態で起動し、LOAD ALL は引き続き利用できます。画面はスリープしません。
+
+HOME → CONTROLS → RESTORE LAST（初期値 ON）は変更も発音もない状態が10秒以上続くと現在の演奏設定を自動保存します。成功した保存後の自動書込みは1分に1回までです。起動時は未保存のキット変更も復元します。電源を切る前に自動保存を待つか SAVE ALL を使用してください。OFF は自動保存・復元を無効にし、LOAD ALL は利用できます。SAVE ALL と自動保存は同じスナップショットを共有します。画面はスリープしません。
 
 HOME → CONTROLS → AUDIO OUT（K2）で STEREO（初期値）または MONO を選択します。MONO は左右の信号をそれぞれ半分のゲインで合成し、両方のアナログ出力に同じ信号を送ります。USB オーディオはステレオのままです。設定はキットやプロジェクトとは独立して保存されます。LED の明るさは HIGH 固定です。
 
-DRUMS 専用 Web Library プロトコルはキット、セクション、現在状態の検証付き書込みと参照保護に対応。最終ブラウザー管理ツールとファクトリーコレクションは未公開。旧 MASHINA の96 LIBRARY 管理ツールと Web Editor は非互換。USB はデータ転送、Bluetooth は演奏用。更新前にバックアップしてください。現在状態には Bluetooth ペアリングや全システム設定は含まれません。
+HOME → CONTROLS → KNOB SPEEDUP（K4、初期値 ON）は広い数値範囲で速く回すと変化量を増やします。GLO のミキサー、チューニング、センド、EQ、SEL、ENV、EDIT、FX、LFO、ARP、REC の範囲設定、SAVE の長いリストに対応。ゆっくり回すと細かく調整でき、OFF は1クリック1ステップです。スイッチや短い選択リストは精密なままです。
+
+MONO でミキサーの1入力を使用する場合はステレオ TRS から2本の TS に分岐するケーブルの片側を接続します。モノプラグで他方の出力を短絡しないでください。
+
+DRUMS Web Library は GitHub Actions の **mashina-drums-web-library** から入手できます。展開して `python -m http.server 8000` を実行し、Chrome または Edge で localhost:8000 を開きます。CONNECT FM1 は USB MIDI でデータを検証します。USER/LIBRARY は JSON コレクション、名前編集、複数選択、ドラッグによる任意スロットへの割当、ファクトリー復元、書込みキューの確定に対応。PROJECTS は依存キット付きセクションのコレクションを保存し、書込み前に参照先を割り当てます。BACKUP は完全バックアップ、オフライン編集、復元、USER 001–032 のエクスポートに対応。確定するまで書き込まず、各書込みを検証します。Bluetooth ペアリングや全システム設定は含まれません。旧 MASHINA の96スロット管理ツールと Web Editor は使用しないでください。
 
 ## 8. エミュレーターとインストール
 
 このブランチの GitHub Actions からエミュレーターをダウンロードし展開、HTTP サーバー（python -m http.server 8000）で localhost:8000 を開きます。Switch on、MIDI テストまたはコントローラーで演奏。版変更前にデータをエクスポートし、DRUMS と MASHINA のバックアップを分離してください。実機用の公開インストーラーはまだありません。
+
+テスト用インストーラーは [インストーラーワークフロー](https://github.com/MishaMashinaMM/mashina-drums-fw/actions/workflows/drums-device-test.yml?query=branch%3Aweighted-polyphony) から入手できます。成功した DRUMS インストーラーを展開して localhost で提供し、Chrome または Edge で指示に従ってください。対応する Web Library でバックアップを取ります。2種類の FM1 フラッシュメモリーを認識しますが、新版は実機確認が必要です。一般公開版ではありません。
 
 ## 9. クレジット
 

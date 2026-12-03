@@ -2,7 +2,7 @@
 
 Dedicated finger-drumming and live percussion firmware for the M-VAVE FM1. Four MIDI tracks, each with 16 pads and two independent sound layers per pad. No song sequencer or melodic synthesizer.
 
-**Status:** feature-complete preview. Firmware compilation and emulator tests have passed; physical FM1 validation, the final factory kit selection and public installer are pending. Do not install the original MASHINA synthesizer package expecting DRUMS.
+**Status:** release candidate for hardware testing. Core performance, storage and Bluetooth functions have been tested on FM1; final factory kits and public release are pending. The newer flash revision and latest control changes require hardware confirmation. Use only the DRUMS installer.
 
 ## 1. Getting started and controls
 
@@ -62,11 +62,13 @@ SEQ → BANK MODE: K1 MODE, K2 BANK A, K3 BANK B (ON/OFF per layer). MODE OFF ig
 
 ## 5. Mixing, FX and connectivity
 
-GLO has seven pages: MIXER (RX, LEVEL, PAN, activity); PAD MIXER (16 pad levels, four at a time via ALGORITHM); TUNING (transpose ±36 semitones, fine ±50 cents, delay 0–50 ms); SENDS (chorus, delay, reverb, distortion); EQ (three bands ±15 dB and on/off); SYSTEM (load mode, CPU usage and voice count); BLUETOOTH. Voice capacity is shared dynamically, not per track. Choose a conservative load setting if audio breaks up.
+GLO has seven pages: MIXER (RX, LEVEL, PAN, activity); PAD MIXER (16 pad levels, four at a time via PRESET); TUNING (transpose ±36 semitones, fine ±50 cents, delay 0–50 ms); SENDS (chorus, delay, reverb, distortion); EQ (three bands ±15 dB and on/off); SYSTEM (load mode, CPU usage and voice count); BLUETOOTH. Voice capacity is shared dynamically, not per track. Choose a conservative load setting if audio breaks up.
+
+Polyphony is shared by all four tracks and adapts to sound and effects complexity. Two cores at 320 MHz are recommended for heavily layered kits. Long cymbal tails may be retired to make room for new hits. The SYSTEM page shows CPU load and voice usage; reduce LOAD if needed.
 
 FX → PAD FX sets individual layer chorus, delay, reverb and distortion amounts (0–100%). Further FX pages edit the shared distortion, delay, reverb and chorus processors. SELECT changes pages; ALGORITHM selects effect groups on global FX pages.
 
-Bluetooth MIDI supports up to two compatible controllers; in GLO → BLUETOOTH use K1 RADIO, K2 SCAN, ALGORITHM to select the device, K4 right to connect / left to drop. Wait for LINKED. Wired MIDI can also be used. Pairing and reconnect behavior still need physical DRUMS validation. The emulator's Bluetooth panel is simulated.
+Bluetooth MIDI supports up to two compatible controllers; in GLO → BLUETOOTH use K1 RADIO, K2 SCAN, ALGORITHM to select the device, K4 right to connect / left to drop. Wait for LINKED. Wired MIDI can also be used. The emulator's Bluetooth panel is simulated.
 
 ## 6. MIDI macros and recall
 
@@ -80,9 +82,17 @@ There are 32 USER kits (001–032), 32 LIBRARY kits (033–064), and eight proje
 
 SAVE → USER: ALGORITHM selects track, PRESET or K1 selects USER slot, K2 LOAD, K3 ERASE, K4 SAVE; choose an action and confirm with OCT+. Follow overwrite confirmation and name prompt. In the name editor SELECT/ALGORITHM moves the cursor, PRESET/K knobs change characters; OCT+ confirms, OCT− cancels. SAVE → PRESETS browses both banks; select track and kit then K3 LOAD and OCT+. LIBRARY is not a panel USER save destination.
 
-SAVE → PROJECTS selects the project and section; SAVE → SECTIONS selects A–D in the current project. K3 LOAD and K4 SAVE, confirm with OCT+. Save each kit you want to include in USER first. A section may use one to four assigned tracks; unassigned tracks recall silent. Edited assigned kits must be saved before storing a section. Use separate slots for different versions. SAVE → TOOLS provides current-performance storage/restore; follow the on-screen action and confirmation. HOME → CONTROLS → RESTORE LAST (ON by default) loads the last explicitly saved SAVE ALL snapshot at startup. OFF starts from defaults; LOAD ALL remains available. Screen sleep is always NEVER.
+A project section saves track/global mixer settings, global EQ, global FX and macros alongside its kit references. Confirmed SAVE, LOAD and ERASE actions stop sounding voices before storage operations; referenced kits remain protected. The name editor wraps through its alphabet in both directions, including the blank character.
+
+SAVE → PROJECTS selects the project and section; SAVE → SECTIONS selects A–D in the current project. K3 LOAD and K4 SAVE, confirm with OCT+. Save each kit you want to include in USER first. A section may use one to four assigned tracks; unassigned tracks recall silent. Edited assigned kits must be saved before storing a section. Use separate slots for different versions. SAVE → TOOLS provides current-performance storage/restore; follow the on-screen action and confirmation.
+
+HOME → CONTROLS → RESTORE LAST (ON by default) automatically saves the current performance after it has been unchanged and silent for at least 10 seconds, with at most one automatic write per minute after a successful save. It restores that snapshot on startup, including unsaved kit adjustments. Allow time for autosave before switching off, or use SAVE ALL for an explicit snapshot. OFF disables automatic save/restore; LOAD ALL remains available. SAVE ALL and autosave share the same snapshot. Screen sleep is always NEVER.
 
 HOME → CONTROLS → AUDIO OUT (K2) selects STEREO (default) or MONO. MONO combines left and right at half gain each and sends the same signal to both analog output channels. USB audio remains stereo. The setting is saved globally, independently of kits and projects. LED brightness is fixed to HIGH.
+
+HOME → CONTROLS → KNOB SPEEDUP (K4, default ON) accelerates fast turns on wide numeric ranges, including all GLO mixer/tuning/send/EQ controls, SEL, ENV, EDIT, FX, LFO, ARP, REC range endpoints and long SAVE selections. Slow turns stay precise; OFF gives one step per detent. Switches and short lists remain precise in either mode.
+
+For one mixer input in MONO mode, use a stereo TRS-to-dual-TS breakout and connect either branch. Do not short the unused output with a mono plug.
 
 The dedicated DRUMS Web Library manages complete kits, project sections and current performance over USB MIDI. Use Chrome or Edge on HTTPS or localhost. Download and extract the **mashina-drums-web-library** preview artifact, start a local server (python -m http.server 8000), and open localhost:8000. CONNECT FM1 opens a progress dialog and verifies the device snapshot. Stop playing during transfers.
 
@@ -90,11 +100,13 @@ The dedicated DRUMS Web Library manages complete kits, project sections and curr
 
 **PROJECTS:** add a section to the offline collection with its exact dependent kits. Save/open the JSON section collection. To restore a section at any destination, add bundled kits to the kit collection, queue them into your chosen slots, then select the matching positions for T1–T4. Unassigned tracks remain unassigned. A project cannot be written with missing dependencies.
 
-**BACKUP:** Save complete backup writes the verified device snapshot, including 64 kit positions, 32 sections and current performance. Save staged performance includes queued changes. Open offline workspace permits rearranging a backup without connecting. Open backup for restore and Stage restore prepare the complete restore; Write queued changes confirms it. Writes stop on failure and are individually verified, not one atomic device transaction. Reconnect and inspect before retrying. Current performance restores to RAM; use SAVE ALL to persist it. Export USER 001–032 creates a slot-ordered collection of 32 refined factory kits for handover. Factory restoration writes the compiled default kit bytes into a LIBRARY position. The original MASHINA 96-slot library and synthesizer Web Editor are incompatible. Do not use them with DRUMS. USB is for library transfer; Bluetooth is for playing. Back up before firmware changes. A complete performance snapshot does not include Bluetooth pairings or every system setting.
+**BACKUP:** Save complete backup writes the verified device snapshot, including 64 kit positions, 32 sections and current performance. Save staged performance includes queued changes. Open offline workspace permits rearranging a backup without connecting. Open backup for restore and Stage restore prepare the complete restore; Write queued changes confirms it. Writes stop on failure and are individually verified, not one atomic device transaction. Reconnect and inspect before retrying. Current performance restores to RAM; use SAVE ALL to persist it immediately, or let RESTORE LAST autosave it. Export USER 001–032 creates a slot-ordered collection of 32 refined factory kits for handover. Factory restoration writes the compiled default kit bytes into a LIBRARY position. The original MASHINA 96-slot library and synthesizer Web Editor are incompatible. Do not use them with DRUMS. USB is for library transfer; Bluetooth is for playing. Back up before firmware changes. A complete performance snapshot does not include Bluetooth pairings or every system setting.
 
 ## 8. Emulator and installation
 
-Download the current emulator artifact from the branch's GitHub Actions build, extract it, serve the folder with a local HTTP server (for example python -m http.server 8000), and open localhost:8000. Switch on and play from the MIDI test panel or a compatible MIDI controller. Export emulator data before changing builds. Keep DRUMS backups separate from original MASHINA backups. Physical flashing is not yet offered as a public release; do not use an inherited installer.
+Download the current emulator artifact from the branch's GitHub Actions build, extract it, serve the folder with a local HTTP server (for example python -m http.server 8000), and open localhost:8000. Switch on and play from the MIDI test panel or a compatible MIDI controller. Export emulator data before changing builds. Keep DRUMS backups separate from original MASHINA backups. Do not use an inherited installer.
+
+Hardware-test installers are available from the [installer workflow](https://github.com/MishaMashinaMM/mashina-drums-fw/actions/workflows/drums-device-test.yml?query=branch%3Aweighted-polyphony). Download a successful DRUMS web installer artifact, extract it, serve it over localhost, and follow the installer instructions in Chrome or Edge. Back up with the matching Web Library first. Both original and newer FM1 flash revisions are recognized; the newer revision still needs physical verification. This is not yet the public release.
 
 ## 9. Credits
 
