@@ -328,11 +328,15 @@ const fxControls=[[1,0],[2,1],[5,0],[5,3],[7,1]];
 const fxValues=()=>fxControls.map(([p,k])=>recall.web_ud_fx_value(p,k));
 const expectedFx=fxValues();
 assert.deepEqual(expectedFx,[23,51,2,-9,82]);
+const eqValues=()=>[0,1,2,3].map(k=>recall.web_ud_eq_test(k,-999));
+for(const [k,v] of [[0,9],[1,-15],[2,15],[3,0]])recall.web_ud_eq_test(k,v);
 assert.equal(recall.web_ud_capture_project(0,0),0);
+for(const [k,v] of [[0,-2],[1,3],[2,0],[3,1]])recall.web_ud_eq_test(k,v);
 recall.web_ud_fx_set_test(1,0,0);recall.web_ud_fx_set_test(2,1,10);
 recall.web_ud_fx_set_test(5,0,0);recall.web_ud_fx_set_test(7,1,0);
 assert.equal(recall.web_ud_project_recall(0,0),0);
 assert.deepEqual(fxValues(),expectedFx,'section roundtrip global distortion, delay, reverb model/AIR, chorus');
+assert.deepEqual(eqValues(),[9,-15,15,0],'section restores EQ gains and bypass');
 recall.web_ud_track_rx(0,1);
 recall.web_ud_device_probe_hit(36,110);assert.ok(recall.web_ud_device_busy()>0,'active before kit recall');
 recall.web_ud_device_store(4);rr(80);
@@ -357,3 +361,36 @@ assert.equal(restored.web_ud_track_get(0,0,0,4),77);
 assert.deepEqual(fxControls.map(([p,k])=>restored.web_ud_fx_value(p,k)),expectedFx);
 assert.deepEqual([0,1,2,3].map(k=>restored.web_ud_eq_test(k,-999)),[5,-4,3,1]);
 console.log('PASS: immediate LOAD, global section FX and idle full-performance restoration');
+
+/* Verify that confirmed erases behave like SAVE/LOAD and retain all
+ * reference protections. Test with sustained notes and queued new hits. */
+assert.equal(restored.web_ud_project_recall(0,0),0);
+assert.deepEqual([0,1,2,3].map(k=>restored.web_ud_eq_test(k,-999)),[9,-15,15,0]);
+const er=(n)=>{for(let i=0;i<n;i++)restored.web_render(128);};
+er(900);
+function eraseWhilePlaying(op,status){
+ restored.web_ud_device_probe_hit(36,110);
+ assert.ok(restored.web_ud_device_busy()>0,'active before erase '+op);
+ restored.web_ud_device_store(op);
+ restored.web_ud_device_midi(1,0x90,36,110);
+ er(80);
+ assert.equal(restored.web_ud_device_store_status(),status,'erase result '+op);
+ assert.equal(restored.web_ud_device_busy(),0,'erase stops drum voices '+op);
+}
+// Cannot delete a referenced kit, even after silencing the audio.
+eraseWhilePlaying(7,11);
+assert.equal(restored.web_ud_library_read(0),0);
+eraseWhilePlaying(8,2);
+assert.equal(restored.web_ud_project_read(0,0),3);
+// Create two sections, then clear the whole project, not its USER kit.
+assert.equal(restored.web_ud_capture_project(0,0),0);
+assert.equal(restored.web_ud_capture_project(0,1),0);
+eraseWhilePlaying(9,2);
+assert.equal(restored.web_ud_project_read(0,0),3);
+assert.equal(restored.web_ud_project_read(0,1),3);
+assert.equal(restored.web_ud_library_read(0),0);
+eraseWhilePlaying(7,2);
+assert.equal(restored.web_ud_library_read(0),3);
+restored.web_ud_device_probe_hit(36,110);
+assert.ok(restored.web_ud_device_busy()>0,'normal playing resumes after erase');
+console.log('PASS: confirmed USER erase, section clear and whole project clear panic immediately; references protected');

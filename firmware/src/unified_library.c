@@ -158,7 +158,7 @@ static int udl_slot_read(uint32_t slot,uint8_t *out)
  * 16-byte name, four independent 32-byte track metadata records. */
 /* Use the project record's reserved bytes without changing its stride.
  * Header bytes 5..7 and each track's six spare bytes carry the extension.
- * The final four reserved bytes must stay zero. */
+ * Bytes 148..151 hold the optional EQ extension below. */
 static void udl_fx_read(const uint8_t *r,uint8_t *b){
     uint32_t pos=0;for(uint32_t i=5;i<8;++i)b[pos++]=r[i];
     for(uint32_t t=0;t<UD_TRACKS;++t)for(uint32_t k=26;k<32&&pos<UDS_FX_BYTES;++k)b[pos++]=r[24+t*UDS_META+k];
@@ -166,6 +166,28 @@ static void udl_fx_read(const uint8_t *r,uint8_t *b){
 static void udl_fx_write(uint8_t *r,const uint8_t *b){
     uint32_t pos=0;for(uint32_t i=5;i<8;++i)r[i]=b[pos++];
     for(uint32_t t=0;t<UD_TRACKS;++t)for(uint32_t k=26;k<32;++k)r[24+t*UDS_META+k]=pos<UDS_FX_BYTES?b[pos++]:0;
+}
+/* Optional section EQ: zero means the original flat/on defaults.
+ * Marker A0/A1 records the enable bit; gains use signed dB + 15.
+ * The record stride, slot map and layout compatibility marker stay intact.
+ * Older builds cannot read nondefault EQ sections; do not downgrade
+ * without restoring a pre-extension project backup. */
+static int udl_eq_valid(const uint8_t *p)
+{
+    if(!(p[0]|p[1]|p[2]|p[3]))return 1;
+    return (p[0]==0xA0u||p[0]==0xA1u)&&p[1]<=30u&&p[2]<=30u&&p[3]<=30u;
+}
+static void udl_eq_pack(uint8_t *p)
+{
+    memset(p,0,4);
+    if(global_eq_on&&!global_eq_gain[0]&&!global_eq_gain[1]&&!global_eq_gain[2])return;
+    p[0]=0xA0u|(uint8_t)!!global_eq_on;
+    for(uint32_t k=0;k<3;++k)p[k+1]=(uint8_t)(clamp(global_eq_gain[k],-15,15)+15);
+}
+static void udl_eq_apply(const uint8_t *p)
+{
+    global_eq_on=p[0]?p[0]&1u:1u;
+    for(uint32_t k=0;k<3;++k)global_eq_gain[k]=p[0]?(int32_t)p[k+1]-15:0;
 }
 static int udl_project_valid(const uint8_t *r)
 {
@@ -180,7 +202,7 @@ static int udl_project_valid(const uint8_t *r)
         assigned++;
     }
     if(!assigned)return 0;
-    for(uint32_t k=148;k<152;++k)if(r[k])return 0;
+    if(!udl_eq_valid(r+148))return 0;
     uint8_t fx[UDS_FX_BYTES];udl_fx_read(r,fx);return uds_fx_decode(fx,0)&&uds_cm_valid(r+152);
 }
 static int udl_referenced(uint32_t slot,uint32_t *mask)
@@ -276,7 +298,7 @@ static int udl_project_recall(uint32_t project,uint32_t section)
         uds_meta_load(&ud_device.tracks[t],p+UD_KIT_WIRE);
         ud_device.kit_ref[t]=udl_project[1+t]==255u?0:udl_project[1+t]+1;
     }
-    uint8_t fx[UDS_FX_BYTES];udl_fx_read(udl_project,fx);uds_fx_decode(fx,1);uds_cm_load(udl_project+152);ud_live_muted=0;
+    uint8_t fx[UDS_FX_BYTES];udl_fx_read(udl_project,fx);uds_fx_decode(fx,1);udl_eq_apply(udl_project+148);uds_cm_load(udl_project+152);ud_live_muted=0;
     irq_restore(f);return UDL_OK;
 }
 /* Panel capture is a reference operation, never a hidden multi-kit write.
@@ -305,7 +327,7 @@ static int udl_capture_project(uint32_t project,uint32_t section)
         udl_project[1+t]=ref-1;uds_meta_pack(&ud_device.tracks[t],udl_project+24+t*UDS_META);
     }
     if(!assigned)return UDL_EMPTY;
-    uint8_t fx[UDS_FX_BYTES];uds_fx_encode(fx);udl_fx_write(udl_project,fx);uds_cm_pack(udl_project+152);
+    uint8_t fx[UDS_FX_BYTES];uds_fx_encode(fx);udl_fx_write(udl_project,fx);udl_eq_pack(udl_project+148);uds_cm_pack(udl_project+152);
     return udl_project_write(project,section,udl_project);
 }
 static int udl_capture_track(uint32_t track,uint32_t slot,uint32_t allow)

@@ -17,8 +17,8 @@ static void ud_store_request(uint32_t op)
 {
     uint32_t f=irq_save();
     ud_store_bad_track=0;ud_store_req=(uint8_t)op;ud_store_status=UDS_WAIT;
-    /* Confirmed SAVE or LOAD: silence on the audio owner before I/O. */
-    if(op>=1u&&op<=6u){ud_save_quiet=1;panic_all_req=1;}
+    /* Confirmed SAVE, LOAD or ERASE: silence on the audio owner before I/O. */
+    if(op>=1u&&op<=9u){ud_save_quiet=1;panic_all_req=1;}
     irq_restore(f);
 }
 #if FELUCCA_FLASH
