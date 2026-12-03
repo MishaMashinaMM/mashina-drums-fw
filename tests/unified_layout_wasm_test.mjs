@@ -3,11 +3,11 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 const wasm=readFileSync('build/emu/felucca.wasm');
 const nor=e=>new Uint8Array(e.memory.buffer,e.web_nor(),e.web_nor_size());
-async function boot(flash,fail=-1){
+async function boot(flash,fail=-1,jedec=0x856014){
  const {instance}=await WebAssembly.instantiate(wasm,{}),e=instance.exports;
  e._initialize();e.web_nor_erase();
  if(flash)nor(e).set(flash);
- e.web_ud_flash_fail_after(fail);e.web_boot();return e;
+ e.web_flash_jedec_set(jedec);e.web_ud_flash_fail_after(fail);e.web_boot();return e;
 }
 const blank=new Uint8Array(0x100000).fill(255);
 const legacy=blank.slice();
@@ -74,3 +74,30 @@ for(let n=0;n<19;n++){
  assert.equal(recovered.web_ud_library_read(0),3);
 }
 console.log('PASS: interrupted initialization resumes safely at injected write boundaries');
+
+/* Same physical storage geometry and format on both known 1 MiB parts.
+ * This mocks JEDEC recognition, not electrical SPI timing. */
+const uc=await boot(saved,-1,0xB36014);
+assert.equal(uc.web_ud_layout_ready(),1);
+assert.deepEqual(nor(uc),saved,'compatible UC25HQ80 boot preserves bytes');
+assert.equal(uc.web_ud_library_recall(0),0);
+assert.equal(uc.web_ud_device_get(0,0,12),71);
+uc.web_ud_device_set(0,0,12,55);
+uc.web_ud_device_kit_save();
+const uentry=new Uint8Array(uc.memory.buffer,uc.web_ud_library_entry(),1184);
+uentry.set(new Uint8Array(uc.memory.buffer,uc.web_ud_kit_buffer(),uc.web_ud_kit_size()),20);
+assert.equal(uc.web_ud_library_write(0,0),0);
+const ucReboot=await boot(nor(uc).slice(),-1,0xB36014);
+assert.equal(ucReboot.web_ud_library_recall(0),0);
+assert.equal(ucReboot.web_ud_device_get(0,0,12),55);
+const ucFresh=await boot(legacy,-1,0xB36014);
+assert.equal(ucFresh.web_ud_layout_ready(),1);
+assert.deepEqual(nor(ucFresh),nor(await boot(legacy)),'same initialized layout for both parts');
+for(const id of [0,0xffffff,0xB36015,0xEF4014]){
+ const unsupported=await boot(saved,-1,id);
+ assert.equal(unsupported.web_ud_layout_ready(),0);
+ assert.equal(unsupported.web_flash_writes_count(),0);
+ assert.notEqual(unsupported.web_ud_library_write(0,0),0);
+ assert.deepEqual(nor(unsupported),saved);
+}
+console.log('PASS: both known JEDEC IDs, new-chip cold boot and persistence, unknown flash safely locked');

@@ -217,7 +217,8 @@ static int st_prog(uint32_t off, const void *src, uint32_t n)       /* NOR: a wr
 }
 static uint32_t irq_save(void) { return 0; }
 static void irq_restore(uint32_t f) { (void)f; }
-static uint32_t fl_jedec_ram(void) { return 0x856014u; }             /* the FM-1's part (project.c) */
+static uint32_t web_flash_jedec=0x856014u;
+static uint32_t fl_jedec_ram(void) { return web_flash_jedec; }
 static void fl_plain_window_init(void) {}
 #define FL_FAR(fn) (fn)
 #include "../../firmware/src/storage.c"
@@ -576,6 +577,7 @@ EXPORT uint8_t *web_nor(void) { return nor; }
 EXPORT uint32_t web_nor_size(void) { return sizeof nor; }
 EXPORT void web_nor_erase(void) { memset(nor, 0xFF, sizeof nor); }
 EXPORT uint32_t web_flash_writes_count(void) { return web_flash_writes; }
+EXPORT void web_flash_jedec_set(uint32_t id) { web_flash_jedec=id; }
 #if MASHINA_EMU_REFS
 /* Browser CI-only inspection of REAL firmware MPR1 invariants. These are
  * read-only probes apart from web_mpr_test_save(), which writes only the
