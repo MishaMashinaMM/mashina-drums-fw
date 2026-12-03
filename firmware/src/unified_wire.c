@@ -64,6 +64,7 @@ static int udw_read_record(uint32_t kind,uint32_t id,uint8_t *out)
     return rc==UDL_EMPTY?UDL_OK:rc;
 }
 static void udw_close(void){udw.mode=0;udw.pos=0;}
+static int udw_auto_busy(void){return udw.mode&&(int32_t)(fm1_ms-udw.deadline)<0;}
 static uint32_t udw_open(uint32_t mode,uint32_t kind,uint32_t id,uint32_t now,uint32_t link)
 {
     udw.seq=(udw.seq+1u)&16383u;if(!udw.seq)udw.seq=1;
@@ -73,6 +74,8 @@ static uint32_t udw_open(uint32_t mode,uint32_t kind,uint32_t id,uint32_t now,ui
 }
 static uint32_t udw_reply(const uint8_t *a,uint32_t n,uint8_t *out,uint32_t now,uint32_t link)
 {
+    /* No automatic flash checkpoint during a Web Library transfer. */
+    ud_auto_hold();
     uint32_t op=n?a[0]:127u;
     out[0]=(uint8_t)op;out[1]=UDL_INVALID;
     for(uint32_t i=0;i<n;++i)if(a[i]&128u){udw_close();return 2;}

@@ -815,7 +815,7 @@ static const char *ud_sv_preview_name(uint32_t track){
 static void ud_ui_save_draw(int force){
     static const char *const label[]={"USER","PRESETS","SECTIONS","PROJECTS","TOOLS"};
     static const char *const group[]={"SOUND","SOUND","PROJECT","LIBRARY","LIBRARY"};
-    static const char *const states[]={"","WAITING FOR SILENCE","SAVED","LOADED","NO SAVED PERFORMANCE","STORAGE ERROR","FOREIGN DATA - BLOCKED","ERROR","INVALID / READ ONLY","STORAGE I/O ERROR","ASSIGN AT LEAST ONE KIT","REFERENCED - CONFIRM","FOREIGN DATA - BLOCKED","BUSY","ERROR","ERROR","ERROR","SAVE EDITED KIT FIRST"};
+    static const char *const states[]={"","PLEASE WAIT","SAVED","LOADED","NO SAVED PERFORMANCE","STORAGE ERROR","FOREIGN DATA - BLOCKED","ERROR","INVALID / READ ONLY","STORAGE I/O ERROR","ASSIGN AT LEAST ONE KIT","REFERENCED - CONFIRM","FOREIGN DATA - BLOCKED","BUSY","ERROR","ERROR","ERROR","SAVE EDITED KIT FIRST"};
     uint32_t p=ud_ui_save_mode,sel=ud_ui_section,pr=ud_ui_project,idx=pr*4+sel;
     char b[40],v[20];
     int full=force||ud_save_drawn!=p||(!ud_ui_name_on&&ud_name_drawn);

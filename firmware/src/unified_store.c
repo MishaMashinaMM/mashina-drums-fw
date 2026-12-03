@@ -9,6 +9,7 @@ static uint8_t ud_store_track,ud_store_slot,ud_store_project,ud_store_section,ud
 #if FELUCCA_FLASH
 static int udl_panel_op(uint32_t op);
 static void udl_ui_meta_poll(void);
+static int udw_auto_busy(void);
 #endif
 enum { UDS_IDLE,UDS_WAIT,UDS_SAVED,UDS_LOADED,UDS_EMPTY,UDS_ERROR,UDS_FOREIGN };
 static uint8_t ud_store_bad_track;
@@ -16,8 +17,8 @@ static void ud_store_request(uint32_t op)
 {
     uint32_t f=irq_save();
     ud_store_bad_track=0;ud_store_req=(uint8_t)op;ud_store_status=UDS_WAIT;
-    /* Only the final confirmed SAVE (not entering SAVE or naming a kit). */
-    if(op==1u||op==3u||op==5u){ud_save_quiet=1;panic_all_req=1;}
+    /* Confirmed SAVE or LOAD: silence on the audio owner before I/O. */
+    if(op>=1u&&op<=6u){ud_save_quiet=1;panic_all_req=1;}
     irq_restore(f);
 }
 #if FELUCCA_FLASH
@@ -32,6 +33,9 @@ _Static_assert(UDS_BYTES+256u<=UDS_BANK,"performance fits two sectors");
 typedef struct {uint32_t magic,seq,len,crc,hcrc;} uds_head_t;
 static uint8_t ud_store_wire[UDS_BYTES] __attribute__((aligned(4),section(".lowbuf")));
 static ud_kit_t ud_store_stage;
+/* Use the existing redundant performance snapshot; no new flash areas. */
+static struct {uint32_t saved,seen,quiet,poll,last;uint8_t initialized,enabled,wrote,err;} ud_as;
+static void ud_auto_hold(void){ud_as.quiet=fm1_ms;}
 static uint32_t uds_addr(uint32_t c){return UDS_BASE+c*UDS_BANK;}
 static int uds_erased(uint32_t c)
 {
@@ -180,6 +184,11 @@ static void ud_store_load(void)
     if(!uds_validate()){ud_store_status=UDS_ERROR;return;}
     uds_apply();ud_store_status=UDS_LOADED;
 }
+static uint32_t ud_auto_signature(void)
+{
+    uint32_t f=irq_save();uds_pack();irq_restore(f);
+    return st_crc32(ud_store_wire,UDS_BYTES);
+}
 static void ud_store_save(void)
 {
     if(!flash_ok||!ud_layout_ready){ud_store_status=UDS_ERROR;return;}
@@ -202,14 +211,51 @@ static void ud_store_save(void)
     udl_io=0;
     uds_head_t verify;
     ud_store_status=!rc&&uds_valid(to,&verify)&&!memcmp(&next,&verify,sizeof next)?UDS_SAVED:UDS_ERROR;
+    ud_as.last=fm1_ms;ud_as.wrote=1;ud_as.err=ud_store_status!=UDS_SAVED;
+    if(!ud_as.err){ud_as.saved=ud_as.seen=next.crc;ud_as.initialized=1;}
 }
-static void ud_store_boot(void){if(ud_restore_off!=0xD1u)ud_store_load();}
+static void ud_store_boot(void)
+{
+    if(ud_restore_off!=0xD1u)ud_store_load();
+    if(flash_ok&&ud_layout_ready){
+        ud_as.saved=ud_as.seen=ud_auto_signature();
+        ud_as.initialized=1;ud_as.enabled=ud_restore_off!=0xD1u;
+        ud_auto_hold();
+    }
+}
+/* Silent, unchanged for 10 seconds; at most one automatic commit per
+ * minute (30 s after failure). Never panic or stop a playing voice here.
+ * The panel's explicit SAVE ALL remains immediate. */
+static void ud_auto_poll(void)
+{
+    if(!flash_ok||!ud_layout_ready||!ud_as.initialized)return;
+    if(ud_restore_off==0xD1u){ud_as.enabled=0;ud_auto_hold();return;}
+    if(ui.menu||ud_ui_name_on||ud_save_quiet||udw_auto_busy()){ud_auto_hold();return;}
+#if defined(MASHINA_BLE_EXPERIMENT) && MASHINA_BLE_EXPERIMENT
+    if(mel_ble_startup_settling()){ud_auto_hold();return;}
+#endif
+    if(fm1_ms-ud_as.poll<1000u)return;
+    ud_as.poll=fm1_ms;
+    uint32_t sig=ud_auto_signature();
+    if(!ud_as.enabled){ud_as.enabled=1;ud_as.saved=~sig;ud_as.seen=sig;ud_auto_hold();return;}
+    if(sig!=ud_as.seen){ud_as.seen=sig;ud_auto_hold();return;}
+    if(sig==ud_as.saved||fm1_ms-ud_as.quiet<10000u||
+       (ud_as.wrote&&fm1_ms-ud_as.last<(ud_as.err?30000u:60000u)))return;
+    /* Recheck after packing. MIDI processing may have preempted the poll. */
+    uint32_t f=irq_save();
+    if(fm1_in.buttons||fm1_in.notes||ud_awake(&ud_device)||mi_r!=mi_w){irq_restore(f);ud_auto_hold();return;}
+    /* Close the new-note race without ever cutting an existing voice. */
+    ud_save_quiet=1;irq_restore(f);
+    ud_as.last=fm1_ms;ud_as.wrote=ud_as.err=1;
+    uint8_t status=ud_store_status;ud_store_save();ud_store_status=status;
+    ud_save_quiet=2;
+}
 static void ud_store_poll(void)
 {
-    /* Wait for the audio-block panic acknowledgement, never natural decay
-     * for a confirmed SAVE. Keep the existing hardware/queue safety gates. */
-    if(panic_all_req||fm1_in.buttons||fm1_in.notes||ud_awake(&ud_device)||mi_r!=mi_w)return;
-    if(!ud_store_req){udl_ui_meta_poll();return;}
+    /* Keep the hardware/queue safety gates after the audio panic. */
+    if(panic_all_req||fm1_in.buttons||fm1_in.notes||ud_awake(&ud_device)||mi_r!=mi_w){ud_auto_hold();return;}
+    if(!ud_store_req){udl_ui_meta_poll();ud_auto_poll();return;}
+    ud_auto_hold();
     uint32_t op=ud_store_req;ud_store_req=0;
     if(op==1)ud_store_save();else if(op==2)ud_store_load();
     else {int rc=udl_panel_op(op);ud_store_status=rc?7u+(uint8_t)rc:((op==3||op==5||op>=7)?UDS_SAVED:UDS_LOADED);}
