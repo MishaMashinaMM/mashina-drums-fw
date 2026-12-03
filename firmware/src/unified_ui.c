@@ -213,7 +213,7 @@ static void ud_fx_turn(uint32_t k,int32_t delta){
     int16_t *vp;const param_desc_t *pd=ud_fx_desc(ud_fx_page,k,&vp);
     if(!pd||!vp)return;
     if(cm_wait==2){ud_cm_capture(6,ud_fx_page*4+k);return;}
-    delta=ud_speed(EN_K1+k,delta,pd->fmt==F_ENUM?0:pd->max-pd->min,0x10000u|ud_fx_page*4u+k);
+    delta=ud_speed(EN_K1+k,delta,pd->fmt==F_ENUM?0:pd->max-pd->min,(1u<<16)|ud_fx_page*4u+k);
     uint32_t lock=irq_save();
     int32_t previous=*vp;
     *vp=(int16_t)param_turn(pd,*vp,delta);
@@ -229,7 +229,7 @@ static void ud_ui_change(uint32_t k,uint32_t f,int32_t delta)
     if(cm_wait==2){int32_t lo,hi;uint32_t m=ud_ui_model();if(ud_cm_range(m,f,&lo,&hi))ud_cm_capture(m|(ud_ui_pad<<3)|(ud_ui_layer<<7),f);return;}
     int32_t lo,hi;uint32_t model=ud_ui_model();
     int32_t range=ud_cm_range(model,f,&lo,&hi)?hi-lo:0;
-    delta=ud_speed(EN_K1+k,delta,range,0x20000u|((uint32_t)ud_ui_page<<13)|(udg_track<<11)|(ud_ui_pad<<7)|(ud_ui_layer<<6)|f);
+    delta=ud_speed(EN_K1+k,delta,range,(2u<<16)|((uint32_t)ud_ui_page<<13)|(udg_track<<11)|(ud_ui_pad<<7)|(ud_ui_layer<<6)|f);
     int32_t old=ud_get_track(&ud_device,udg_track,ud_ui_pad,ud_ui_layer,f),v=old+delta;
     if(f==2)v=ud_ui_models[clamp((int32_t)ud_ui_model()+delta,0,UD_UI_MODELS-1)];
     if(f==1||f==11)v=clamp(v,0,1);
@@ -338,7 +338,7 @@ static void udg_input(void)
         else if(udg_page==UDG_SEND)f=6+k;
         else if(udg_page==UDG_EQ)f=26+k;
         int32_t lo,hi;
-        d=ud_speed(EN_K1+k,d,f!=255&&ud_cm_glo_range(f,&lo,&hi)?hi-lo:0,0x40000u|((uint32_t)udg_page<<10)|(udg_track<<8)|f);
+        d=ud_speed(EN_K1+k,d,f!=255&&ud_cm_glo_range(f,&lo,&hi)?hi-lo:0,(4u<<16)|((uint32_t)udg_page<<10)|(udg_track<<8)|f);
         uint32_t lock=irq_save();
         switch(udg_page){
         case UDG_MIX:
@@ -663,8 +663,8 @@ static int ud_ui_input(uint32_t pressed)
             char old=ud_ui_name[pos];
             if(d)ud_ui_name_pos=clamp((int32_t)ud_ui_name_pos+d,0,15);
             d=panel_enc(EN_ALGO);if(d)ud_ui_name_pos=clamp((int32_t)ud_ui_name_pos+d,0,15);
-            d=ud_speed(EN_PRESET,panel_enc(EN_PRESET),sizeof alphabet-2,0x50000u|ud_ui_name_pos);
-            for(uint32_t k=0;k<4;++k)d+=ud_speed(EN_K1+k,panel_enc(EN_K1+k),sizeof alphabet-2,0x50000u|ud_ui_name_pos);
+            d=ud_speed(EN_PRESET,panel_enc(EN_PRESET),sizeof alphabet-2,(5u<<16)|ud_ui_name_pos);
+            for(uint32_t k=0;k<4;++k)d+=ud_speed(EN_K1+k,panel_enc(EN_K1+k),sizeof alphabet-2,(5u<<16)|ud_ui_name_pos);
             if(d){uint32_t i=0;while(alphabet[i]&&alphabet[i]!=ud_ui_name[ud_ui_name_pos])++i;
                 if(!alphabet[i])i=0;
                 /* Circular alphabet in both directions, including blank. */
@@ -689,7 +689,7 @@ static int ud_ui_input(uint32_t pressed)
             if(ud_device.kit_ref[udg_track])ud_ui_browse=ud_device.kit_ref[udg_track]-1;
             ud_ui_allow=0;ud_ui_dirty=1;
         }
-        d=ud_speed(EN_PRESET,panel_enc(EN_PRESET),ud_ui_save_mode==UDSV_USER?31:ud_ui_save_mode==UDSV_PRESETS?63:0,0x60000u|ud_ui_save_mode);
+        d=ud_speed(EN_PRESET,panel_enc(EN_PRESET),ud_ui_save_mode==UDSV_USER?31:ud_ui_save_mode==UDSV_PRESETS?63:0,(6u<<16)|ud_ui_save_mode);
         if(d){if(ud_ui_save_mode==UDSV_USER)ud_ui_slot=clamp((int32_t)ud_ui_slot+d,0,31);
             else if(ud_ui_save_mode==UDSV_PRESETS)ud_ui_browse=clamp((int32_t)ud_ui_browse+d,0,63);
             else if(ud_ui_save_mode==UDSV_PROJECTS)ud_ui_project=clamp((int32_t)ud_ui_project+d,0,7);
@@ -697,7 +697,7 @@ static int ud_ui_input(uint32_t pressed)
             ud_ui_allow=0;ud_ui_dirty=1;}
         for(uint32_t k=0;k<4;++k){d=panel_enc(EN_K1+k);if(!d)continue;
             ud_ui_allow=0;
-            d=ud_speed(EN_K1+k,d,k==0?(ud_ui_save_mode==UDSV_USER?31:ud_ui_save_mode==UDSV_PRESETS?63:0):0,0x60000u|ud_ui_save_mode);
+            d=ud_speed(EN_K1+k,d,k==0?(ud_ui_save_mode==UDSV_USER?31:ud_ui_save_mode==UDSV_PRESETS?63:0):0,(6u<<16)|ud_ui_save_mode);
             if(ud_ui_save_mode==UDSV_USER&&k==0)ud_ui_slot=clamp((int32_t)ud_ui_slot+d,0,31);
             else if(ud_ui_save_mode==UDSV_PRESETS&&k<2)ud_ui_browse=clamp((int32_t)ud_ui_browse+d*(k?32:1),0,63);
             else if(ud_ui_save_mode==UDSV_SECTIONS&&k==0)ud_ui_section=clamp((int32_t)ud_ui_section+d,0,3);

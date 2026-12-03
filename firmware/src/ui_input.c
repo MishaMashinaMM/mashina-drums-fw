@@ -2265,7 +2265,7 @@ static int ud_cm_input(uint32_t *edges,uint32_t sections){
             return 1;
         }
         if ((s = panel_enc(EN_SELECT)) != 0 && !cm_delete && cm_wait != 1u && cm_count) {
-            cm_pick = (uint8_t)clamp((int32_t)cm_pick + ud_speed(EN_SELECT,s,CM_N-1,0x70000u), 0, (int32_t)cm_count - 1);
+            cm_pick = (uint8_t)clamp((int32_t)cm_pick + ud_speed(EN_SELECT,s,CM_N-1,(7u<<16)), 0, (int32_t)cm_count - 1);
             ui.force = 1u;
         }
         if (cm_count && !cm_delete && cm_wait != 1u) {
@@ -2273,8 +2273,8 @@ static int ud_cm_input(uint32_t *edges,uint32_t sections){
             int32_t a = panel_enc(EN_ALGO), k1 = panel_enc(EN_K1);
             int32_t k2 = panel_enc(EN_K2), k3 = panel_enc(EN_K3), k4 = panel_enc(EN_K4);
             if (a || k1 || k2 || k3 || k4) {
-                k2=ud_speed(EN_K2,k2,127,0x71000u|cm_pick);
-                k3=ud_speed(EN_K3,k3,127,0x71000u|cm_pick);
+                k2=ud_speed(EN_K2,k2,127,(113u<<12)|cm_pick);
+                k3=ud_speed(EN_K3,k3,127,(113u<<12)|cm_pick);
                 fm1_irq_off();
                 if (a) r[4] = (uint8_t)((r[4] & ~CM_ON) | (a > 0 ? CM_ON : 0u));
                 if (k1) r[4] = (uint8_t)((r[4] & ~CM_TGL) | (k1 > 0 ? CM_TGL : 0u));

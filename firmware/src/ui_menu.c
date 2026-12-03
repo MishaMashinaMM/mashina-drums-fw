@@ -701,7 +701,7 @@ static void menu_input(uint32_t oct)                  /* oct: ui_input.c oct_tap
         }
         else if ((s = panel_enc(EN_SELECT)) != 0){
 #if FELUCCA_UNIFIED_DRUMS
-            s=ud_speed(EN_SELECT,s,menu_scroll_max()/18,0x80000u|ui.menu);
+            s=ud_speed(EN_SELECT,s,menu_scroll_max()/18,(8u<<16)|ui.menu);
 #endif
             ui.menu_scroll = (uint16_t)clamp((int32_t)ui.menu_scroll + clamp(s, -128, 128) * 18, 0, menu_scroll_max());
         }

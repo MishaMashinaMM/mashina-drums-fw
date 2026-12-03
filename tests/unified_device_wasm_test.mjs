@@ -456,7 +456,9 @@ function sk(role,d,n=20){sp.web_enc(role,d);sr(n);}
 function burst(role,d,n=5){sr(40);for(let i=0;i<n;i++)sk(role,d,3);}
 sr(900);assert.equal(sp.web_ud_speedup(),1);
 sb(5);sk(0,3);assert.equal(sp.web_ud_glo_state(0,0,0),3);
+sk(3,50);sr(40);
 let startSend=sp.web_ud_glo_state(7,0,0);
+assert.ok(startSend>=50,'seed GLO SENDS away from lower bound');
 burst(3,-1);let fastDrop=startSend-sp.web_ud_glo_state(7,0,0);
 assert.ok(fastDrop>5,'GLO SENDS accelerated: '+fastDrop);
 sb(6);sk(0,-9);sk(6,-1);assert.equal(sp.web_ud_speedup(),0);
