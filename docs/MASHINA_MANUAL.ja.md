@@ -66,7 +66,7 @@ GLO は MIXER（RX、LEVEL、PAN、受信）、PAD MIXER（16音量、PRESET で
 
 FX → PAD FX でレイヤー別 chorus、delay、reverb、dist 0–100%。他の FX ページは共通プロセッサー。SELECT でページ、ALGORITHM でエフェクトグループ。
 
-GLO → BLUETOOTH：最大2コントローラー。K1 RADIO、K2 SCAN、PRESET で選択、K4 右で接続、左で切断。LINKED を確認します。有線 MIDI も併用可能。エミュレーターは模擬接続です。
+GLO → BLUETOOTH：最大2コントローラー。K1 RADIO、K2 SCAN、ALGORITHM で選択、K4 右で接続、左で切断。LINKED を確認します。有線 MIDI も併用可能。エミュレーターは模擬接続です。
 
 ## 6. MIDI マクロとセクション呼出
 
@@ -82,9 +82,9 @@ SAVE → USER：ALGORITHM トラック、PRESET/K1 スロット、K2 LOAD、K3 E
 
 プロジェクトセクションはキット参照に加え、ミキサー、グローバル EQ、FX、マクロを保存します。確定した SAVE、LOAD、ERASE は処理前に発音を停止し、参照されているキットを保護します。命名時の文字選択は空白を含めて両方向に循環します。
 
-SAVE → PROJECTS でプロジェクト/セクション、SECTIONS で A–D。K3 LOAD、K4 SAVE、OCT+。使用するキットは先に USER に保存。未割当トラックは呼び出し時に無音となります。割当済みキットの変更はセクション保存前に保存してください。TOOLS は現在状態の保存/復元。HOME → CONTROLS → RESTORE LAST（初期値 ON）は起動時に SAVE ALL で保存した最後のスナップショットを復元します。OFF は初期状態で起動し、LOAD ALL は引き続き利用できます。画面はスリープしません。
+SAVE → PROJECTS でプロジェクト/セクション、SECTIONS で A–D。K3 LOAD、K4 SAVE、OCT+。使用するキットは先に USER に保存。未割当トラックは呼び出し時に無音となります。割当済みキットの変更はセクション保存前に保存してください。TOOLS は現在状態の保存/復元。
 
-HOME → CONTROLS → RESTORE LAST（初期値 ON）は変更も発音もない状態が10秒以上続くと現在の演奏設定を自動保存します。成功した保存後の自動書込みは1分に1回までです。起動時は未保存のキット変更も復元します。電源を切る前に自動保存を待つか SAVE ALL を使用してください。OFF は自動保存・復元を無効にし、LOAD ALL は利用できます。SAVE ALL と自動保存は同じスナップショットを共有します。画面はスリープしません。
+HOME → CONTROLS → RESTORE LAST（初期値 ON）は変更も発音もない状態が10秒以上続くと現在の演奏設定を自動保存します。成功した保存後の自動書込みは1分に1回までです。起動時は未保存のキット変更も復元します。電源を切る前に自動保存を待つか SAVE ALL を使用してください。OFF は自動保存・復元を無効にし、LOAD ALL は利用できます。SAVE ALL と自動保存は同じスナップショットを共有します。画面はスリープしません。 自動保存を待つ間は HOME を閉じてください。
 
 HOME → CONTROLS → AUDIO OUT（K2）で STEREO（初期値）または MONO を選択します。MONO は左右の信号をそれぞれ半分のゲインで合成し、両方のアナログ出力に同じ信号を送ります。USB オーディオはステレオのままです。設定はキットやプロジェクトとは独立して保存されます。LED の明るさは HIGH 固定です。
 

@@ -66,7 +66,7 @@ La polifonía compartida de las cuatro pistas se adapta a la complejidad de soni
 
 FX → PAD FX ajusta chorus, delay, reverb, dist por capa 0–100%. Las demás páginas editan procesadores compartidos. SELECT cambia página; ALGORITHM cambia grupo de efectos.
 
-GLO → BLUETOOTH admite hasta dos controladores: K1 RADIO, K2 SCAN, PRESET elige dispositivo, K4 derecha conecta/izquierda desconecta. Esperá LINKED. También se puede usar MIDI cableado. El emulador simula Bluetooth.
+GLO → BLUETOOTH admite hasta dos controladores: K1 RADIO, K2 SCAN, ALGORITHM elige dispositivo, K4 derecha conecta/izquierda desconecta. Esperá LINKED. También se puede usar MIDI cableado. El emulador simula Bluetooth.
 
 ## 6. Macros MIDI y recuperación
 
@@ -84,7 +84,7 @@ Cada sección conserva mezcla, EQ global, FX globales y macros junto a las refer
 
 SAVE → PROJECTS elige proyecto/sección; SECTIONS elige A–D. K3 LOAD, K4 SAVE y OCT+. Guardá primero cada kit que quieras incluir en USER. Las pistas sin asignar quedan en silencio al cargar; guardá los cambios de los kits asignados antes de guardar la sección. TOOLS guarda/restaura el estado actual.
 
-HOME → CONTROLS → RESTORE LAST (ON por defecto) guarda automáticamente el estado después de al menos 10 segundos sin cambios ni sonido, como máximo una escritura automática por minuto tras un guardado correcto. Al iniciar lo restaura, incluidos cambios de kits sin guardar. Esperá el guardado antes de apagar o usá SAVE ALL. OFF desactiva el guardado y la restauración automáticos; LOAD ALL sigue disponible. SAVE ALL y el autoguardado comparten la misma instantánea. La pantalla no se suspende.
+HOME → CONTROLS → RESTORE LAST (ON por defecto) guarda automáticamente el estado después de al menos 10 segundos sin cambios ni sonido, como máximo una escritura automática por minuto tras un guardado correcto. Al iniciar lo restaura, incluidos cambios de kits sin guardar. Esperá el guardado antes de apagar o usá SAVE ALL. OFF desactiva el guardado y la restauración automáticos; LOAD ALL sigue disponible. SAVE ALL y el autoguardado comparten la misma instantánea. La pantalla no se suspende. Dejá HOME cerrado mientras esperás el autoguardado.
 
 HOME → CONTROLS → AUDIO OUT (K2) selecciona STEREO (por defecto) o MONO. MONO combina ambos canales al 50 % y envía la misma señal a las dos salidas analógicas. El audio USB sigue en estéreo. El ajuste se guarda globalmente, independientemente de kits y proyectos. El brillo LED es fijo en HIGH.
 
