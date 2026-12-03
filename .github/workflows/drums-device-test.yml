@@ -3,7 +3,7 @@ name: MASHINA DRUMS v1.0 hardware-test installer
 on:
   workflow_dispatch:
   push:
-    branches: [classic-808-909]
+    branches: [classic-808-909, weighted-polyphony]
     paths:
       - '.github/workflows/drums-device-test.yml'
       - 'tools/package_drums_device_test.py'
