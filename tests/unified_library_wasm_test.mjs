@@ -242,3 +242,49 @@ assert.equal(partialReboot.web_ud_project_recall(0,0),OK);
 assert.equal(partialReboot.web_ud_track_ref(0),1);
 assert.equal(partialReboot.web_ud_track_ref(3),0);
 console.log('PASS: one through four assigned kits, zero rejected, unassigned tracks silent on recall and reboot');
+
+/* Power cuts in blank banks, including partial page programs and headers.
+ * An interrupted first save must remain retryable, not a permanent lock.
+ * Foreign data without the intent remains protected (tested above). */
+const emptyBoot=await boot(),emptyImage=nor(emptyBoot).slice();
+for(const mode of ['kit','project']){
+ const seed=await boot(emptyImage);
+ let old,desired,read,write,bytes;
+ if(mode==='kit'){
+  desired=kit(seed,0,66);bytes=entry;
+  read=e=>e.web_ud_library_read(0);write=e=>e.web_ud_library_write(0,0);
+ }else{
+  kit(seed,0,66);assert.equal(seed.web_ud_library_write(0,0),OK);
+  ref(seed,0,'FIRST SECTION');desired=project(seed).slice();bytes=project;
+  read=e=>e.web_ud_project_read(0,0);write=e=>e.web_ud_project_write(0,0);
+ }
+ const base=nor(seed).slice();
+ for(let cut=0;cut<(mode==='kit'?18:16);cut++)for(const torn of [0,7,127]){
+  const f=await boot(base);bytes(f).set(desired);f.web_ud_flash_torn(cut,torn);write(f);
+  const r=await boot(nor(f).slice());const rc=read(r);
+  assert.ok(rc===OK||rc===EMPTY,mode+' first write recovery '+cut+'/'+torn+' rc='+rc);
+  if(rc===OK)assert.deepEqual(bytes(r),desired);
+  bytes(r).set(desired);assert.equal(write(r),OK,mode+' retry '+cut+'/'+torn);
+  assert.equal(read(r),OK);assert.deepEqual(bytes(r),desired);
+ }
+}
+console.log('PASS: first kit/project write recovery with partial erase, intent, payload and commit-header interruptions');
+/* A saved current performance survives interruptions in every sector erase,
+ * payload page, and final commit. Verify all four tracks, EQ and FX. */
+const perf=await boot();
+for(let t=0;t<4;t++)perf.web_ud_track_set(t,0,0,12,20+t);
+perf.web_ud_eq_test(0,5);perf.web_ud_fx_set_test(1,0,23);
+assert.equal(perf.web_ud_snapshot_save(),2);
+const perfBase=nor(perf).slice();
+for(let cut=0;cut<24;cut++)for(const torn of [0,7,127]){
+ const f=await boot(perfBase);
+ for(let t=0;t<4;t++)f.web_ud_track_set(t,0,0,12,80+t);
+ f.web_ud_eq_test(0,-7);f.web_ud_fx_set_test(1,0,41);
+ f.web_ud_flash_torn(cut,torn);f.web_ud_snapshot_save();
+ const r=await boot(nor(f).slice());assert.equal(r.web_ud_snapshot_load(),3);
+ const v=r.web_ud_track_get(0,0,0,12);assert.ok(v===20||v===80,'snapshot old or new '+cut+'/'+torn);
+ for(let t=0;t<4;t++)assert.equal(r.web_ud_track_get(t,0,0,12),v+t);
+ assert.equal(r.web_ud_eq_test(0,-999),v===20?5:-7);
+ assert.equal(r.web_ud_fx_value(1,0),v===20?23:41);
+}
+console.log('PASS: complete performance power-cut recovery, coherent four-track kits, EQ and FX');

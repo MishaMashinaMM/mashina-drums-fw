@@ -178,6 +178,7 @@ static void lcd_init(void) {}
 /* ------------------------------------------------------------ the flash --- */
 static uint32_t web_flash_writes;
 static int32_t web_fail_flash_after=-1; /* test-only interruption injection */
+static uint32_t web_torn_bytes; /* prefix of failed operation completed */
 static uint8_t flash_ok;
 static int st_read(uint32_t off, void *dst, uint32_t n)
 {
@@ -193,7 +194,7 @@ static int st_erase(uint32_t off)
 #endif
     if (off >= sizeof nor || 4096u > sizeof nor - off)
         return -8;
-    if(web_fail_flash_after==0)return -9;
+    if(web_fail_flash_after==0){memset(nor+(off&~4095u),0xff,web_torn_bytes<4096u?web_torn_bytes:4096u);return -9;}
     if(web_fail_flash_after>0)--web_fail_flash_after;
     memset(nor + (off & ~4095u), 0xFF, 4096);
     web_flash_writes++;
@@ -208,7 +209,7 @@ static int st_prog(uint32_t off, const void *src, uint32_t n)       /* NOR: a wr
 #endif
     if (off >= sizeof nor || n > sizeof nor - off)
         return -8;
-    if(web_fail_flash_after==0)return -9;
+    if(web_fail_flash_after==0){for(i=0;i<n&&i<web_torn_bytes;++i)nor[off+i]&=s[i];return -9;}
     if(web_fail_flash_after>0)--web_fail_flash_after;
     for (i = 0; i < n; i++)
         nor[off + i] &= s[i];
@@ -484,7 +485,10 @@ EXPORT uint32_t web_ud_wire_call(uint32_t n,uint32_t now,uint32_t link){
     if(n>sizeof web_udw_in)return 0;
     return udw_reply(web_udw_in,n,web_udw_out,now,link);
 }
-EXPORT void web_ud_flash_fail_after(int32_t n){web_fail_flash_after=n;}
+EXPORT void web_ud_flash_fail_after(int32_t n){web_fail_flash_after=n;web_torn_bytes=0;}
+EXPORT void web_ud_flash_torn(int32_t n,uint32_t bytes){web_fail_flash_after=n;web_torn_bytes=bytes;}
+EXPORT uint32_t web_ud_snapshot_save(void){ud_store_save();return ud_store_status;}
+EXPORT uint32_t web_ud_snapshot_load(void){ud_store_load();return ud_store_status;}
 EXPORT int32_t web_ud_legacy_write(uint32_t addr){return st_erase(addr);}
 EXPORT int32_t web_ud_legacy_mprs(void){return mprs_erase(0xA0000u);}
 EXPORT int32_t web_ud_legacy_lib(void){return lib_flash_erase(0xC0000u);}

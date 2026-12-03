@@ -99,8 +99,9 @@ export function planChanges(before,after,validate,{restoreCurrent=false}={}){
  // their old references have been removed by the requested project edits.
  for(let i=0;i<64;i++)if(after.kits[i][0])add(KIND.KIT,i);
  for(let i=0;i<32;i++)add(KIND.PROJECT,i);
- for(let i=0;i<32;i++)if(!after.kits[i][0])add(KIND.KIT,i);
+ // Move the live associations before clearing their old USER slots.
  if(restoreCurrent)add(KIND.CURRENT,0);
+ for(let i=0;i<32;i++)if(!after.kits[i][0])add(KIND.KIT,i);
  // A deleted kit can still be associated with a live track. Do not silently
  // erase the association in RAM. Require the user to select another kit or
  // include a restore whose current associations are valid.

@@ -27,7 +27,16 @@ assert.equal((await applyChanges(c,initial,staged,validate)).length,2);
 let snap=await capture(c,validate);assert.equal(nameOf(KIND.KIT,snap.kits[0]),'MY DRUM KIT');assert.deepEqual(snap.kits[47],round[1].data);
 assert.deepEqual(importBackup(JSON.parse(JSON.stringify(backupJSON(snap))),validate),snap);
 console.log('PASS: portable kit JSON, exact cross-bank destination, name, CRC and native validation');
-const section=new Uint8Array(380);section[0]=1;section.fill(255,1,5);section[1]=0;section.set(new TextEncoder().encode('P1:A'),8);for(let t=0;t<4;t++)section[24+32*t+1]=100;
+// Capture a real section with non-default EQ and global FX. The matching
+// WASM validator, JSON envelopes and remapper must preserve every byte.
+assert.equal(b.e.web_ud_library_recall(0),0);
+for(let t=1;t<4;t++)assert.equal(b.e.web_ud_track_ref(t),0);
+b.e.web_ud_eq_test(0,9);b.e.web_ud_eq_test(1,-6);b.e.web_ud_eq_test(2,3);b.e.web_ud_eq_test(3,0);
+b.e.web_ud_fx_set_test(1,0,23);
+assert.equal(b.e.web_ud_capture_project(0,0),0);
+const section=(await c.read(KIND.PROJECT,0)).data;
+assert.deepEqual(Array.from(section.slice(148,152)),[160,24,9,18]);
+snap=await capture(c,validate);
 assert.ok(validate(KIND.PROJECT,section));let next=cloneSnapshot(snap);next.projects[0]=section;
 await applyChanges(c,snap,next,validate);snap=await capture(c,validate);
 const bundle=importCollection(projectsJSON([projectItem(snap.projects[0],snap.kits,'P1:A',0)]),validate).projects[0];
@@ -36,6 +45,17 @@ next=cloneSnapshot(snap);next.kits[1]=bundle.dependencies[0].data.slice();next.p
 assert.throws(()=>remapProject(bundle,[33,255,255,255],next,validate),/matching kit/);
 await applyChanges(c,snap,next,validate);snap=await capture(c,validate);
 assert.equal(snap.projects[7][1],1);assert.equal(b.e.web_ud_project_recall(1,3),0);
+assert.deepEqual([0,1,2,3].map(k=>b.e.web_ud_eq_test(k,-999)),[9,-6,3,0]);
+assert.equal(b.e.web_ud_fx_value(1,0),23);
+const roundTrip=importBackup(JSON.parse(JSON.stringify(backupJSON(snap))),validate);
+const destination=await boot(),dc=new DrumLibraryProtocol(destination.exchange);await dc.connect();
+const pristine=await capture(dc,validate);
+await applyChanges(dc,pristine,roundTrip,validate,{restoreCurrent:true,allowReferenced:true});
+assert.deepEqual(await capture(dc,validate),roundTrip);
+assert.equal(destination.e.web_ud_project_recall(1,3),0);
+assert.deepEqual([0,1,2,3].map(k=>destination.e.web_ud_eq_test(k,-999)),[9,-6,3,0]);
+assert.equal(destination.e.web_ud_fx_value(1,0),23);
+console.log('PASS: real project EQ/FX survives collection remap and complete backup restore onto fresh FM1 image');
 snap=await capture(c,validate);
 next=cloneSnapshot(snap);next.kits[0]=factory[1].data;
 await assert.rejects(applyChanges(c,snap,next,validate),/Explicit approval/);

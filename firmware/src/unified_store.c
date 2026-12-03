@@ -49,11 +49,12 @@ static int uds_erased(uint32_t c)
     }
     return 1;
 }
+static int uds_validate(void);
 static int uds_valid(uint32_t c,uds_head_t *h)
 {
     if(st_read(uds_addr(c),h,sizeof *h)||h->magic!=UDS_MAGIC||h->len!=UDS_BYTES||
        h->hcrc!=st_crc32(h,sizeof *h-4u))return 0;
-    return !st_read(uds_addr(c)+256u,ud_store_wire,UDS_BYTES)&&st_crc32(ud_store_wire,UDS_BYTES)==h->crc;
+    return !st_read(uds_addr(c)+256u,ud_store_wire,UDS_BYTES)&&st_crc32(ud_store_wire,UDS_BYTES)==h->crc&&uds_validate();
 }
 static int uds_current(uds_head_t *h)
 {
@@ -212,8 +213,9 @@ static void ud_store_save(void)
     /* With a verified layout marker, a torn first save can be retried.
      * Reject foreign headers below; never overwrite a valid older bank. */
     uint32_t first;
-    if(st_read(uds_addr(to),&first,4)||(first!=0xffffffffu&&first!=UDS_MAGIC)){ud_store_status=UDS_FOREIGN;return;}
+    if(st_read(uds_addr(to),&first,4)||((first&UDS_MAGIC)!=UDS_MAGIC)){ud_store_status=UDS_FOREIGN;return;}
     uds_pack();
+    if(!uds_validate()){ud_store_status=UDS_ERROR;return;}
     uds_head_t next={UDS_MAGIC,cur<0?1u:h.seq+1u,UDS_BYTES,st_crc32(ud_store_wire,UDS_BYTES),0};
     next.hcrc=st_crc32(&next,sizeof next-4u);
     uint32_t base=uds_addr(to);udl_io=3;

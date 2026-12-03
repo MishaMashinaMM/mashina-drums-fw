@@ -73,6 +73,54 @@ static int udl_blank(uint32_t bank,uint32_t copy)
     }
     return 1;
 }
+/* First-use intent occupies otherwise unused header-page bytes. It is
+ * not part of the committed header or any portable record. Old banks
+ * remain readable. It distinguishes interrupted first writes from
+ * unknown occupied sectors without accepting unknown data as empty. */
+#define UDL_INTENT_OFF 32u
+typedef struct {uint32_t magic,bank,len,crc;} udl_intent_t;
+static udl_intent_t udl_intent(uint32_t bank)
+{
+    udl_intent_t m={0x31494455u,bank,udl_size(bank),0}; /* UDI1 */
+    m.crc=st_crc32(&m,sizeof m-4u);return m;
+}
+static int udl_erased_bytes(const void *p,uint32_t n)
+{
+    const uint8_t *b=p;for(uint32_t i=0;i<n;++i)if(b[i]!=255u)return 0;
+    return 1;
+}
+/* NOR program can only clear bits. A torn write is a superset of the
+ * intended bits, not arbitrary corruption. */
+static int udl_partial(const void *actual,const void *expected,uint32_t n)
+{
+    const uint8_t *a=actual,*e=expected;
+    for(uint32_t i=0;i<n;++i)if((a[i]&e[i])!=e[i])return 0;
+    return 1;
+}
+static int udl_first_torn(uint32_t bank)
+{
+    uint32_t addr=udl_address(bank,0),len=udl_size(bank);
+    uint8_t page[ST_PAYLOAD_OFF];udl_intent_t want=udl_intent(bank);
+    if(!ud_layout_ready||st_read(addr,page,sizeof page))return 0;
+    const uint8_t *marker=page+UDL_INTENT_OFF;
+    if(udl_erased_bytes(marker,sizeof want)||!udl_partial(marker,&want,sizeof want))return 0;
+    if(!udl_erased_bytes(page+sizeof(udl_head_t),UDL_INTENT_OFF-sizeof(udl_head_t))||
+       !udl_erased_bytes(marker+sizeof want,sizeof page-UDL_INTENT_OFF-sizeof want))return 0;
+    if(st_read(addr+ST_PAYLOAD_OFF,st_buf,len))return 0;
+    /* A partial intent is recoverable only before any payload/header
+     * has been programmed. A fully written intent permits a torn payload
+     * or final header, but never a complete header with a bad CRC. */
+    if(memcmp(marker,&want,sizeof want))
+        return udl_erased_bytes(page,sizeof(udl_head_t))&&udl_erased_bytes(st_buf,len);
+    if(udl_erased_bytes(page,sizeof(udl_head_t)))return 1;
+    udl_head_t h={udl_magic(bank),UDL_VERSION,bank,1u,len,st_crc32(st_buf,len),0};
+    h.header_crc=st_crc32(&h,sizeof h-4u);
+    udl_head_t existing;
+    memcpy(&existing,page,sizeof existing);
+    if(existing.magic==udl_magic(bank)&&existing.version==UDL_VERSION&&existing.bank==bank&&
+       existing.len==len&&existing.header_crc==st_crc32(&existing,sizeof existing-4u))return 0;
+    return udl_partial(page,&h,sizeof h);
+}
 /* 0 = bank loaded (or initialized in RAM as empty); negative error.
  * Re-read winning payload after checking both copies. A damaged latest
  * copy never masks an older complete CRC-valid one. */
@@ -81,7 +129,7 @@ static int udl_read_bank(uint32_t bank,int *current,uint32_t *seq)
     udl_head_t a,b;
     int va=udl_valid(bank,0,&a),vb=udl_valid(bank,1,&b);
     if(!va&&!vb){
-        if(!udl_blank(bank,0)||!udl_blank(bank,1))return -UDL_FOREIGN;
+        if(!udl_blank(bank,1)||(!udl_blank(bank,0)&&!udl_first_torn(bank)))return -UDL_FOREIGN;
         memset(st_buf,0,udl_size(bank));*current=-1;*seq=0;return 0;
     }
     *current=vb&&(!va||(b.seq!=a.seq&&b.seq-a.seq<0x80000000u))?1:0;
@@ -105,11 +153,17 @@ static int udl_write_bank(uint32_t bank,int current,uint32_t seq)
      * non-erased header. A torn payload with erased header is recoverable. */
     uint32_t first;
     if(st_read(addr,&first,sizeof first))return UDL_IO;
-    if(first!=0xffffffffu&&first!=udl_magic(bank))return UDL_FOREIGN;
+    uint32_t magic=udl_magic(bank);
+    if(first!=0xffffffffu&&first!=magic&&
+       !((first&magic)==magic))return UDL_FOREIGN;
     udl_head_t h={udl_magic(bank),UDL_VERSION,bank,seq+1u,len,st_crc32(st_buf,len),0};
     h.header_crc=st_crc32(&h,sizeof h-4u);
     udl_io=1;
     int rc=st_erase(addr);
+    if(!rc&&current<0){
+        udl_intent_t intent=udl_intent(bank);
+        rc=st_prog(addr+UDL_INTENT_OFF,&intent,sizeof intent);
+    }
     if(!rc)for(uint32_t off=0;off<len;off+=256u){
         uint32_t n=len-off>256u?256u:len-off;
         if((rc=st_prog(addr+ST_PAYLOAD_OFF+off,st_buf+off,n)))break;
@@ -119,7 +173,11 @@ static int udl_write_bank(uint32_t bank,int current,uint32_t seq)
     ud_ui_meta_invalidate();
     if(rc)return UDL_IO;
     udl_head_t verify;
-    return udl_valid(bank,next,&verify)&&!memcmp(&h,&verify,sizeof h)?UDL_OK:UDL_IO;
+    if(!udl_valid(bank,next,&verify)||memcmp(&h,&verify,sizeof h))return UDL_IO;
+    /* Retire first-use intent only after the committed header/payload
+     * have verified. A failed retirement does not undo a valid commit. */
+    if(current<0){uint32_t retired=0;udl_io=1;(void)st_prog(addr+UDL_INTENT_OFF,&retired,sizeof retired);udl_io=0;}
+    return UDL_OK;
 }
 static int udl_name_valid(const uint8_t *s)
 {
