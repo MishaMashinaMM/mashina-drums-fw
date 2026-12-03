@@ -14,6 +14,10 @@ try{
  await page.addInitScript(()=>{
   Object.defineProperty(navigator,'requestMIDIAccess',{value:async()=>{
    const {instance}=await WebAssembly.instantiate(await(await fetch('felucca.wasm')).arrayBuffer(),{}),e=instance.exports;e._initialize();e.web_nor_erase();e.web_boot();
+   window.__testFM1=e;
+   if(e.web_ud_library_recall(32)||e.web_ud_capture_track(0,0,0))throw Error('seed kit');
+   e.web_ud_eq_test(0,9);e.web_ud_eq_test(1,-6);e.web_ud_eq_test(3,0);e.web_ud_fx_set_test(1,0,23);
+   if(e.web_ud_capture_project(0,0))throw Error('seed section');
    let now=0;const input={id:'in',name:'FM1 mock',state:'connected',open:async()=>{}};
    const out={id:'out',name:'FM1 mock',state:'connected',open:async()=>{},send:a=>{const q=Uint8Array.from(a.slice(5,-1));new Uint8Array(e.memory.buffer,e.web_ud_wire_in(),q.length).set(q);const n=e.web_ud_wire_call(q.length,++now,1);const d=new Uint8Array(e.memory.buffer,e.web_ud_wire_out(),n).slice();queueMicrotask(()=>input.onmidimessage?.({data:Uint8Array.from([240,125,70,76,110,...d,247])}));}};
    const access=new EventTarget();access.inputs=new Map([['in',input]]);access.outputs=new Map([['out',out]]);return access;
@@ -31,6 +35,17 @@ try{
  assert.equal(await page.locator('#queue-count').textContent(),'0 changes queued');
  assert.match(await page.locator('#kit-rows tr[data-slot="39"] td:nth-child(2)').textContent(),/X ORIGINAL/);
  await page.click('[data-tab=user]');assert.match(await page.locator('#kit-rows tr[data-slot="2"] td:nth-child(2)').textContent(),/X ORIGINAL/);
- await page.click('[data-tab=backup]');const saved=page.waitForEvent('download');await page.click('#save-backup');await page.getByRole('button',{name:'Save',exact:true}).click();assert.match((await saved).suggestedFilename(),/backup\.json$/);
- assert.deepEqual(errors,[]);console.log('PASS: browser offline collection save/open, connect progress, staged USER/LIBRARY write, complete backup download');
+ await page.click('[data-tab=backup]');const saved=page.waitForEvent('download');await page.click('#save-backup');await page.getByRole('button',{name:'Save',exact:true}).click();const backup=await saved;assert.match(backup.suggestedFilename(),/backup\.json$/);
+ const backupPath=await backup.path();
+ // Simulate an edit directly on the device, then refresh the browser's
+ // snapshot and restore the downloaded file through the actual UI.
+ await page.evaluate(()=>{const e=window.__testFM1;e.web_ud_eq_test(0,-12);e.web_ud_fx_set_test(1,0,61);if(e.web_ud_capture_project(0,0))throw Error('edit section');});
+ await page.click('#refresh');await page.waitForFunction(()=>document.getElementById('status').textContent.startsWith('Device snapshot refreshed'),{},{timeout:60000});
+ const restoreChooser=page.waitForEvent('filechooser');await page.click('#load-restore');await (await restoreChooser).setFiles({name:'backup.json',mimeType:'application/json',buffer:readFileSync(backupPath)});
+ await page.waitForFunction(()=>document.getElementById('restore-info').textContent.includes('validated complete backup'));
+ await page.click('#stage-restore');assert.match(await page.locator('#queue-count').textContent(),/2 changes/);
+ await page.click('#apply');await page.getByRole('button',{name:'Write to FM1',exact:true}).click();await page.waitForFunction(()=>document.getElementById('status').textContent.startsWith('All changes written'),{},{timeout:60000});
+ const values=await page.evaluate(()=>{const e=window.__testFM1;if(e.web_ud_project_recall(0,0))throw Error('recall restored section');return [e.web_ud_eq_test(0,-999),e.web_ud_eq_test(1,-999),e.web_ud_eq_test(3,-999),e.web_ud_fx_value(1,0)];});
+ assert.deepEqual(values,[9,-6,0,23]);
+ assert.deepEqual(errors,[]);console.log('PASS: browser offline collection save/open, connect progress, staged USER/LIBRARY write, complete backup download and EQ/FX restoration');
 }catch(error){console.error(error);for(const p of browser?.contexts().flatMap(c=>c.pages())||[])console.error('Browser state:',await p.locator('body').innerText());throw error;}finally{await browser?.close();await new Promise(r=>server.close(r));}

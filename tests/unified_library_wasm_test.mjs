@@ -268,7 +268,17 @@ for(const mode of ['kit','project']){
   assert.equal(read(r),OK);assert.deepEqual(bytes(r),desired);
  }
 }
-console.log('PASS: first kit/project write recovery with partial erase, intent, payload and commit-header interruptions');
+// Repeat the cut during the retry's erase: recovery evidence in B must
+// survive erasing A, and unrelated banks must never change.
+const seedAgain=await boot(emptyImage),retryKit=kit(seedAgain,0,42);
+seedAgain.web_ud_flash_torn(4,100);assert.notEqual(seedAgain.web_ud_library_write(0,0),OK);
+const retry1=await boot(nor(seedAgain).slice());assert.equal(retry1.web_ud_library_read(0),EMPTY);
+entry(retry1).set(retryKit);retry1.web_ud_flash_torn(1,512);assert.notEqual(retry1.web_ud_library_write(0,0),OK);
+const retry2=await boot(nor(retry1).slice());assert.equal(retry2.web_ud_library_read(0),EMPTY);
+entry(retry2).set(retryKit);assert.equal(retry2.web_ud_library_write(0,0),OK);
+assert.equal(retry2.web_ud_library_read(0),OK);assert.deepEqual(entry(retry2),retryKit);
+assert.deepEqual(nor(retry2).slice(0xa2000),emptyImage.slice(0xa2000));
+console.log('PASS: first kit/project write recovery with partial erase, intent, payload, commit header and repeated retry interruptions');
 /* A saved current performance survives interruptions in every sector erase,
  * payload page, and final commit. Verify all four tracks, EQ and FX. */
 const perf=await boot();
