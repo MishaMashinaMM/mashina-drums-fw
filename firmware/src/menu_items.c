@@ -276,6 +276,7 @@ static void menu_put(uint32_t row, uint32_t v)
     if(row==MI_RESTORE){ud_restore_off=v?0:0xD1u;return;}
     if(row==MI_AUDIO_OUT){audio_out_mono=!!v;return;}
     if(row==MI_LEDS)return;
+    if(row==MI_ACCEL)memset(ui.enc_t,0,sizeof ui.enc_t);
 #endif
     if (row == MI_ANIM || row == MI_LARGE) {
         ui_prefs |= PREF_ANIM_OFF | PREF_LARGE;

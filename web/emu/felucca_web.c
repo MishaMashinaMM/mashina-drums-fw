@@ -432,6 +432,7 @@ EXPORT uint32_t web_ud_glo_state(uint32_t field,uint32_t track,uint32_t pad){
     if(field==4)return udg_tracks[track].level;
     if(field==5&&pad<16)return udg_tracks[track].pad[pad];
     if(field==6)return udg_activity[track];
+    if(field==7&&pad<4)return udg_tracks[track].fx[pad];
     return 0;
 }
 EXPORT uint32_t web_ud_track_set(uint32_t t,uint32_t p,uint32_t l,uint32_t f,int32_t v){return ud_set_track(&ud_device,t,p,l,f,v);}
@@ -452,6 +453,7 @@ EXPORT uint32_t web_ud_clock_preference(void){return cpu_get(1)?320u:360u;}
 EXPORT void web_ud_clock_preference_set(uint32_t mhz){cpu_put(1,mhz==320u);settings_save();}
 EXPORT uint32_t web_ud_restore_enabled(void){return menu_get(MI_RESTORE);}
 EXPORT uint32_t web_ud_audio_out(void){return menu_get(MI_AUDIO_OUT);}
+EXPORT uint32_t web_ud_speedup(void){return !(ui_prefs&PREF_ACCEL_OFF);}
 EXPORT int32_t web_ud_mono_sample(int32_t l,int32_t r){return audio_mono_sample(l,r);}
 EXPORT uint32_t web_ud_led_setting(void){return settings_leds;}
 EXPORT void web_ud_restore_set(uint32_t v){menu_put(MI_RESTORE,v!=0);settings_save();}

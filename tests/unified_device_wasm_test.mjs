@@ -445,3 +445,34 @@ assert.equal(ab.web_ud_led_setting(),0);
 abutton(6);ao.web_enc(4,-1);arun();assert.equal(ao.web_ud_audio_out(),0,'HOME K2 STEREO');
 abutton(6);arun(100);checkAudio(false);
 console.log('PASS: HOME AUDIO OUT, exact safe average, stereo/mono rendering, persistent global mode');
+
+/* Exercise physical encoder timing through the actual UI, not a fake
+ * direct parameter increment. Slow detents and OFF stay linear. */
+const {instance:speedInstance}=await WebAssembly.instantiate(readFileSync('build/emu/felucca.wasm'),{});
+const sp=speedInstance.exports;sp._initialize();sp.web_nor_erase();sp.web_boot();
+function sr(n=20){for(let i=0;i<n;i++)sp.web_render(128);}
+function sb(n){sp.web_buttons(1<<n);sr();sp.web_buttons(0);sr();}
+function sk(role,d,n=20){sp.web_enc(role,d);sr(n);}
+function burst(role,d,n=5){sr(40);for(let i=0;i<n;i++)sk(role,d,3);}
+sr(900);assert.equal(sp.web_ud_speedup(),1);
+sb(5);sk(0,3);assert.equal(sp.web_ud_glo_state(0,0,0),3);
+let startSend=sp.web_ud_glo_state(7,0,0);
+burst(3,-1);let fastDrop=startSend-sp.web_ud_glo_state(7,0,0);
+assert.ok(fastDrop>5,'GLO SENDS accelerated: '+fastDrop);
+sb(6);sk(0,-9);sk(6,-1);assert.equal(sp.web_ud_speedup(),0);
+sb(6);let offSend=sp.web_ud_glo_state(7,0,0);burst(3,1);
+assert.equal(sp.web_ud_glo_state(7,0,0)-offSend,5,'OFF is one step per detent');
+sb(6);sk(6,1);assert.equal(sp.web_ud_speedup(),1);sb(6);
+let slowSend=sp.web_ud_glo_state(7,0,0);for(let i=0;i<3;i++)sk(3,-1,40);
+assert.equal(slowSend-sp.web_ud_glo_state(7,0,0),3,'slow remains precise');
+sb(0);sk(0,-8);sp.web_ud_track_set(0,0,0,12,20);
+burst(3,1);assert.ok(sp.web_ud_track_get(0,0,0,12)>25,'PAD FX acceleration');
+sb(2);sk(0,-3);sp.web_ud_track_set(0,0,0,4,40);
+burst(4,1);assert.ok(sp.web_ud_track_get(0,0,0,4)>45,'ENV level acceleration');
+sb(4);sk(0,-9);sp.web_ud_track_set(0,0,0,16,40);
+burst(3,1);assert.ok(sp.web_ud_track_get(0,0,0,16)>45,'EDIT acceleration');
+sb(1);sp.web_ud_track_set(0,0,0,0,36);burst(3,1);
+assert.ok(sp.web_ud_track_get(0,0,0,0)>41,'SEL note acceleration');
+let before=sp.web_ud_track_get(0,0,0,11);sk(4,before?-1:1,3);
+assert.equal(sp.web_ud_track_get(0,0,0,11),before?0:1,'binary option precise');
+console.log('PASS: KNOB SPEEDUP default ON, HOME toggle, fast/slow detents, GLO SENDS, PAD FX, ENV, EDIT, SEL');

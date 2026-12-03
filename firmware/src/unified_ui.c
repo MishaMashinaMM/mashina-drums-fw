@@ -24,6 +24,19 @@ static uint8_t ud_cm_settle;
 static uint32_t ud_cm_settle_ms;
 #define UD_FX_PAGES 8u
 static uint32_t ud_ui_edit_signature=~0u;
+/* Reuse the original MASHINA speed curve; each encoder's history belongs
+ * to its current destination, never to the previous page/track/layer. */
+static int32_t accel(uint32_t role,int32_t s,int32_t range);
+static uint32_t ud_speed_key[NE];
+static int32_t ud_speed(uint32_t role,int32_t s,int32_t range,uint32_t key)
+{
+    if(!s)return 0;
+    if(ud_speed_key[role]!=key||range<=16||(ui_prefs&PREF_ACCEL_OFF)){
+        ud_speed_key[role]=key;ui.enc_t[role]=0;
+    }
+    return accel(role,s,range);
+}
+static void ud_speed_reset(void){memset(ui.enc_t,0,sizeof ui.enc_t);memset(ud_speed_key,0,sizeof ud_speed_key);}
 #define udg_track (ud_device.selected)
 #define udg_tracks (ud_device.tracks)
 static const uint8_t ud_ui_models[]={ENGI_DRUM,ENGI_DRUMLAB,ENGI_DRUMAC,ENGI_DRUMIND
@@ -200,6 +213,7 @@ static void ud_fx_turn(uint32_t k,int32_t delta){
     int16_t *vp;const param_desc_t *pd=ud_fx_desc(ud_fx_page,k,&vp);
     if(!pd||!vp)return;
     if(cm_wait==2){ud_cm_capture(6,ud_fx_page*4+k);return;}
+    delta=ud_speed(EN_K1+k,delta,pd->fmt==F_ENUM?0:pd->max-pd->min,0x10000u|ud_fx_page*4u+k);
     uint32_t lock=irq_save();
     int32_t previous=*vp;
     *vp=(int16_t)param_turn(pd,*vp,delta);
@@ -210,9 +224,12 @@ static void ud_fx_turn(uint32_t k,int32_t delta){
     }
     irq_restore(lock);ud_ui_hot=k;ud_ui_dirty=1;
 }
-static void ud_ui_change(uint32_t f,int32_t delta)
+static void ud_ui_change(uint32_t k,uint32_t f,int32_t delta)
 {
     if(cm_wait==2){int32_t lo,hi;uint32_t m=ud_ui_model();if(ud_cm_range(m,f,&lo,&hi))ud_cm_capture(m|(ud_ui_pad<<3)|(ud_ui_layer<<7),f);return;}
+    int32_t lo,hi;uint32_t model=ud_ui_model();
+    int32_t range=ud_cm_range(model,f,&lo,&hi)?hi-lo:0;
+    delta=ud_speed(EN_K1+k,delta,range,0x20000u|((uint32_t)ud_ui_page<<13)|(udg_track<<11)|(ud_ui_pad<<7)|(ud_ui_layer<<6)|f);
     int32_t old=ud_get_track(&ud_device,udg_track,ud_ui_pad,ud_ui_layer,f),v=old+delta;
     if(f==2)v=ud_ui_models[clamp((int32_t)ud_ui_model()+delta,0,UD_UI_MODELS-1)];
     if(f==1||f==11)v=clamp(v,0,1);
@@ -314,6 +331,14 @@ static void udg_input(void)
             else if(udg_page==UDG_EQ)f=26+k;
             if(f!=255){ud_cm_capture(7,f);break;}continue;
         }
+        uint32_t f=255;
+        if(udg_page==UDG_MIX&&k<3)f=k;
+        else if(udg_page==UDG_PADS)f=10+udg_group*4+k;
+        else if(udg_page==UDG_TUNE&&k<3)f=3+k;
+        else if(udg_page==UDG_SEND)f=6+k;
+        else if(udg_page==UDG_EQ)f=26+k;
+        int32_t lo,hi;
+        d=ud_speed(EN_K1+k,d,f!=255&&ud_cm_glo_range(f,&lo,&hi)?hi-lo:0,0x40000u|((uint32_t)udg_page<<10)|(udg_track<<8)|f);
         uint32_t lock=irq_save();
         switch(udg_page){
         case UDG_MIX:
@@ -638,8 +663,8 @@ static int ud_ui_input(uint32_t pressed)
             char old=ud_ui_name[pos];
             if(d)ud_ui_name_pos=clamp((int32_t)ud_ui_name_pos+d,0,15);
             d=panel_enc(EN_ALGO);if(d)ud_ui_name_pos=clamp((int32_t)ud_ui_name_pos+d,0,15);
-            d=panel_enc(EN_PRESET);
-            for(uint32_t k=0;k<4;++k)d+=panel_enc(EN_K1+k);
+            d=ud_speed(EN_PRESET,panel_enc(EN_PRESET),sizeof alphabet-2,0x50000u|ud_ui_name_pos);
+            for(uint32_t k=0;k<4;++k)d+=ud_speed(EN_K1+k,panel_enc(EN_K1+k),sizeof alphabet-2,0x50000u|ud_ui_name_pos);
             if(d){uint32_t i=0;while(alphabet[i]&&alphabet[i]!=ud_ui_name[ud_ui_name_pos])++i;
                 if(!alphabet[i])i=0;
                 /* Circular alphabet in both directions, including blank. */
@@ -664,7 +689,7 @@ static int ud_ui_input(uint32_t pressed)
             if(ud_device.kit_ref[udg_track])ud_ui_browse=ud_device.kit_ref[udg_track]-1;
             ud_ui_allow=0;ud_ui_dirty=1;
         }
-        d=panel_enc(EN_PRESET);
+        d=ud_speed(EN_PRESET,panel_enc(EN_PRESET),ud_ui_save_mode==UDSV_USER?31:ud_ui_save_mode==UDSV_PRESETS?63:0,0x60000u|ud_ui_save_mode);
         if(d){if(ud_ui_save_mode==UDSV_USER)ud_ui_slot=clamp((int32_t)ud_ui_slot+d,0,31);
             else if(ud_ui_save_mode==UDSV_PRESETS)ud_ui_browse=clamp((int32_t)ud_ui_browse+d,0,63);
             else if(ud_ui_save_mode==UDSV_PROJECTS)ud_ui_project=clamp((int32_t)ud_ui_project+d,0,7);
@@ -672,6 +697,7 @@ static int ud_ui_input(uint32_t pressed)
             ud_ui_allow=0;ud_ui_dirty=1;}
         for(uint32_t k=0;k<4;++k){d=panel_enc(EN_K1+k);if(!d)continue;
             ud_ui_allow=0;
+            d=ud_speed(EN_K1+k,d,k==0?(ud_ui_save_mode==UDSV_USER?31:ud_ui_save_mode==UDSV_PRESETS?63:0):0,0x60000u|ud_ui_save_mode);
             if(ud_ui_save_mode==UDSV_USER&&k==0)ud_ui_slot=clamp((int32_t)ud_ui_slot+d,0,31);
             else if(ud_ui_save_mode==UDSV_PRESETS&&k<2)ud_ui_browse=clamp((int32_t)ud_ui_browse+d*(k?32:1),0,63);
             else if(ud_ui_save_mode==UDSV_SECTIONS&&k==0)ud_ui_section=clamp((int32_t)ud_ui_section+d,0,3);
@@ -707,7 +733,7 @@ static int ud_ui_input(uint32_t pressed)
                     if(nm[0])memcpy(ud_ui_name,nm,str_len(nm));
                     else if(op==3){memcpy(ud_ui_name,"USER 000",8);ud_ui_name[6]='0'+(ud_ui_slot+1)/10;ud_ui_name[7]='0'+(ud_ui_slot+1)%10;}
                     else {ud_ui_name[0]='P';ud_ui_name[1]='1'+ud_ui_project;ud_ui_name[2]=':';ud_ui_name[3]='A'+ud_ui_section;}
-                    ud_ui_name_on=1;ud_ui_name_pos=0;ud_ui_name_op=op;
+                    ud_speed_reset();ud_ui_name_on=1;ud_ui_name_pos=0;ud_ui_name_op=op;
                 }else ud_store_request(op);
                 ud_ui_dirty=1;
             }
@@ -734,7 +760,7 @@ static int ud_ui_input(uint32_t pressed)
             d=panel_enc(EN_K1+k);
             if(!d)continue;
             if(ud_fx_page)ud_fx_turn(k,d);
-            else{ud_ui_hot=k;ud_ui_change(ud_ui_fx[k].field,d);}
+            else{ud_ui_hot=k;ud_ui_change(k,ud_ui_fx[k].field,d);}
             if(cm_ui_open)break;
         }
         return 1;
@@ -758,7 +784,7 @@ static int ud_ui_input(uint32_t pressed)
     for(uint32_t k=0;k<4;++k){
         d=panel_enc(EN_K1+k);
         uint32_t i=k+(ud_ui_page==UDUI_EDIT?4u*ud_ui_sub:0);
-        if(d&&i<count){ud_ui_hot=k;ud_ui_change(fields[i].field,d);if(cm_ui_open)break;}
+        if(d&&i<count){ud_ui_hot=k;ud_ui_change(k,fields[i].field,d);if(cm_ui_open)break;}
     }
     if(pressed)ud_ui_dirty=1;
     return 1;

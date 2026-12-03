@@ -2265,7 +2265,7 @@ static int ud_cm_input(uint32_t *edges,uint32_t sections){
             return 1;
         }
         if ((s = panel_enc(EN_SELECT)) != 0 && !cm_delete && cm_wait != 1u && cm_count) {
-            cm_pick = (uint8_t)clamp((int32_t)cm_pick + (s > 0 ? 1 : -1), 0, (int32_t)cm_count - 1);
+            cm_pick = (uint8_t)clamp((int32_t)cm_pick + ud_speed(EN_SELECT,s,CM_N-1,0x70000u), 0, (int32_t)cm_count - 1);
             ui.force = 1u;
         }
         if (cm_count && !cm_delete && cm_wait != 1u) {
@@ -2273,11 +2273,13 @@ static int ud_cm_input(uint32_t *edges,uint32_t sections){
             int32_t a = panel_enc(EN_ALGO), k1 = panel_enc(EN_K1);
             int32_t k2 = panel_enc(EN_K2), k3 = panel_enc(EN_K3), k4 = panel_enc(EN_K4);
             if (a || k1 || k2 || k3 || k4) {
+                k2=ud_speed(EN_K2,k2,127,0x71000u|cm_pick);
+                k3=ud_speed(EN_K3,k3,127,0x71000u|cm_pick);
                 fm1_irq_off();
                 if (a) r[4] = (uint8_t)((r[4] & ~CM_ON) | (a > 0 ? CM_ON : 0u));
                 if (k1) r[4] = (uint8_t)((r[4] & ~CM_TGL) | (k1 > 0 ? CM_TGL : 0u));
-                if (k2) r[5] = (uint8_t)clamp((int32_t)r[5] + accel(EN_K2, k2, 127), 0, 127);
-                if (k3) r[6] = (uint8_t)clamp((int32_t)r[6] + accel(EN_K3, k3, 127), 0, 127);
+                if (k2) r[5] = (uint8_t)clamp((int32_t)r[5] + k2, 0, 127);
+                if (k3) r[6] = (uint8_t)clamp((int32_t)r[6] + k3, 0, 127);
                 if (k4) r[4] = (uint8_t)((r[4] & ~CM_REV) | (k4 > 0 ? CM_REV : 0u));
                 fm1_irq_on();
                 ui.force = 1u;
@@ -2307,6 +2309,7 @@ static void ui_input_frame(void)
     {
         uint32_t home_edge=pressed&(1u<<panel.btn[B_HOME]);
         uint32_t sections=(1u<<panel.btn[B_SCL])|(1u<<panel.btn[B_GLO])|(1u<<panel.btn[B_EDIT])|(1u<<panel.btn[B_ENV])|(1u<<panel.btn[B_LFO])|(1u<<panel.btn[B_FX])|(1u<<panel.btn[B_SEQ])|(1u<<panel.btn[B_ARP])|(1u<<panel.btn[B_SAVE]);
+        if(pressed&(sections|home_edge|(1u<<panel.btn[B_REC])))ud_speed_reset();
         if(home_edge){
             cm_ui_open=cm_wait=cm_delete=0;
             if(ui.menu){
