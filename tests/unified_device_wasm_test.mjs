@@ -406,3 +406,42 @@ assert.equal(restored.web_ud_library_read(0),3);
 restored.web_ud_device_probe_hit(36,110);
 assert.ok(restored.web_ud_device_busy()>0,'normal playing resumes after erase');
 console.log('PASS: confirmed USER erase, section clear and whole project clear panic immediately; references protected');
+
+/* Device-wide audio mode is selected with HOME K2, not a project field. */
+const {instance:audioInstance}=await WebAssembly.instantiate(readFileSync('build/emu/felucca.wasm'),{});
+const ao=audioInstance.exports;ao._initialize();ao.web_nor_erase();ao.web_boot();
+function arun(n=20){for(let i=0;i<n;i++)ao.web_render(128);}
+function abutton(n){ao.web_buttons(1<<n);arun();ao.web_buttons(0);arun();}
+arun(900);
+assert.equal(ao.web_ud_audio_out(),0,'default stereo');
+assert.equal(ao.web_ud_led_setting(),0,'fixed HIGH');
+for(const [l,r,w] of [[32767,32767,32767],[-32768,-32768,-32768],[32767,-32768,0],[32767,0,16383],[0,-32768,-16384],[123,-123,0]])
+ assert.equal(ao.web_ud_mono_sample(l,r),w);
+ao.web_ud_track_rx(0,1);for(let t=1;t<4;t++)ao.web_ud_track_rx(t,16);
+ao.web_ud_track_set(0,0,0,1,1);ao.web_ud_track_set(0,0,1,1,0);ao.web_ud_track_set(0,0,0,5,-64);
+for(const f of [12,13,14,15])ao.web_ud_track_set(0,0,0,f,0);
+function checkAudio(mono){
+ ao.web_ud_device_probe_hit(36,120);
+ let energy=0,difference=0;
+ for(let b=0;b<20;b++){
+  ao.web_render(128);
+  const l=new Float32Array(ao.memory.buffer,ao.web_out_l(),128),r=new Float32Array(ao.memory.buffer,ao.web_out_r(),128);
+  for(let i=0;i<128;i++){energy+=Math.abs(l[i])+Math.abs(r[i]);difference+=Math.abs(l[i]-r[i]);}
+ }
+ assert.ok(energy>0,'audible output');
+ if(mono)assert.equal(difference,0,'identical analog output samples');
+ else assert.ok(difference>0,'stereo panning preserved');
+ ao.web_ud_device_panic();arun(100);
+}
+checkAudio(false);
+abutton(6);ao.web_enc(4,1);arun();assert.equal(ao.web_ud_audio_out(),1,'HOME K2 MONO');
+abutton(6);arun(900);checkAudio(true);
+const audioImage=new Uint8Array(ao.memory.buffer,ao.web_nor(),ao.web_nor_size()).slice();
+const {instance:audioReboot}=await WebAssembly.instantiate(readFileSync('build/emu/felucca.wasm'),{});
+const ab=audioReboot.exports;ab._initialize();ab.web_nor_erase();
+new Uint8Array(ab.memory.buffer,ab.web_nor(),ab.web_nor_size()).set(audioImage);ab.web_boot();
+assert.equal(ab.web_ud_audio_out(),1,'mono persists across cold boot');
+assert.equal(ab.web_ud_led_setting(),0);
+abutton(6);ao.web_enc(4,-1);arun();assert.equal(ao.web_ud_audio_out(),0,'HOME K2 STEREO');
+abutton(6);arun(100);checkAudio(false);
+console.log('PASS: HOME AUDIO OUT, exact safe average, stereo/mono rendering, persistent global mode');

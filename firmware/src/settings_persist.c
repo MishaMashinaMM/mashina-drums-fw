@@ -99,7 +99,13 @@ static int settings_import(persist_t *p, int n)
     settings.lowcut = p->lowcut;
     settings.zoom = p->zoom;
     settings_hold = (uint8_t)hold_from_stored(p->bold);
+#if FELUCCA_UNIFIED_DRUMS
+    settings_leds=LEDS_DIM;
+    /* A distinct tag never mistakes a legacy LED choice for mono. */
+    audio_out_mono=p->zoom==0x41554401u; /* AUD + 1 */
+#else
     settings_leds = (uint8_t)leds_from_stored(p->zoom);
+#endif
 #ifdef FELUCCA_FAVORITES
     memcpy(&favorites, &p->favorites, sizeof favorites);
     favorites.filter = favorites.filter == 1u;
@@ -134,6 +140,9 @@ static void settings_jiant_once(persist_t *p)
 /* At power-on with no settings saved: independent RX defaults and the fixed display profile. */
 static void settings_fresh(void)
 {
+#if FELUCCA_UNIFIED_DRUMS
+    settings_leds=LEDS_DIM;audio_out_mono=0;
+#endif
     for (uint32_t i = 0; i < 6u; i++) midi_rx[i] = (uint8_t)(i + 1u);
 #ifdef FELUCCA_MIDI_LEARN
     memset(ml_table, 0, sizeof ml_table);
@@ -167,7 +176,11 @@ static void settings_export(persist_t *p)
     memset(p->ml_reserved, 0, sizeof p->ml_reserved);
     p->palette = palette_to_stored(UI_JIANT_INDEX);
     p->lowcut = settings.lowcut;
+#if FELUCCA_UNIFIED_DRUMS
+    p->zoom=settings.zoom=audio_out_mono?0x41554401u:0u;
+#else
     p->zoom = settings.zoom = leds_to_stored(settings.zoom, settings_leds);
+#endif
     p->panel = panel;
     p->bold = hold_to_stored(p->bold, settings_hold);
 #ifdef FELUCCA_FAVORITES

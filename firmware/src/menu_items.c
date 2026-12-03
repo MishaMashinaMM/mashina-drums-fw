@@ -18,6 +18,9 @@ enum { MI_COLOR, MI_SKIN, MI_SCOPE, MI_STYLE, MI_LARGE, MI_ANIM, MI_LEDS, MI_SCR
        MI_CLICK, MI_CLKLVL, MI_COUNTIN, MI_TRACKS, MI_LOAD, MI_MIDIOUT,
        MI_T1_RX, MI_T2_RX, MI_T3_RX, MI_T4_RX, MI_T5_RX, MI_T6_RX,
        MI_LEARN, MI_LCLEAR, MI_SERIAL, MI_RESTORE, MI_CPU, MI_CLOCK,
+#if FELUCCA_UNIFIED_DRUMS
+       MI_AUDIO_OUT,
+#endif
        MI_PANEL, MI_ABOUT, MI_COUNT };   /* (1.1: the metronome's rows; 1.2: RESTORE LAST, SCALE LEDS; 0.9.12: MIDI
                        * OUT, LEARN, LEARN CLEAR; CPU, CPU CLOCK, cpu_safe.c; 0.9.18: INIT SYSTEM gone, SAVE > TOOLS > NEW
                        * PROJECT is the same) */
@@ -30,7 +33,11 @@ static const char *const MI_NAME[MI_COUNT] = {"COLOR", "SKIN", "SCOPE", "STYLE",
                                               "SPEAKER EQ", "USB LEVEL", "CLICK", "CLICK LEVEL", "COUNT-IN", "TRACKS", "LOAD",
                                               "MIDI OUT", "T1 RX CH", "T2 RX CH", "T3 RX CH", "T4 RX CH", "T5 RX CH", "T6 RX CH",
                                               "LEARN", "LEARN CLEAR", "USB AUDIO",
-                                              "RESTORE LAST", "CPU CORES", "CPU CLOCK", "CALIBRATION", "ABOUT"};
+                                              "RESTORE LAST", "CPU CORES", "CPU CLOCK",
+#if FELUCCA_UNIFIED_DRUMS
+                                              "AUDIO OUT",
+#endif
+                                              "CALIBRATION", "ABOUT"};
 /* (0.9.18) the MENU as the rest of the system (rule 1..6): pages of four knobs, KNOB n the page's setting n, SELECT walks
  * the pages, ALGORITHM jumps to the next / previous tab; the tabs the groups (a dot a page), the footer MENU . TAB . page
  * n/N (a page named as its tab, or its tab and a number: MENU . page). Each active row is on one page; Live's immutable
@@ -52,7 +59,7 @@ static const char *const MTAB_NAME[MTAB_COUNT] = {"SCREEN", "AUDIO", "MIDI", "US
 typedef struct { char name[9]; uint8_t tab, row[4]; } menu_page_t;
 static const menu_page_t MPAGE[MP_COUNT] = {   /* (a page opens on its first setting: a value, never an action) */
 #if FELUCCA_UNIFIED_DRUMS
-    {"CONTROLS", MTAB_SCREEN, {MI_RESTORE, MI_LEDS, MI_HOLD, MI_ACCEL}},
+    {"CONTROLS", MTAB_SCREEN, {MI_RESTORE, MI_AUDIO_OUT, MI_HOLD, MI_ACCEL}},
     {"AUDIO", MTAB_AUDIO, {MI_LOWCUT, MI_LOAD, MI_SERIAL, MI_USB}},
     {"SYSTEM", MTAB_SYSTEM, {MI_CPU, MI_CLOCK, MI_PANEL, MI_ABOUT}},
 #else
@@ -182,6 +189,9 @@ static const menu_flag_t *menu_flag(uint32_t row)
 /* a row's value as 0..menu_n(row) - 1 in the order the menu steps it (LEDS: OFF DIM LO DIM HI INV, LEDS_MENU) */
 static uint32_t menu_n(uint32_t row)
 {
+#if FELUCCA_UNIFIED_DRUMS
+    if(row==MI_LEDS)return 1u; /* retired compatibility row: HIGH only */
+#endif
     return row == MI_STYLE ? 1u : (row >= MI_T1_RX && row <= MI_T6_RX) ? 16u : row == MI_COLOR ? UI_JIANT_INDEX + 1u : row == MI_SKIN ? 1u : row == MI_LOWCUT || (row >= MI_CLICK && row <= MI_COUNTIN) || row == MI_LOAD ? 3u :
            row == MI_HOLD || row == MI_MIDIOUT ? 4u : row == MI_USB ? 6u : row == MI_SERIAL ? (FELUCCA_UNIFIED_DRUMS?2u:5u) : row == MI_LEDS ? LEDS_COUNT : row == MI_SCROFF ? NELEM(SCROFF_N) : 2u;
 }
@@ -191,6 +201,8 @@ static uint32_t menu_get(uint32_t row)
     uint32_t i = 0;
 #if FELUCCA_UNIFIED_DRUMS
     if(row==MI_RESTORE)return ud_restore_off!=0xD1u;
+    if(row==MI_AUDIO_OUT)return audio_out_mono!=0;
+    if(row==MI_LEDS)return 0;
 #endif
     if (row == MI_ANIM || row == MI_LARGE)
         return 1u;                                      /* Live: ANIMATION OFF, LARGE ON */
@@ -245,7 +257,12 @@ static const char *menu_vname(uint32_t row, uint32_t v)
     }
     case MI_CPU: case MI_CLOCK: return CPU_N[row == MI_CLOCK][v & 1u];
     case MI_SCROFF: return SCROFF_N[v % NELEM(SCROFF_N)];
+#if FELUCCA_UNIFIED_DRUMS
+    case MI_AUDIO_OUT: return v?"MONO":"STEREO";
+    case MI_LEDS: return "HIGH";
+#else
     case MI_LEDS: return LEDS_NAME[LEDS_MENU[v % LEDS_COUNT]];
+#endif
     }
     return "";
 }
@@ -257,6 +274,8 @@ static void menu_put(uint32_t row, uint32_t v)
     const menu_flag_t *f = menu_flag(row);
 #if FELUCCA_UNIFIED_DRUMS
     if(row==MI_RESTORE){ud_restore_off=v?0:0xD1u;return;}
+    if(row==MI_AUDIO_OUT){audio_out_mono=!!v;return;}
+    if(row==MI_LEDS)return;
 #endif
     if (row == MI_ANIM || row == MI_LARGE) {
         ui_prefs |= PREF_ANIM_OFF | PREF_LARGE;
@@ -292,7 +311,9 @@ static void menu_put(uint32_t row, uint32_t v)
         break;
     case MI_HOLD: settings_hold = (uint8_t)v; break;
     case MI_SCROFF: scr_put(v); break;                 /* (read every frame: ui.c scr_frame) */
+#if !FELUCCA_UNIFIED_DRUMS
     case MI_LEDS: settings_leds = LEDS_MENU[v]; break;
+#endif
     case MI_CLICK: case MI_CLKLVL: case MI_COUNTIN: rp_put(row - MI_CLICK, v); break;   /* (at once: click.c, seq.c) */
     case MI_LOAD: load_put(v % 3u); break;
     case MI_CPU: case MI_CLOCK: cpu_put(row == MI_CLOCK, v & 1u); break;   /* (0.9.12, cpu_safe.c) */

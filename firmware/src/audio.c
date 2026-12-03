@@ -93,6 +93,16 @@ static __attribute__((noinline)) void prf_half(uint32_t all, uint32_t nested, ui
     prf_seq++;
 }
 
+#if FELUCCA_UNIFIED_DRUMS
+/* Global physical output mode; USB audio keeps its original stereo mix.
+ * The master has already limited both channels to signed Q15. Averaging
+ * avoids additional clipping even when both channels peak in phase. */
+static volatile uint8_t audio_out_mono;
+static inline int32_t audio_mono_sample(int32_t l,int32_t r)
+{
+    return (l+r)/2;
+}
+#endif
 static void audio_block(int32_t *out, uint32_t n)       /* mix (fx.c), then Q15 -> 24 bit */
 {
     uint32_t i, t0 = PRF_T(), t1;
@@ -118,6 +128,11 @@ static void audio_block(int32_t *out, uint32_t n)       /* mix (fx.c), then Q15 
     for (i = 1; i < n; i += 2u)                         /* the HOME scope: the music, before the click */
         scope_buf[scope_w++ & (SCOPE_N - 1u)] = (int16_t)out[2u * i];
     click_render(out, n);                               /* the metronome (click.c): the DAC only, not USB */
+#if FELUCCA_UNIFIED_DRUMS
+    if(audio_out_mono)
+        for(i=0;i<n;++i)
+            out[2u*i]=out[2u*i+1u]=audio_mono_sample(out[2u*i],out[2u*i+1u]);
+#endif
     for (i = 0; i < n; i++) {
         out[2u * i] *= 1 << OUT_SHIFT;
         out[2u * i + 1u] *= 1 << OUT_SHIFT;

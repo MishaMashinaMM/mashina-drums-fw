@@ -464,6 +464,9 @@ static const struct { uint8_t row, v; const char *s; } MI_HELP[] = {
     {MI_SCOPE, 255, "EDIT PAGES: A SCOPE BY THE BEING"},
     {MI_ANIM, 255, "OFF: VALUES SNAP, NOTHING ROLLS"},
     {MI_LEDS, 255, "HOW IDLE KEYS AND BUTTONS GLOW"},
+#if FELUCCA_UNIFIED_DRUMS
+    {MI_AUDIO_OUT, 255, "MONO: LEFT + RIGHT, BOTH OUTPUTS"},
+#endif
     {MI_SCROFF, 255, "SCREEN DARK AFTER THIS LONG IDLE"},
     {MI_LOWCUT, 255, "EQ FOR THE BUILT-IN SPEAKER"},
     {MI_TRACKS, 0, "T5 AND T6 ASLEEP, LESS CPU"},
@@ -593,6 +596,7 @@ static void draw_menu(void)
           (ui.menu == 2 ? (song.cpu_q8 >> 3) * 7741u + load_diag.peak * 3329u + load_diag.late * 1931u +
                           load_diag.shed * 2671u : 0u);
 #if FELUCCA_UNIFIED_DRUMS
+    sig+=audio_out_mono*8573u;
     if(ui.menu==2)sig+=ud_gov_diag.total_peak*83u+ud_gov_diag.requests*101u+
         ud_gov_diag.soft_down*109u+ud_gov_diag.emergency_down*127u+
         ud_device.budget_steals*137u+(uint32_t)ud_device.cost_limit*139u;

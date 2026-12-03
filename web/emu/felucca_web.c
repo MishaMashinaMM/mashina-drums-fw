@@ -451,6 +451,9 @@ EXPORT uint32_t web_ud_menu_row(uint32_t page,uint32_t col){return page<MP_COUNT
 EXPORT uint32_t web_ud_clock_preference(void){return cpu_get(1)?320u:360u;}
 EXPORT void web_ud_clock_preference_set(uint32_t mhz){cpu_put(1,mhz==320u);settings_save();}
 EXPORT uint32_t web_ud_restore_enabled(void){return menu_get(MI_RESTORE);}
+EXPORT uint32_t web_ud_audio_out(void){return menu_get(MI_AUDIO_OUT);}
+EXPORT int32_t web_ud_mono_sample(int32_t l,int32_t r){return audio_mono_sample(l,r);}
+EXPORT uint32_t web_ud_led_setting(void){return settings_leds;}
 EXPORT void web_ud_restore_set(uint32_t v){menu_put(MI_RESTORE,v!=0);settings_save();}
 EXPORT uint32_t web_ud_sleep(void){return scr_get();}
 EXPORT void web_ud_sleep_set(uint32_t v){scr_put(v);}
