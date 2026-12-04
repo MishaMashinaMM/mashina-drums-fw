@@ -16,7 +16,7 @@ export class DrumLibraryProtocol {
  constructor(exchange){this.exchange=exchange;this.cap=null;this.busy=false;}
  async req(a){const r=Uint8Array.from(await this.exchange(Uint8Array.from(a)));if(r.length<2||r[0]!==a[0]||r.some(x=>x>127))throw Error('Malformed device reply');if(r[1]){const e=Error('Device rejected operation ('+r[1]+')');e.code=r[1];throw e;}return r;}
  async connect(){const r=await this.req([0]);if(r.length!==17||r[2]!==68||r[3]!==82||r[4]!==5||r[5]!==16||r[6]!==16||r[7]!==8||r[8]!==4||r[9]!==112||u14(r,11)!==1184||u14(r,13)!==5020||u14(r,15)!==380)throw Error('Incompatible MASHINA DRUMS protocol');this.cap={user:r[5],library:r[6],projects:r[7],sections:r[8],chunk:r[9],ready:!!r[10],sizes:[u14(r,13),u14(r,11),u14(r,15)]};return this.cap;}
- async sampleCapability(){if(this.busy)throw Error('Another transfer is active');const r=await this.req([7]);if(r.length!==10||r[2]!==2||r[3]!==16||r[4]>1||r[9]>15||!u32(r,5))throw Error('Invalid sample capability');return {slots:r[3],writable:!!r[4],capacity:u32(r,5)};}
+ async sampleCapability(){if(this.busy)throw Error('Another transfer is active');const r=await this.req([7]);if(r.length!==10||r[2]!==2||r[3]!==16||r[4]>1||r[9]>15||!u32(r,5))throw Error('Invalid sample capability');return this.sampleCap={slots:r[3],writable:!!r[4],capacity:u32(r,5)};}
  async readSampleBank(progress=()=>{}){
   if(this.busy)throw Error('Another transfer is active');this.busy=true;
   try{return await this._readSampleBank(progress);}finally{this.busy=false;}
@@ -25,7 +25,7 @@ export class DrumLibraryProtocol {
   const r=await this.req([8]);if(r.length!==15||r[8]>15||r[13]>15||r[14]>1)throw Error('Malformed sample bank reply');
   const token=u14(r,2),len=u32(r,4),fingerprint=u32(r,9),restart=!!r[14];
   try{
-   if(len<512||len>512+77312)throw Error('Invalid sample bank size');
+   if(!this.sampleCap||len<512||len>512+this.sampleCap.capacity)throw Error('Invalid sample bank size');
    const data=new Uint8Array(len);
    for(let off=0;off<len;){
     const n=Math.min(112,len-off),part=await this.req([9,...p14(token),...p32(off),n]);
@@ -42,7 +42,7 @@ export class DrumLibraryProtocol {
  async writeSampleBank(input,expected,progress=()=>{}){
   if(this.busy)throw Error('Another transfer is active');this.busy=true;let token=0;
   try{
-   if(!this.cap?.ready||!(input instanceof Uint8Array)||input.length<512||input.length>512+77312||
+   if(!this.cap?.ready||!(input instanceof Uint8Array)||input.length<512||!this.sampleCap?.writable||input.length>512+this.sampleCap.capacity||
       !Number.isInteger(expected)||expected<0||expected>0xffffffff)throw Error('Invalid sample write');
    const data=input.slice(),d=new DataView(data.buffer);
    if(String.fromCharCode(...data.subarray(0,4))!=='SMP2'||d.getUint32(4,true)!==2||d.getUint32(8,true)!==0||
@@ -64,7 +64,7 @@ export class DrumLibraryProtocol {
    const normalized=verify.data.slice(),v=new DataView(normalized.buffer);
    v.setUint32(8,0,true);v.setUint32(508,crc32(normalized.subarray(0,508)),true);
    if(normalized.some((x,i)=>x!==data[i]))throw Error('STOP: sample byte-for-byte readback mismatch');
-   return verify;
+   this.sampleCap={...this.sampleCap,writable:false};return verify;
   }finally{if(token)try{await this.req([6,...p14(token)]);}catch{}this.busy=false;}
  }
  async read(kind,id){if(this.busy)throw Error('Another transfer is active');this.busy=true;try{return await this._read(kind,id);}finally{this.busy=false;}}

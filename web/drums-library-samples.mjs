@@ -49,13 +49,13 @@ export function initSamples(bridge){
     const rows=$('sample-rows');rows.replaceChildren();
     for(const entry of b.entries){
       const i=entry.slot-1,s=slots[i],tr=el('tr'),name=el('input'),td=el('td');
-      name.value=s?.name??'';name.placeholder='EMPTY';name.maxLength=16;name.disabled=!s||working;
+      name.value=s?.name??'';name.placeholder='EMPTY';name.maxLength=16;name.disabled=!s||working||externalBusy;
       name.setAttribute('aria-label','Sample '+entry.slot+' name');
       name.onchange=()=>{try{slots=stageSample(slots,i,{...s,name:name.value.trim()});render();}catch(e){status(e.message);name.value=s.name;}};
       td.append(name);tr.append(el('td',String(entry.slot).padStart(2,'0')),td,
         el('td',s?(s.rate/1000)+' kHz':'—'),el('td',s?entry.seconds.toFixed(3)+' s':'—'),el('td',bytes(entry.bytes)));
       const actions=el('td'),row=el('div');row.className='row';
-      function button(label,run,disabled=false){const b=el('button',label);b.disabled=disabled||working;b.onclick=run;row.append(b);}
+      function button(label,run,disabled=false){const b=el('button',label);b.disabled=disabled||working||externalBusy;b.onclick=run;row.append(b);}
       button(s?'Replace':'Import',()=>{target=i;$('sample-replace-file').click();});
       button('Play',async()=>{try{audio??=new AudioContext();await audio.resume();if(preview){try{preview.stop();}catch{}}
         const buffer=audio.createBuffer(1,s.pcm.length,s.rate);buffer.copyToChannel(Float32Array.from(s.pcm,x=>x/128),0);
@@ -64,12 +64,12 @@ export function initSamples(bridge){
       button('Clear',()=>{slots=stageSample(slots,i,null);render();},!s);
       actions.append(row);tr.append(actions);rows.append(tr);
     }
-    for(const id of ['sample-add','sample-open','sample-save','sample-clear','sample-rate'])$(id).disabled=working;
+    for(const id of ['sample-add','sample-open','sample-save','sample-clear','sample-rate'])$(id).disabled=working||externalBusy;
     $('sample-read').disabled=working||externalBusy||!deviceCap;
     $('sample-write').disabled=working||externalBusy||!deviceCap?.writable||!b.fits;
     $('sample-write').title=b.fits?'Replace the entire sample bank':'Sample bank exceeds capacity';
   }
-  async function task(fn){if(working)return;working=true;render();try{await fn();}catch(e){status(e.message);}finally{working=false;render();}}
+  async function task(fn){if(working||externalBusy)return;working=true;render();try{await fn();}catch(e){status(e.message);}finally{working=false;render();}}
   $('sample-add').onclick=()=>$('sample-files').click();
   $('sample-files').onchange=e=>{const files=Array.from(e.target.files);e.target.value='';if(!files.length)return;task(async()=>{
     const free=slots.flatMap((s,i)=>s===null?[i]:[]);if(files.length>free.length)throw Error('Only '+free.length+' empty sample slots remain. No files added.');

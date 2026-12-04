@@ -4,6 +4,7 @@
  * Experimental independent-pad synthesis core. No flash layout or MIDI/UI
  * integration yet. All synthesis kernels are the existing drum models.
  */
+static volatile uint8_t ud_smp_flash_busy;
 #if FELUCCA_UNIFIED_DRUMS
 #include "unified_geometry.h"
 static volatile uint8_t ud_preview_rx[16]; /* UI-only incoming channel activity */
@@ -13,7 +14,6 @@ static int ud_layout_boot(void);
 static int ud_range(uint32_t off,uint32_t n,uint32_t lo,uint32_t hi)
 {return n&&off>=lo&&off<hi&&n<=hi-off;}
 static int ud_smp_write_allowed(uint32_t off,uint32_t n);
-static volatile uint8_t ud_smp_flash_busy;
 static int ud_write_allowed(uint32_t off,uint32_t n)
 {
     if(udl_io==4)return ud_layout_ready&&ud_smp_write_allowed(off,n);

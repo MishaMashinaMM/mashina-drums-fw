@@ -70,5 +70,16 @@ try{
  await page.click('#apply');await page.getByRole('button',{name:'Write to FM1',exact:true}).click();await page.waitForFunction(()=>document.getElementById('status').textContent.startsWith('All changes written'),{},{timeout:60000});
  const values=await page.evaluate(()=>{const e=window.__testFM1;if(e.web_ud_project_recall(0,0))throw Error('recall restored section');return [e.web_ud_eq_test(0,-999),e.web_ud_eq_test(1,-999),e.web_ud_eq_test(3,-999),e.web_ud_fx_value(1,0)];});
  assert.deepEqual(values,[9,-6,0,23]);
+ // Actual SAMPLES UI exercises the same real firmware dispatcher.
+ await page.click('[data-tab=samples]');assert.equal(await page.locator('#sample-write').isEnabled(),true);
+ await page.click('#sample-write');await page.getByRole('button',{name:'Write samples',exact:true}).click();
+ await page.waitForFunction(()=>document.getElementById('sample-status').textContent.startsWith('Sample bank written and verified.'),{},{timeout:60000});
+ assert.equal(await page.locator('#sample-write').isDisabled(),true);
+ assert.match(await page.locator('#sample-capacity-note').textContent(),/Restart FM1/);
+ await page.click('#sample-read');await page.getByRole('button',{name:'Read samples',exact:true}).click();
+ await page.waitForFunction(()=>document.getElementById('sample-status').textContent.startsWith('Read and verified sample bank.'),{},{timeout:60000});
+ assert.equal(await page.locator('#sample-rows tr').first().locator('input').inputValue(),'TEST HIT');
+ assert.match(await page.locator('#sample-used').textContent(),/1,600 B/);
+ console.log('PASS: Web Library sample bank write, readback, restart gate and device collection read');
  assert.equal(await page.locator('main').evaluate(e=>getComputedStyle(e).maxWidth),'1920px');assert.deepEqual(errors,[]);console.log('PASS: browser offline collection save/open, connect progress, staged USER/LIBRARY write, complete backup download and EQ/FX restoration');
 }catch(error){console.error(error);for(const p of browser?.contexts().flatMap(c=>c.pages())||[])console.error('Browser state:',await p.locator('body').innerText());throw error;}finally{await browser?.close();await new Promise(r=>server.close(r));}
