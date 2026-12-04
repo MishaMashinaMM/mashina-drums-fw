@@ -34,23 +34,20 @@ import fs from 'node:fs';import assert from 'node:assert/strict';
 import {Package,productOf,logicalImage} from './fm1pkg.mjs';
 const raw=new Uint8Array(fs.readFileSync('firmware/mashina-drums-1.0-device-test.fwsc'));
 const p=new Package(raw);assert.equal(productOf(raw),'FM-1_918');assert.equal(p.product,'FM-1_918');
-assert.equal(p.flashSize,0x93000);assert.equal(p.appBase,0x4000);assert.equal(p.appOff,0x4120);
+assert.equal(p.flashSize,0x93000);assert.equal(p.app.size,0x7CA90);assert.equal(p.appBase,0x4000);assert.equal(p.appOff,0x4120);
 assert.ok(p.entries.some(e=>e.name==='ota.bin'));assert.equal(logicalImage(raw).length,raw.length-20);
 console.log('PASS: DRUMS FWSC identity, layout and OTA entry');
 """],cwd=out,check=True)
 (out/"READ-ME-FIRST.txt").write_text("""MASHINA DRUMS v1.0 — DRUM-SMP hardware test
 
-Four temporary read-only audition samples:
-TIGHT KICK, SNAP SNARE, CLOSED HAT, METAL RIDE.
+DRUM-SMP: 16 sample slots sharing 114,176 audio bytes. No embedded samples.
 On SEL, select DRUM-SMP using K3 and select a sample using K4.
-Use ENV, FX, ARP, SEQ and GLO normally. EDIT and LFO are unavailable.
-No writable sample sectors are initialized or changed. Samples are not yet
-replaceable; the next stage is Web Library upload. Keep a backup from the
-previous six-engine build; older firmware/validators cannot interpret
-DRUM-SMP records.
-CC0 audio: https://github.com/octalmusic/octal-samples
-Pinned revision: 22d222ce36e290ba3792c776811aa9c69dcc8776.
-
+Use the matching Web Library SAMPLES tab to import audio, choose any of five
+rates, and write samples. Restart FM1 after writing to activate the new bank.
+Firmware updates may erase sample audio. Before every update, Read FM1 and
+Save collection in SAMPLES; restore that collection afterward if necessary.
+Back up kits and projects separately. This build uses 16 USER + 16 LIBRARY.
+The earlier 32+32 kit layout requires a portable collection backup.
 
 Back up original MASHINA using its own Web Library before flashing.
 First DRUMS installation initializes incompatible stored data automatically.

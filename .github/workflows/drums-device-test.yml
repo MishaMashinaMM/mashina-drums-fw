@@ -3,12 +3,15 @@ name: MASHINA DRUMS v1.0 hardware-test installer
 on:
   workflow_dispatch:
   push:
-    branches: [classic-808-909, weighted-polyphony] # compact sample branch is compile-only until reviewed
+    branches: [drum-smp-experiment] # isolated hardware-test artifact, not a public release
     paths:
       - '.github/workflows/drums-device-test.yml'
       - 'tools/package_drums_device_test.py'
       - 'tools/gen_drum_smp_test.py'
       - 'tools/build.py'
+      - 'tools/fm1pkg_make.py'
+      - 'firmware/app.ld'
+      - 'tests/ldr_test.c'
       - 'tools/gen_aa_font.py'
       - 'firmware/src/**'
       - 'firmware/hal/**'
@@ -65,6 +68,8 @@ jobs:
           python3 tools/package_drums_device_test.py
           node --check web/drums-installer.mjs
           python3 tests/install_test.py
+          cc -O2 tests/ldr_test.c -o /tmp/drums-loader-test
+          /tmp/drums-loader-test build/mashina-drums-1.0-device-test.fwsc build/mashina-drums-1.0-device-test.fwsc 0x7CA90 tail
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ github.ref_name == 'drum-smp-experiment' && 'mashina-drums-smp-test-web-installer' || 'mashina-drums-v1.0-web-installer' }}

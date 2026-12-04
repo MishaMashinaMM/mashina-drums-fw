@@ -258,6 +258,19 @@ int main(int argc, char **argv)
     bad += check("no write outside the allowed windows", bad_range == 0);
     bad += check("[0x93000, 1 MiB) byte-identical but the record sectors", !memcmp(nor + 0x93000, store, sizeof store));
     bad += app_area(argc > 3 ? (uint32_t)strtoul(argv[3], NULL, 0) : 0u);
+    if(argc>4 && !strcmp(argv[4],"tail")){
+        /* Both incoming and installed packages use the smaller encrypted
+         * region. The unchanged loader is intentionally allowed to erase
+         * sample bytes in the reclaimed application tail. */
+        uint32_t tail=0x81000u;
+        for(i=tail;i<0x93000u;i++)nor[i]=(uint8_t)(i*17u+11u);
+        erases=0;rc=ldr_session();
+        bad+=check("sample tail erased by firmware update as documented",rc==0 && erases==18);
+        for(i=tail;i<0x93000u&&nor[i]==255u;i++){}
+        bad+=check("entire reclaimed tail restored to erased padding",i==0x93000u);
+        bad+=check("app and configuration bytes preserved exactly",!memcmp(nor+0x4000,logical+nfo+0x4000,tail-0x4000u));
+        bad+=check("kits, projects and other original storage preserved",!memcmp(nor+0x93000u,store,sizeof store));
+    }
     /* Test recovery of MASHINA's OWN update loader from a power cut during
      * programming one application sector. This does not simulate a stock SPL
      * boot or the vendor recovery tool, but exercises the exact update loop
