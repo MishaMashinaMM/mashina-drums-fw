@@ -237,14 +237,12 @@ static void ud_store_save(void)
 static int ud_smp_boot_read(void *ctx,uint32_t off,void *p,uint32_t n){
     int rc=st_read(off,p,n);if(rc&&ctx)*(int *)ctx=1;fm1_wdt_feed();return rc;
 }
-#include "drum_smp_test_defaults.h"
-/* Temporary audition defaults: never initialize writable sample sectors. */
+/* Valid empty SMP2 header; no embedded audio, no first-boot sample erase. */
+static const uint8_t ud_smp_empty_header[SMP_HEADER]={[0]=83,[1]=77,[2]=80,[3]=50,[4]=2,[508]=196,[509]=45,[510]=169,[511]=31};
 static void ud_smp_boot(void){
     ud_smp_boot_bank=-1;ud_smp_restart=0;
     const uint8_t *ptr[SMP_BANK_SECTORS];
-    uint32_t sectors=sizeof ud_smp_test_defaults/SMP_SECTOR;
-    for(unsigned i=0;i<SMP_BANK_SECTORS;i++)ptr[i]=ud_smp_test_defaults+(i<sectors?i:0u)*SMP_SECTOR;
-    smp_play_bind(&ud_smp_bank,ud_smp_test_defaults,ptr);
+    memset(&ud_smp_bank,0,sizeof ud_smp_bank);
     if(!flash_ok||!ud_layout_ready)return;
     const smp_io_t io={ud_smp_boot_read,0,0,0};
     uint8_t h[SMP_HEADER];int bank=smp_current(&io,h);if(bank<0)return;
@@ -252,7 +250,7 @@ static void ud_smp_boot(void){
 #if defined(FELUCCA_WEB)
     for(unsigned i=0;i<SMP_BANK_SECTORS;i++)ptr[i]=nor+smp_sectors[bank][i];
 #else
-    /* Only after a valid bank is found; no application/loader addresses. */
+    /* The compact encrypted app/config ends before the writable tail. */
     fl_plain_window_init();
     for(unsigned i=0;i<SMP_BANK_SECTORS;i++)ptr[i]=(const uint8_t *)FL_XIP(smp_sectors[bank][i]);
 #endif

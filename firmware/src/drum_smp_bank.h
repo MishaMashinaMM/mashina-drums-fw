@@ -17,24 +17,30 @@
 #define SMP_SLOTS 16u
 /* Compact DRUMS owns only A0000..B5FFF for kits. */
 #if defined(SMP_COMPACT_DRUMS) || (defined(SMP_EXPANDED_HOST_TEST) && !defined(SMP_FREESTANDING))
-#define SMP_BANK_SECTORS 19u
+#define SMP_BANK_SECTORS 28u
 #else
 #define SMP_BANK_SECTORS 8u
 #endif
 #define SMP_BANK_BYTES (SMP_BANK_SECTORS*SMP_SECTOR)
 #define SMP_DATA_BYTES (SMP_BANK_BYTES-SMP_HEADER)
-/* A is contiguous; B uses only retired, loader-protected DRUMS sectors.
- * Keep the legacy companion sector at the end of B, not in A.
- * These ranges require separate, explicit ownership approval before use. */
+/* The old 19-sector logical prefix is unchanged. Nine sectors per bank
+ * are appended from the reclaimed app tail [0x81000,0x93000).
+ * Ordinary writes use inactive A/B storage; firmware updates may erase the tail. */
 static const uint32_t smp_sectors[2][SMP_BANK_SECTORS]={
     {0x97000u,0x98000u,0x99000u,0x9A000u,0x9B000u,0x9C000u,0x9D000u,0x9E000u
-#if SMP_BANK_SECTORS == 19u
+#if SMP_BANK_SECTORS >= 19u
     ,0xB6000u,0xB7000u,0xB8000u,0xB9000u,0xBA000u,0xBB000u,0xBC000u,0xBD000u,0xBE000u,0xBF000u,0xC0000u
+#endif
+#if SMP_BANK_SECTORS == 28u
+    ,0x81000u,0x82000u,0x83000u,0x84000u,0x85000u,0x86000u,0x87000u,0x88000u,0x89000u
 #endif
     },
     {0xDC000u,0xDD000u,0xDE000u,0xDF000u,0xE5000u,0xE6000u,0xE7000u,0x9F000u
-#if SMP_BANK_SECTORS == 19u
+#if SMP_BANK_SECTORS >= 19u
     ,0xC1000u,0xC2000u,0xC3000u,0xC4000u,0xC5000u,0xC6000u,0xC7000u,0xC8000u,0xC9000u,0xCA000u,0xCB000u
+#endif
+#if SMP_BANK_SECTORS == 28u
+    ,0x8A000u,0x8B000u,0x8C000u,0x8D000u,0x8E000u,0x8F000u,0x90000u,0x91000u,0x92000u
 #endif
     }
 };

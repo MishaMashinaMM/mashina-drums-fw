@@ -15,7 +15,7 @@ static int udw_smp_select(uint8_t *h,int *bank)
     *bank=smp_current(&io,h);
     if(error)return UDL_IO;
     if(!ud_smp_restart&&*bank!=ud_smp_boot_bank)return UDL_LOCKED;
-    if(*bank<0)memcpy(h,ud_smp_test_defaults,SMP_HEADER);
+    if(*bank<0)memcpy(h,ud_smp_empty_header,SMP_HEADER);
     return UDL_OK;
 }
 static int udw_smp_flash(uint32_t logical,const uint8_t *src,uint32_t n)
@@ -76,7 +76,7 @@ static uint32_t udw_sample_reply(const uint8_t *a,uint32_t n,uint8_t *out,uint32
     if(op==UDW_SMP_GET&&udw.mode==3&&n==9){
         uint32_t off=udw_u32(a+3),count=a[8];
         if(a[7]>15||!count||count>UDW_CHUNK||off!=udw.pos||off>=udw.len||count>udw.len-off)return 2;
-        if(udw.id==255u)memcpy(udw_verify,ud_smp_test_defaults+off,count);
+        if(udw.id==255u)memcpy(udw_verify,ud_smp_empty_header+off,count);
         else{
             const smp_io_t io={ud_smp_boot_read,0,0,0};
             if(smp_read(&io,udw.id,off,udw_verify,count)){udw_close();out[1]=UDL_IO;return 2;}

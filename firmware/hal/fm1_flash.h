@@ -35,6 +35,13 @@ static inline void *fl_far(void *p) { void *volatile q = p; return q; }
 #define T4_CNT          REG32(0x10804u)            /* TIMER4, 24 MHz free-running */
 
 #define FL_XIP(off)     FM1_XIP(off)              /* fm1_xip.h */
+#if defined(FELUCCA_UNIFIED_DRUMS) && FELUCCA_UNIFIED_DRUMS
+#define FL_PLAIN_LO 0x81000u
+#define FL_SMP_TAIL_OK(off,n) FL_IN(off,n,0x81000u,0x93000u)
+#else
+#define FL_PLAIN_LO 0x93000u
+#define FL_SMP_TAIL_OK(off,n) 0
+#endif
 #define FL_DATA_LO      0x00097000u                /* Felucca main store */
 #define FL_DATA_HI      0x000E0000u
 #define FL_GLOB_LO      0x000FC000u                /* Felucca superblock / globals */
@@ -51,7 +58,7 @@ static inline void *fl_far(void *p) { void *volatile q = p; return q; }
                                (uint32_t)(n) <= (hi) - (uint32_t)(off))
 /* Felucca's own store (projects, songs; settings; the autosave) */
 #define FL_STORE_OK(off, n) (FL_IN(off, n, FL_DATA_LO, FL_DATA_HI) || FL_IN(off, n, FL_GLOB_LO, FL_GLOB_HI) || \
-                             FL_IN(off, n, FL_AUTO_LO, FL_VBANK_HI))   /* (the autosave and the FM6 voice bank) */
+                             FL_IN(off, n, FL_AUTO_LO, FL_VBANK_HI) || FL_SMP_TAIL_OK(off,n))   /* (the autosave and the FM6 voice bank) */
 /* LIBRARY is proposed in retired FUN project sectors 0xC0000..0xC7FFF,
  * already inside the normal application's FL_STORE_OK window. This is safe
  * from the *new* MPR1 project's address range but NOT authorization to format.
@@ -242,11 +249,11 @@ static RAMFN int fl_read_ram(uint32_t off, uint8_t *dst, uint32_t n)   /* 0x0B f
 static void fl_plain_window_init(void)
 {
     SFCENC_CON &= (uint8_t)~2u;
-    SFCENC_UNENC_L = FL_XIP(0x93000u);            /* 0x0208F000 */
+    SFCENC_UNENC_L = FL_XIP(FL_PLAIN_LO);           /* application/config remains encrypted */
     SFCENC_UNENC_H = 0x07FFFFFFu;
     SFCENC_CON |= 2u;
     __asm__ volatile("cli" ::: "memory");
-    fl_inval(0x93000u, 0x100000u - 0x93000u);     /* drop any decrypted lines */
+    fl_inval(FL_PLAIN_LO, 0x100000u - FL_PLAIN_LO);     /* drop any decrypted lines */
     __asm__ volatile("csync\n\tsti" ::: "memory");
 }
 

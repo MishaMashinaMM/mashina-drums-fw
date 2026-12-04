@@ -98,7 +98,6 @@ def tc_all(*cmds):
 def generate():
     """generated headers (UI fonts, icons, keycaps, palettes, line art shapes, tables, samples)"""
     GEN.mkdir(parents=True, exist_ok=True)
-    subprocess.run([sys.executable, str(SRC / "tools" / "gen_drum_smp_test.py"), str(GEN / "drum_smp_test_defaults.h")], check=True)
     # ATMOS branch: retrieve pinned OFL font before rasterizing.
     subprocess.run([sys.executable, str(SRC / "tools" / "fetch_oxanium.py")], check=True)
     for old in ("felucca_font.h", "felucca_icons.h"):     # headers of the bitmap font and icon atlas

@@ -10,6 +10,7 @@
 typedef struct {uint32_t offset,len,rate;char name[17];} smp_slot_t;
 typedef struct {const uint8_t *sector[SMP_BANK_SECTORS];smp_slot_t slot[SMP_SLOTS];} smp_play_bank_t;
 typedef struct {uint32_t pos,step,begin,len;} smp_voice_t;
+_Static_assert(SMP_DATA_BYTES<131072u,"Q17.15 sample position range");
 static inline void smp_play_bind(smp_play_bank_t *b,const uint8_t *header,const uint8_t *const *sectors)
 {
     memset(b,0,sizeof *b);
@@ -38,7 +39,7 @@ static inline int smp_voice_render(const smp_play_bank_t *b,smp_voice_t *v,int32
 {
     uint32_t end=v->len<<15,pos=v->pos;
     unsigned i=0;
-    /* Q17.15 position accommodates the proposed full 76 KiB bank; saturation prevents overflow at
+    /* Q17.15 position accommodates the full 112 KiB bank; saturation prevents overflow at
      * extreme pitch. Linear interpolation in Q15 (no wide divide). */
     for(;i<n&&pos<end;i++){
         uint32_t j=pos>>15,frac=(pos>>7)&255u;
