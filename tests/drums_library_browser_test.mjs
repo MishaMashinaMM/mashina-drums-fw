@@ -25,16 +25,16 @@ try{
  });
  await page.goto('http://127.0.0.1:'+server.address().port+'/');
  await page.waitForFunction(()=>document.getElementById('status').textContent.startsWith('Ready.'));
- await page.click('#add-factory');assert.equal(await page.locator('#kit-list .item').count(),32);
+ await page.click('[data-tab=user]');assert.equal(await page.locator('#tab-kits .dual-tables table').count(),2);assert.equal(await page.locator('#kit-rows tr').count(),16);assert.equal(await page.locator('#kit-rows-second tr').count(),16);await page.click('#add-factory');assert.equal(await page.locator('#kit-list .item').count(),32);
  const download=page.waitForEvent('download');await page.click('#kit-save');await page.getByRole('button',{name:'Save',exact:true}).click();const f=await download;assert.match(f.suggestedFilename(),/collection\.json$/);
  const path=await f.path();const chooser=page.waitForEvent('filechooser');await page.click('#kit-open');await (await chooser).setFiles({name:'collection.json',mimeType:'application/json',buffer:readFileSync(path)});await page.getByRole('button',{name:'Open collection',exact:true}).click();await page.waitForFunction(()=>document.getElementById('kit-count').textContent==='32');
  await page.click('#connect');await page.waitForFunction(()=>document.getElementById('status').textContent.startsWith('Connected:'),{},{timeout:60000});
- await page.locator('#kit-list .item').first().click();await page.selectOption('#kit-target','2');await page.click('#queue-kits');assert.match(await page.locator('#queue-count').textContent(),/1 changes/);
+ await page.locator('#kit-list .item').first().click();await page.locator('#tab-kits details').evaluate(e=>e.open=true);await page.selectOption('#kit-target','2');await page.click('#queue-kits');assert.match(await page.locator('#queue-count').textContent(),/1 changes/);
  await page.click('[data-tab=library]');await page.selectOption('#kit-target','39');await page.click('#queue-kits');assert.match(await page.locator('#queue-count').textContent(),/2 changes/);
  await page.click('#apply');await page.getByRole('button',{name:'Write to FM1',exact:true}).click();await page.waitForFunction(()=>document.getElementById('status').textContent.startsWith('All changes written'),{},{timeout:60000});
  assert.equal(await page.locator('#queue-count').textContent(),'0 changes queued');
- assert.match(await page.locator('#kit-rows tr[data-slot="39"] td:nth-child(2)').textContent(),/X ORIGINAL/);
- await page.click('[data-tab=user]');assert.match(await page.locator('#kit-rows tr[data-slot="2"] td:nth-child(2)').textContent(),/X ORIGINAL/);
+ assert.match(await page.locator('#kit-rows tr[data-slot="39"] td:nth-child(2) input').inputValue(),/X ORIGINAL/);
+ await page.click('[data-tab=user]');assert.match(await page.locator('#kit-rows tr[data-slot="2"] td:nth-child(2) input').inputValue(),/X ORIGINAL/);
  await page.click('[data-tab=backup]');const saved=page.waitForEvent('download');await page.click('#save-backup');await page.getByRole('button',{name:'Save',exact:true}).click();const backup=await saved;assert.match(backup.suggestedFilename(),/backup\.json$/);
  const backupPath=await backup.path();
  // Simulate an edit directly on the device, then refresh the browser's
@@ -47,5 +47,5 @@ try{
  await page.click('#apply');await page.getByRole('button',{name:'Write to FM1',exact:true}).click();await page.waitForFunction(()=>document.getElementById('status').textContent.startsWith('All changes written'),{},{timeout:60000});
  const values=await page.evaluate(()=>{const e=window.__testFM1;if(e.web_ud_project_recall(0,0))throw Error('recall restored section');return [e.web_ud_eq_test(0,-999),e.web_ud_eq_test(1,-999),e.web_ud_eq_test(3,-999),e.web_ud_fx_value(1,0)];});
  assert.deepEqual(values,[9,-6,0,23]);
- assert.deepEqual(errors,[]);console.log('PASS: browser offline collection save/open, connect progress, staged USER/LIBRARY write, complete backup download and EQ/FX restoration');
+ assert.equal(await page.locator('main').evaluate(e=>getComputedStyle(e).maxWidth),'1920px');assert.deepEqual(errors,[]);console.log('PASS: browser offline collection save/open, connect progress, staged USER/LIBRARY write, complete backup download and EQ/FX restoration');
 }catch(error){console.error(error);for(const p of browser?.contexts().flatMap(c=>c.pages())||[])console.error('Browser state:',await p.locator('body').innerText());throw error;}finally{await browser?.close();await new Promise(r=>server.close(r));}

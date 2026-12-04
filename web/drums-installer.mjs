@@ -11,16 +11,19 @@ ja:["旧 MASHINA や非互換ファームウェアからの初回インストー
 hi:["MASHINA या किसी असंगत फ़र्मवेयर पर पहली स्थापना किट, प्रोजेक्ट और सेटिंग मिटाती है। संगत DRUMS अपडेट डेटा रखते हैं। पुराने फ़र्मवेयर के औज़ारों से पहले बैकअप लें। यह हार्डवेयर परीक्षण संस्करण है।","USB से केवल एक FM1 जोड़ें। दूसरे MIDI ऐप बंद करें। स्थापना के दौरान केबल या बिजली न हटाएँ।","ज़रूरी डेटा का बैकअप लिया है और असंगत होने पर साफ़ आरंभ की अनुमति है।","MASHINA DRUMS इंस्टॉल करें","पैकेज की जाँच…","तैयार","स्थापना पूरी। स्टार्टअप और ध्वनि जाँचें।","केवल इसी पैकेज से रुकी स्थापना फिर शुरू करें।"]};
 let verified=null,busy=false,lang=new URLSearchParams(location.search).get('lang')||'en';
 if(!words[lang])lang='en';
-$('lang').value=lang;
+const labels={"en":["INSTALLER","Before installing MASHINA DRUMS","Four tracks · 16 dual-layer pads per track · six drum engines · 32 USER + 32 LIBRARY kits · eight projects A–D · two Bluetooth MIDI controllers.","Use the matching DRUMS Web Library for backups. Do not use the MASHINA installer for this firmware.","Version:","Installer report","Copy this report when asking for help.","Copy report","MASHINA DRUMS user manual","Web Library guide","Copied"],"es":["INSTALADOR","Antes de instalar MASHINA DRUMS","Cuatro pistas · 16 pads de dos capas · seis motores · 32 USER + 32 LIBRARY · ocho proyectos A–D · dos controladores Bluetooth MIDI.","Usá la Web Library de DRUMS para las copias. No uses el instalador de MASHINA.","Versión:","Informe del instalador","Copiá el informe si necesitás ayuda.","Copiar informe","Manual de MASHINA DRUMS","Guía de Web Library","Copiado"],"ja":["インストーラー","MASHINA DRUMS のインストール前に","4トラック · 各16パッド×2レイヤー · 6エンジン · 32 USER + 32 LIBRARY · 8プロジェクト A–D · Bluetooth MIDI 2台。","対応する DRUMS Web Library でバックアップしてください。旧 MASHINA インストーラーは使用しないでください。","バージョン:","インストールレポート","サポートにはこのレポートをコピーしてください。","レポートをコピー","MASHINA DRUMS マニュアル","Web Library ガイド","コピー済み"],"ru":["УСТАНОВЩИК","Перед установкой MASHINA DRUMS","4 дорожки · 16 двухслойных пэдов · 6 движков · 32 USER + 32 LIBRARY · 8 проектов A–D · два Bluetooth MIDI-контроллера.","Используйте Web Library для DRUMS. Не используйте установщик MASHINA.","Версия:","Отчёт установщика","Скопируйте отчёт при обращении за помощью.","Копировать отчёт","Руководство MASHINA DRUMS","Руководство Web Library","Скопировано"],"sr":["ИНСТАЛАТЕР","Пре инсталирања MASHINA DRUMS","Четири траке · 16 двослојних падова по траци · шест енџина · 32 USER + 32 LIBRARY · осам пројеката A–D · два Bluetooth MIDI контролера.","За копије користите одговарајући DRUMS Web Library. Не користите MASHINA инсталатер.","Верзија:","Извештај инсталатера","Копирајте извештај ако вам је потребна помоћ.","Копирај извештај","MASHINA DRUMS упутство","Web Library упутство","Копирано"],"hi":["इंस्टॉलर","MASHINA DRUMS इंस्टॉल करने से पहले","चार ट्रैक · प्रति ट्रैक 16 दो-लेयर पैड · छह इंजन · 32 USER + 32 LIBRARY · आठ प्रोजेक्ट A–D · दो Bluetooth MIDI कंट्रोलर।","बैकअप के लिए संबंधित DRUMS Web Library उपयोग करें। MASHINA इंस्टॉलर उपयोग न करें।","संस्करण:","इंस्टॉलर रिपोर्ट","सहायता के लिए रिपोर्ट कॉपी करें।","रिपोर्ट कॉपी करें","MASHINA DRUMS मार्गदर्शिका","Web Library मार्गदर्शिका","कॉपी किया गया"]};
+let manifest=null;
 const w=()=>words[lang];
-function label(){const t=w();document.documentElement.lang=lang==='sr'?'sr-Cyrl':lang;for(const [i,k] of ['warning','instructions','ackText','install'].entries())$(k).textContent=t[i];$('install').disabled=!verified||busy||!$('ack').checked;}
+function label(){const t=w();document.documentElement.lang=lang==='sr'?'sr-Cyrl':lang;for(const [i,k] of ['warning','instructions','ackText','install'].entries())$(k).textContent=t[i];for(const [i,k] of ['tool-title','before-title','features','backup-note','version-label','report-title','report-note','copy-report','manual-link','guide-link'].entries())$(k).textContent=labels[lang][i];$('resume-note').textContent=t[7];$('manual-link').href='manual/?lang='+lang;$('guide-link').href='web-library/guide.html?lang='+lang;for(const b of $('lang').querySelectorAll('button')){b.setAttribute('aria-pressed',String(b.dataset.lang===lang));b.disabled=busy;}$('install').disabled=!verified||busy||!$('ack').checked;}
 function log(s){$('log').textContent+=s+'\n';}
 function status(s){$('status').textContent=s;}
-$('lang').onchange=()=>{lang=$('lang').value;label();if(!busy)status(verified?w()[5]:w()[4]);};
+for(const b of $('lang').querySelectorAll('button'))b.onclick=()=>{if(busy)return;lang=b.dataset.lang;const url=new URL(location.href);url.searchParams.set('lang',lang);history.replaceState(null,'',url);label();status(verified?w()[5]:w()[4]);};
+$('copy-report').onclick=async()=>{const report='MASHINA DRUMS installer report\nDate: '+new Date().toISOString()+'\nPage: '+location.href+'\nBrowser: '+navigator.userAgent+'\nBuild: '+(manifest?.commit||'unknown')+'\nStatus: '+$('status').textContent+'\nLog:\n'+$('log').textContent;try{await navigator.clipboard.writeText(report);$('copy-state').textContent=labels[lang][10];}catch{$('report-box').hidden=false;$('report-box').value=report;$('report-box').select();}};
 $('ack').onchange=label;
 label();status(w()[4]);
 try{
  const meta=await (await fetch('./firmware/manifest.json',{cache:'no-store'})).json();
+ manifest=meta;$('release-stamp').textContent='v1.0 · MASHINA DRUMS · BUILD '+String(meta.commit).slice(0,7);
  if(meta.product!=='FM-1_918'||meta.file!=='mashina-drums-1.0-device-test.fwsc')throw Error('Unexpected manifest');
  const resp=await fetch('./firmware/'+meta.file,{cache:'no-store'});if(!resp.ok)throw Error('Package download failed');
  const raw=new Uint8Array(await resp.arrayBuffer());
@@ -34,7 +37,7 @@ try{
 $('install').onclick=async()=>{
  if(!verified||busy||!$('ack').checked)return;
  if(!confirm(w()[0]+'\n\n'+w()[7]))return;
- busy=true;label();$('ack').disabled=true;$('lang').disabled=true;
+ busy=true;label();$('ack').disabled=true;$('bar').removeAttribute('value');
  try{
   const access=await navigator.requestMIDIAccess({sysex:true});
   const up=new Updater(access,log,{refresh:()=>navigator.requestMIDIAccess({sysex:true})});
@@ -42,7 +45,7 @@ $('install').onclick=async()=>{
   const ota=await up.find(id=>id.model==='ota-FM-1');
   if(ota){ota.link.close();if(!(await up.resume(verified.image,step,verified.product)))throw Error('Resume stopped');}
   else await up.install(verified.image,verified.product,step);
-  status(w()[6]);log('Verified device identity: '+verified.product);
+  $('bar').value=100;status(w()[6]);log('Verified device identity: '+verified.product);
  }catch(e){status(String(e));log(String(e)+'\n'+w()[7]);}
- finally{busy=false;$('ack').disabled=false;$('lang').disabled=false;label();}
+ finally{busy=false;$('ack').disabled=false;if(!$('bar').hasAttribute('value'))$('bar').value=0;label();}
 };
