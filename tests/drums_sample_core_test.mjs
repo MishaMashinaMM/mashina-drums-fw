@@ -1,0 +1,31 @@
+// SPDX-License-Identifier: GPL-3.0-only
+import assert from 'node:assert/strict';
+import {emptySamples,stageSample,sampleBudget,prepareSamplePayload} from '../web/drums-sample-core.mjs';
+const cap=76*1024-768; // example only; production capacity must come from device
+const sample=(n,rate=22050,name='HIT')=>({name,rate,pcm:new Int8Array(n).fill(-12)});
+let s=emptySamples();
+assert.equal(s.length,16);
+assert.equal(sampleBudget(s,cap).used,0);
+s=stageSample(s,15,sample(cap,16000,'LONG'));
+assert.equal(sampleBudget(s,cap).remaining,0);
+assert.equal(prepareSamplePayload(s,cap).descriptors[15].length,cap);
+assert.equal(prepareSamplePayload(s,cap).pcm[0],244);
+s=stageSample(s,0,sample(1));
+assert.equal(sampleBudget(s,cap).over,1);
+assert.throws(()=>prepareSamplePayload(s,cap),/exceeds/);
+s=stageSample(s,15,null);
+for(let i=0;i<16;i++)s=stageSample(s,i,sample(100+i*13, i%2?32000:16000));
+let p=prepareSamplePayload(s,cap);
+assert.equal(p.budget.count,16);
+assert.equal(p.budget.used,3160);
+assert.equal(p.descriptors[1].offset,100);
+assert.equal(p.budget.entries[0].seconds,100/16000);
+s=stageSample(s,0,null);
+p=prepareSamplePayload(s,cap);
+assert.equal(p.descriptors[0].length,0);
+assert.equal(p.descriptors[1].offset,0);
+assert.equal(p.descriptors[15].length,295);
+assert.throws(()=>stageSample(s,16,sample(1)),/Invalid/);
+assert.throws(()=>stageSample(s,0,sample(1,44100)),/Invalid/);
+assert.throws(()=>sampleBudget(Array(16),cap),/Invalid/);
+console.log('PASS: 1–16 variable-length samples, exact byte budget, stable slots, overflow rejection, packed payload');

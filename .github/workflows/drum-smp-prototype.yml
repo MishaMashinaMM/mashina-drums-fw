@@ -14,3 +14,5 @@ jobs:
         run: |
           cc -O2 -Wall -Wextra -Werror -std=c11 tests/drum_smp_bank_test.c -o /tmp/drum-smp-bank
           /tmp/drum-smp-bank
+      - name: Test sixteen-slot sample staging and exact byte budget
+        run: node tests/drums_sample_core_test.mjs
