@@ -7,7 +7,7 @@ from pathlib import Path
 import build as b
 import lz4blk
 variant=sys.argv[1]
-assert variant in ("baseline","ui-only","mutate-only","legacy-flags","no-test-audio","combined","lean","packed","lean-packed")
+assert variant in ("baseline","ui-only","mutate-only","legacy-flags","no-test-audio","combined","lean","packed","lean-packed","half-packed","half-lean-packed")
 def patch(file,old,new):
     p=b.FW/"src"/file
     s=p.read_text()
@@ -18,7 +18,7 @@ if variant in ("ui-only","combined"):
     # Explicit compile-time bypass reveals inherited fallback's linked cost.
     patch("ui_input.c","        if(ud_ui_input(pressed))return;","        (void)ud_ui_input(pressed);return;")
     patch("ui_draw.c","    if(ud_ui_active){ud_ui_draw();scr_shown();return;}","    ud_ui_draw();scr_shown();return;")
-if variant in ("mutate-only","combined","lean","lean-packed"):
+if variant in ("mutate-only","combined","lean","lean-packed","half-packed","half-lean-packed"):
     patch("main.c","        mutate_poll();","        /* audit: legacy melodic mutation scheduler omitted */")
 if variant in ("legacy-flags","combined"):
     # Size-only experiment: current guard coupling must be refactored before
@@ -28,11 +28,47 @@ if variant in ("legacy-flags","combined"):
                  "FELUCCA_PROJECT_REFS_FORMAT","FELUCCA_CLEAN_INSTALL_LAYOUT",
                  "FELUCCA_PUBLIC_LAYOUT"):
         os.environ[flag]="0"
-if variant in ("no-test-audio","lean","lean-packed"):
+if variant in ("no-test-audio","lean","lean-packed","half-lean-packed"):
     patch("unified_store.c",'#include "drum_smp_test_defaults.h"',"/* audit: no embedded audition fallback */")
     patch("unified_store.c","    uint32_t sectors=sizeof ud_smp_test_defaults/SMP_SECTOR;\n    for(unsigned i=0;i<8;i++)ptr[i]=ud_smp_test_defaults+(i<sectors?i:0u)*SMP_SECTOR;\n    smp_play_bind(&ud_smp_bank,ud_smp_test_defaults,ptr);","    memset(&ud_smp_bank,0,sizeof ud_smp_bank);")
 
-if variant in ("packed","lean-packed"):
+half=variant in ("half-packed","half-lean-packed")
+if half:
+    patch("unified_library.c","#define UDL_BANKS 22u","#define UDL_BANKS 11u")
+    patch("unified_library.c","#define UDL_USER 32u","#define UDL_USER 16u")
+    patch("unified_library.c","#define UDL_LIBRARY 32u","#define UDL_LIBRARY 16u")
+    patch("unified_library.c",'==0xCC000u,"kit reservation"','==0xB6000u,"kit reservation"')
+    patch("unified_library.c","ud_ui_meta_scan>=26","ud_ui_meta_scan>=15")
+    patch("unified_library.c","bank=i<22?i:UDL_PROJECT_BANK_ID+i-22","bank=i<11?i:UDL_PROJECT_BANK_ID+i-11")
+    patch("unified_library.c","if(i<22)for(uint32_t j=0;j<3&&i*3+j<64;++j)","if(i<11)for(uint32_t j=0;j<3&&i*3+j<32;++j)")
+    patch("unified_library.c","(i-22)*UDL_PROJ_HALF","(i-11)*UDL_PROJ_HALF")
+    patch("unified_layout.c","#define UDLM_COMPAT 6u","#define UDLM_COMPAT 7u")
+    patch("unified_drums.c","ud_range(off,n,0xA0000u,0xCC000u)","ud_range(off,n,0xA0000u,0xB6000u)")
+    p=b.FW/"src"/"unified_ui.c"
+    u=p.read_text()
+    replacements={
+        "ud_ui_kit_used[64]":"ud_ui_kit_used[32]",
+        "ud_ui_kit_names[64]":"ud_ui_kit_names[32]",
+        "ref>64":"ref>32",
+        "ref<=64":"ref<=32",
+        'ref<=32?"USER ':'ref<=16?"USER ',
+        "UDSV_USER?31:ud_ui_save_mode==UDSV_PRESETS?63":"UDSV_USER?15:ud_ui_save_mode==UDSV_PRESETS?31",
+        "ud_ui_slot+d,0,31":"ud_ui_slot+d,0,15",
+        "ud_ui_browse+d,0,63":"ud_ui_browse+d,0,31",
+        "ud_ui_browse+d*(k?32:1),0,63":"ud_ui_browse+d*(k?16:1),0,31",
+        "for(uint32_t k=0;k<32;++k){\n            uint32_t x=3+(k%4)*60":"for(uint32_t k=0;k<16;++k){\n            uint32_t x=3+(k%4)*60",
+        'ud_ui_browse<32?"USER"':'ud_ui_browse<16?"USER"',
+        "if(first>54)first=54":"if(first>22)first=22",
+        'i<32?"USER":"LIBRARY"':'i<16?"USER":"LIBRARY"',
+        "ud_ui_meta_scan<26":"ud_ui_meta_scan<15",
+    }
+    for old,new in replacements.items():
+        assert old in u,old
+        u=u.replace(old,new)
+    p.write_text(u)
+    print("AUDIT_KIT_STORAGE",11*2*4096,"RECOVERED",11*2*4096,"START",hex(0xB6000),"END",hex(0xCC000))
+
+if variant in ("packed","lean-packed","half-packed","half-lean-packed"):
     import subprocess, tempfile
     p=b.FW/"src"/"unified_factory.h"
     src=p.read_text()
@@ -44,6 +80,15 @@ if variant in ("packed","lean-packed"):
         subprocess.run(["cc","-O2",str(c),"-o",str(exe)],check=True)
         raw=subprocess.check_output([str(exe)])
     assert len(raw)==32*608
+    count=16 if half else 32
+    raw=raw[:count*608]
+    if half:
+        # Keep the first sixteen original recipes for this measurement only.
+        a=src.index("static const char udf_names[32][17]")
+        z=src.index("};",a)+2
+        lines=src[a:z].splitlines()
+        assert len(lines)==34
+        src=src[:a]+"\n".join([lines[0].replace("[32]","[16]")]+lines[1:17]+["};"])+src[z:]
     blocks=[lz4blk.compress(raw[i:i+608]) for i in range(0,len(raw),608)]
     for i,x in enumerate(blocks): assert lz4blk.decompress(x)==raw[i*608:(i+1)*608]
     packed=b"".join(blocks)
@@ -85,10 +130,10 @@ static int udf_expand(uint32_t i,udf_layer_t dst[16][2]){
         c=Path(tmp)/"check.c";exe=Path(tmp)/"check"
         c.write_text("#include <stdint.h>\n#include <stdio.h>\n#define UD_CLASSIC 1\n"+
             src[:src.index("_Static_assert")]+"\n#endif\n"+
-            "int main(void){udf_layer_t r[16][2];for(unsigned i=0;i<32;i++){if(!udf_expand(i,r)||fwrite(r,1,sizeof r,stdout)!=sizeof r)return 1;}return 0;}\n")
+            "int main(void){udf_layer_t r[16][2];for(unsigned i=0;i<"+str(count)+";i++){if(!udf_expand(i,r)||fwrite(r,1,sizeof r,stdout)!=sizeof r)return 1;}return 0;}\n")
         subprocess.run(["cc","-O2",str(c),"-o",str(exe)],check=True)
         assert subprocess.check_output([str(exe)])==raw
-    print("AUDIT_FACTORY_PARITY",len(raw),"PACKED",len(packed),"INDEX",2*len(offsets),"ALL_32_EXACT")
+    print("AUDIT_FACTORY_PARITY",len(raw),"PACKED",len(packed),"INDEX",2*len(offsets),"ALL_EXACT",count)
 
 b.PRODUCT="FM-1_918"
 b.VERSION="v1.0"
