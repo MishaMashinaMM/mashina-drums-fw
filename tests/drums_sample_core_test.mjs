@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import assert from 'node:assert/strict';
-import {emptySamples,stageSample,sampleBudget,prepareSamplePayload} from '../web/drums-sample-core.mjs';
-const cap=76*1024-768; // example only; production capacity must come from device
+import {SAMPLE_RATES,emptySamples,stageSample,sampleBudget,prepareSamplePayload} from '../web/drums-sample-core.mjs';
+const cap=77312; // verified geometry; production capacity comes from device
+assert.deepEqual(SAMPLE_RATES,[8000,11025,16000,22050,32000]);
 const sample=(n,rate=22050,name='HIT')=>({name,rate,pcm:new Int8Array(n).fill(-12)});
 let s=emptySamples();
 assert.equal(s.length,16);
@@ -14,12 +15,12 @@ s=stageSample(s,0,sample(1));
 assert.equal(sampleBudget(s,cap).over,1);
 assert.throws(()=>prepareSamplePayload(s,cap),/exceeds/);
 s=stageSample(s,15,null);
-for(let i=0;i<16;i++)s=stageSample(s,i,sample(100+i*13, i%2?32000:16000));
+for(let i=0;i<16;i++)s=stageSample(s,i,sample(100+i*13, SAMPLE_RATES[i%5]));
 let p=prepareSamplePayload(s,cap);
 assert.equal(p.budget.count,16);
 assert.equal(p.budget.used,3160);
 assert.equal(p.descriptors[1].offset,100);
-assert.equal(p.budget.entries[0].seconds,100/16000);
+assert.equal(p.budget.entries[0].seconds,100/8000);
 s=stageSample(s,0,null);
 p=prepareSamplePayload(s,cap);
 assert.equal(p.descriptors[0].length,0);

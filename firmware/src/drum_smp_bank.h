@@ -78,7 +78,7 @@ static inline int smp_metadata_valid(const uint8_t *h)
         const uint8_t *d=h+SMP_DESC+i*SMP_DESC_BYTES;
         uint32_t off=smp_get32(d),len=smp_get32(d+4),rate=smp_get32(d+8);
         if(!len){for(unsigned j=0;j<SMP_DESC_BYTES;j++)if(d[j])return 0;continue;}
-        if(off!=next||len>used-next||(rate!=16000u&&rate!=22050u&&rate!=32000u))return 0;
+        if(off!=next||len>used-next||(rate!=8000u&&rate!=11025u&&rate!=16000u&&rate!=22050u&&rate!=32000u))return 0;
         int named=0,ended=0;
         for(unsigned j=12;j<28;j++){
             unsigned c=d[j];if(!c){ended=1;continue;}

@@ -27,6 +27,7 @@ try{
  await page.waitForFunction(()=>document.getElementById('status').textContent.startsWith('Ready.'));
  await page.click('[data-tab=samples]');assert.equal(await page.locator('#sample-rows tr').count(),16);
  assert.equal(await page.locator('#sample-write').isDisabled(),true);
+ assert.deepEqual(await page.locator('#sample-rate option').evaluateAll(o=>o.map(x=>Number(x.value))),[8000,11025,16000,22050,32000]);
  // Exact final PCM size: a 100 ms, 16 kHz mono PCM WAV.
  const wav=Buffer.alloc(44+3200);wav.write('RIFF',0);wav.writeUInt32LE(wav.length-8,4);wav.write('WAVEfmt ',8);wav.writeUInt32LE(16,16);wav.writeUInt16LE(1,20);wav.writeUInt16LE(1,22);wav.writeUInt32LE(16000,24);wav.writeUInt32LE(32000,28);wav.writeUInt16LE(2,32);wav.writeUInt16LE(16,34);wav.write('data',36);wav.writeUInt32LE(3200,40);
  await page.selectOption('#sample-rate','16000');await page.locator('#sample-files').setInputFiles({name:'TEST HIT.wav',mimeType:'audio/wav',buffer:wav});
@@ -38,6 +39,13 @@ try{
  await page.locator('#sample-rows tr').first().getByRole('button',{name:'Clear',exact:true}).click();assert.equal(await page.locator('#sample-count').textContent(),'0 / 16 slots');
  await page.locator('#sample-collection').setInputFiles({name:'samples.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(sj))});
  await page.waitForFunction(()=>document.getElementById('sample-count').textContent==='1 / 16 slots');
+ for(const [rate,size] of [[8000,800],[11025,1103]]){
+  await page.selectOption('#sample-rate',String(rate));
+  await page.locator('#sample-files').setInputFiles({name:'LOW RATE.wav',mimeType:'audio/wav',buffer:wav});
+  await page.waitForFunction(()=>document.getElementById('sample-count').textContent==='2 / 16 slots');
+  assert.equal((await page.locator('#sample-rows tr').nth(1).locator('td').nth(4).textContent()).replaceAll(',',''),size+' B');
+  await page.locator('#sample-rows tr').nth(1).getByRole('button',{name:'Clear',exact:true}).click();
+ }
  console.log('PASS: browser sample import, exact converted size, stable sixteen slots, export/import and blocked physical write');
  await page.click('[data-tab=user]');assert.equal(await page.locator('#tab-kits .dual-tables table').count(),2);assert.equal(await page.locator('#kit-rows tr').count(),8);assert.equal(await page.locator('#kit-rows-second tr').count(),8);await page.click('#add-factory');assert.equal(await page.locator('#kit-list .item').count(),16);
  const download=page.waitForEvent('download');await page.click('#kit-save');await page.getByRole('button',{name:'Save',exact:true}).click();const f=await download;assert.match(f.suggestedFilename(),/collection\.json$/);

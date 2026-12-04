@@ -2,7 +2,7 @@
 // DRUM-SMP staging model, not the inherited Jiant sample-bank codec.
 // Budget is supplied by the device's negotiated payload capacity.
 export const SAMPLE_SLOTS = 16;
-export const SAMPLE_RATES = Object.freeze([16000, 22050, 32000]);
+export const SAMPLE_RATES = Object.freeze([8000, 11025, 16000, 22050, 32000]);
 export const emptySamples = () => Array(SAMPLE_SLOTS).fill(null);
 function validSlot(sample) {
   if (sample === null) return;

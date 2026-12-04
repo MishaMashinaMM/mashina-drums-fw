@@ -33,12 +33,12 @@ static int source(void *ctx,uint32_t off,uint8_t *p,uint32_t n){
 }
 static void header(uint8_t *h){
     memset(h,0,SMP_HEADER);smp_put32(h+12,SMP_DATA_BYTES);
-    const uint32_t rates[]={16000,22050,32000,22050};
+    const uint32_t rates[]={8000,11025,16000,22050,32000};
     uint32_t off=0;
     for(unsigned i=0;i<SMP_SLOTS;i++){
         uint8_t *d=h+SMP_DESC+i*SMP_DESC_BYTES;
         uint32_t len=i==SMP_SLOTS-1?SMP_DATA_BYTES-off:123u+i*7u;
-        smp_put32(d,off);smp_put32(d+4,len);smp_put32(d+8,rates[i%4]);
+        smp_put32(d,off);smp_put32(d+4,len);smp_put32(d+8,rates[i%5]);
         snprintf((char *)d+12,16,"SAMPLE %u",i+1);off+=len;
     }
     assert(smp_metadata_valid(h));
