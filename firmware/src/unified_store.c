@@ -238,12 +238,16 @@ static void ud_store_save(void)
 static int ud_smp_boot_read(void *ctx,uint32_t off,void *p,uint32_t n){
     (void)ctx;int rc=st_read(off,p,n);fm1_wdt_feed();return rc;
 }
+#include "drum_smp_test_defaults.h"
+/* Temporary audition defaults: never initialize writable sample sectors. */
 static void ud_smp_boot(void){
-    memset(&ud_smp_bank,0,sizeof ud_smp_bank);
+    const uint8_t *ptr[8];
+    uint32_t sectors=sizeof ud_smp_test_defaults/SMP_SECTOR;
+    for(unsigned i=0;i<8;i++)ptr[i]=ud_smp_test_defaults+(i<sectors?i:0u)*SMP_SECTOR;
+    smp_play_bind(&ud_smp_bank,ud_smp_test_defaults,ptr);
     if(!flash_ok||!ud_layout_ready)return;
     const smp_io_t io={ud_smp_boot_read,0,0,0};
     uint8_t h[SMP_PAGE];int bank=smp_current(&io,h);if(bank<0)return;
-    const uint8_t *ptr[8];
 #if defined(FELUCCA_WEB)
     for(unsigned i=0;i<8;i++)ptr[i]=nor+smp_sectors[bank][i];
 #else

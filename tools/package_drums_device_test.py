@@ -38,7 +38,19 @@ assert.equal(p.flashSize,0x93000);assert.equal(p.appBase,0x4000);assert.equal(p.
 assert.ok(p.entries.some(e=>e.name==='ota.bin'));assert.equal(logicalImage(raw).length,raw.length-20);
 console.log('PASS: DRUMS FWSC identity, layout and OTA entry');
 """],cwd=out,check=True)
-(out/"READ-ME-FIRST.txt").write_text("""MASHINA DRUMS v1.0 — hardware test
+(out/"READ-ME-FIRST.txt").write_text("""MASHINA DRUMS v1.0 — DRUM-SMP hardware test
+
+Four temporary read-only audition samples:
+TIGHT KICK, SNAP SNARE, CLOSED HAT, METAL RIDE.
+On SEL, select DRUM-SMP using K3 and select a sample using K4.
+Use ENV, FX, ARP, SEQ and GLO normally. EDIT and LFO are unavailable.
+No writable sample sectors are initialized or changed. Samples are not yet
+replaceable; the next stage is Web Library upload. Keep a backup from the
+previous six-engine build; older firmware/validators cannot interpret
+DRUM-SMP records.
+CC0 audio: https://github.com/octalmusic/octal-samples
+Pinned revision: 22d222ce36e290ba3792c776811aa9c69dcc8776.
+
 
 Back up original MASHINA using its own Web Library before flashing.
 First DRUMS installation initializes incompatible stored data automatically.

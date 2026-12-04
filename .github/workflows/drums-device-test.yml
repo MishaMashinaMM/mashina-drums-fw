@@ -3,10 +3,11 @@ name: MASHINA DRUMS v1.0 hardware-test installer
 on:
   workflow_dispatch:
   push:
-    branches: [classic-808-909, weighted-polyphony]
+    branches: [classic-808-909, weighted-polyphony, drum-smp-experiment]
     paths:
       - '.github/workflows/drums-device-test.yml'
       - 'tools/package_drums_device_test.py'
+      - 'tools/gen_drum_smp_test.py'
       - 'tools/build.py'
       - 'tools/gen_aa_font.py'
       - 'firmware/src/**'
@@ -66,7 +67,7 @@ jobs:
           python3 tests/install_test.py
       - uses: actions/upload-artifact@v4
         with:
-          name: mashina-drums-v1.0-web-installer
+          name: ${{ github.ref_name == 'drum-smp-experiment' && 'mashina-drums-smp-test-web-installer' || 'mashina-drums-v1.0-web-installer' }}
           path: build/drums-device-installer/
           if-no-files-found: error
       - uses: actions/upload-artifact@v4

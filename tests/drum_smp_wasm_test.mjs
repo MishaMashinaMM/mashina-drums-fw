@@ -5,6 +5,19 @@ import {crc32} from '../web/emu/drums-library-protocol.mjs';
 const {instance}=await WebAssembly.instantiate(readFileSync('build/emu/felucca.wasm'),{}),e=instance.exports;
 e._initialize();e.web_nor_erase();e.web_boot();
 const nor=new Uint8Array(e.memory.buffer,e.web_nor(),e.web_nor_size());
+const baseline=nor.slice();
+assert.ok(e.web_ud_smp_length(0)>0);
+const names=['TIGHT KICK','SNAP SNARE','CLOSED HAT','METAL RIDE'];
+const readName=i=>{const p=e.web_ud_smp_name(i);return new TextDecoder().decode(new Uint8Array(e.memory.buffer,p,17)).split('\0')[0];};
+for(let k=0;k<4;k++){
+ assert.equal(readName(k),names[k]);assert.ok(e.web_ud_smp_length(k)>0);
+ e.web_ud_init();assert.equal(e.web_ud_set(0,0,2,23),0);assert.equal(e.web_ud_set(0,0,3,k),0);
+ assert.equal(e.web_ud_hit_pad(0,127),1);
+ let sum=0;for(let i=0;i<200;i++){e.web_ud_render(512);for(const x of new Float32Array(e.memory.buffer,e.web_out_l(),512))sum+=Math.abs(x);}
+ assert.ok(sum>1,'factory sample '+k+' silent');
+}
+assert.deepEqual(nor,baseline,'test defaults never write flash');
+console.log('PASS: all four CC0 defaults audible, names correct, no NOR mutation');
 const pcm=Uint8Array.from({length:10000},(_,i)=>Math.round(Math.sin(i*.14)*90)&255);
 const h=new Uint8Array(256),d=new DataView(h.buffer);
 h.set(new TextEncoder().encode('SMP1'));d.setUint32(4,1,true);d.setUint32(8,1,true);d.setUint32(12,pcm.length,true);d.setUint32(16,crc32(pcm),true);
@@ -24,8 +37,8 @@ assert.equal(new TextDecoder().decode(record.slice(0,4)),'UDK7');
 assert.equal(e.web_ud_kit_load(record.length),0);assert.equal(e.web_ud_get(0,0,2),23);
 e.web_ud_kit_save();assert.deepEqual(new Uint8Array(e.memory.buffer,e.web_ud_kit_buffer(),record.length),record);
 assert.equal(e.web_ud_set(0,0,3,1),0);assert.equal(e.web_ud_hit_pad(0,127),0);
-nor[0x97100]^=1;assert.equal(e.web_ud_smp_reload(),0);assert.equal(e.web_ud_set(0,0,3,0),0);assert.equal(e.web_ud_hit_pad(0,127),0);
-console.log('PASS: validated flash PCM, sample engine, empty/corrupt slots silent, disabled EDIT/LFO/V>S, UDK7 roundtrip');
+nor[0x97100]^=1;assert.ok(e.web_ud_smp_reload()>0);assert.equal(readName(0),names[0]);assert.equal(e.web_ud_set(0,0,3,0),0);assert.equal(e.web_ud_hit_pad(0,127),1);
+console.log('PASS: validated flash PCM, sample engine, empty slots silent, invalid bank falls back to defaults, disabled EDIT/LFO/V>S, UDK7 roundtrip');
 
 // Full-size segmented B: samples deliberately cross a discontinuity.
 nor.fill(255,0x97000,0x9f000);
