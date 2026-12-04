@@ -8,26 +8,26 @@
 #include "drum_smp_bank.h"
 #undef SMP_FREESTANDING
 typedef struct {uint32_t offset,len,rate;char name[17];} smp_slot_t;
-typedef struct {const uint8_t *sector[8];smp_slot_t slot[4];} smp_play_bank_t;
+typedef struct {const uint8_t *sector[SMP_BANK_SECTORS];smp_slot_t slot[SMP_SLOTS];} smp_play_bank_t;
 typedef struct {uint32_t pos,step,begin,len;} smp_voice_t;
 static inline void smp_play_bind(smp_play_bank_t *b,const uint8_t *header,const uint8_t *const *sectors)
 {
     memset(b,0,sizeof *b);
     if(!header||!sectors||!smp_metadata_valid(header))return;
-    for(unsigned i=0;i<8;i++){if(!sectors[i]){memset(b,0,sizeof *b);return;}b->sector[i]=sectors[i];}
-    for(unsigned i=0;i<4;i++){
+    for(unsigned i=0;i<SMP_BANK_SECTORS;i++){if(!sectors[i]){memset(b,0,sizeof *b);return;}b->sector[i]=sectors[i];}
+    for(unsigned i=0;i<SMP_SLOTS;i++){
         const uint8_t *p=header+SMP_DESC+i*SMP_DESC_BYTES;
-        b->slot[i].offset=smp_get32(p)+SMP_PAGE;b->slot[i].len=smp_get32(p+4);
+        b->slot[i].offset=smp_get32(p)+SMP_HEADER;b->slot[i].len=smp_get32(p+4);
         b->slot[i].rate=smp_get32(p+8);memcpy(b->slot[i].name,p+12,16);
     }
 }
 static inline int smp_voice_start(const smp_play_bank_t *b,smp_voice_t *v,unsigned slot,uint32_t ratio_q12,uint32_t fs)
 {
     memset(v,0,sizeof *v);
-    if(slot>=4u||!b->slot[slot].len||!fs)return 0;
+    if(slot>=SMP_SLOTS||!b->slot[slot].len||!fs)return 0;
     const smp_slot_t *s=&b->slot[slot];v->begin=s->offset;v->len=s->len;
-    uint64_t step=(uint64_t)s->rate*ratio_q12*16u/fs;
-    v->step=step>0x4000000u?0x4000000u:step?(uint32_t)step:1u;
+    uint64_t step=(uint64_t)s->rate*ratio_q12*8u/fs;
+    v->step=step>0x2000000u?0x2000000u:step?(uint32_t)step:1u;
     return 1;
 }
 static inline int32_t smp_pcm(const smp_play_bank_t *b,uint32_t off)
@@ -36,12 +36,12 @@ static inline int32_t smp_pcm(const smp_play_bank_t *b,uint32_t off)
 }
 static inline int smp_voice_render(const smp_play_bank_t *b,smp_voice_t *v,int32_t *out,unsigned n)
 {
-    uint32_t end=v->len<<16,pos=v->pos;
+    uint32_t end=v->len<<15,pos=v->pos;
     unsigned i=0;
-    /* Position is bounded to < 2^31; saturation prevents overflow at
+    /* Q17.15 position accommodates the proposed full 76 KiB bank; saturation prevents overflow at
      * extreme pitch. Linear interpolation in Q15 (no wide divide). */
     for(;i<n&&pos<end;i++){
-        uint32_t j=pos>>16,frac=(pos>>8)&255u;
+        uint32_t j=pos>>15,frac=(pos>>7)&255u;
         int32_t a=smp_pcm(b,v->begin+j);
         int32_t next=j+1u<v->len?smp_pcm(b,v->begin+j+1u):0;
         out[i]=a+(next-a)*(int32_t)frac/256;

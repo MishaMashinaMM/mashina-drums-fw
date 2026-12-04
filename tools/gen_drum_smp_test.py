@@ -37,7 +37,7 @@ def convert(raw, rate):
 out = pathlib.Path(sys.argv[1])
 cache = out.parent/"smp-test-wavs"
 cache.mkdir(parents=True,exist_ok=True)
-h=bytearray(256)
+h=bytearray(512)
 payload=bytearray()
 for i,(name,path,sha,rate) in enumerate(ITEMS):
     file=cache/(sha+".wav")
@@ -51,12 +51,12 @@ for i,(name,path,sha,rate) in enumerate(ITEMS):
     raw=file.read_bytes()
     assert hashlib.sha1(b"blob "+str(len(raw)).encode()+b"\0"+raw).hexdigest()==sha,path
     pcm=convert(raw,rate)
-    struct.pack_into("<III16sI",h,20+i*32,len(payload),len(pcm),rate,name.encode(),0)
+    struct.pack_into("<III16s",h,20+i*28,len(payload),len(pcm),rate,name.encode())
     payload.extend(pcm)
     print(f"DRUM-SMP {name}: {len(pcm)} bytes, {rate} Hz, {len(pcm)/rate:.3f} s")
-assert len(payload)<=32512,len(payload)
-struct.pack_into("<4sIIII",h,0,b"SMP1",1,0,len(payload),zlib.crc32(payload))
-struct.pack_into("<I",h,252,zlib.crc32(h[:252]))
+assert len(payload)<=32256,len(payload)
+struct.pack_into("<4sIIII",h,0,b"SMP2",2,0,len(payload),zlib.crc32(payload))
+struct.pack_into("<I",h,508,zlib.crc32(h[:508]))
 data=h+payload
 data.extend(bytes((-len(data))%4096))
 with out.open("w") as f:

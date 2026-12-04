@@ -7,7 +7,7 @@ static uint8_t nor[0x100000],baseline[0x100000],a[SMP_DATA_BYTES],b[SMP_DATA_BYT
 static int fail=-1,ops;
 static uint32_t partial;
 static int owned(uint32_t off,uint32_t n){
-    for(unsigned bank=0;bank<2;bank++)for(unsigned s=0;s<8;s++){
+    for(unsigned bank=0;bank<2;bank++)for(unsigned s=0;s<SMP_BANK_SECTORS;s++){
         uint32_t lo=smp_sectors[bank][s];
         if(off>=lo&&off<lo+SMP_SECTOR&&n<=lo+SMP_SECTOR-off)return 1;
     }return 0;
@@ -32,28 +32,28 @@ static int source(void *ctx,uint32_t off,uint8_t *p,uint32_t n){
     memcpy(p,(uint8_t *)ctx+off,n);return 0;
 }
 static void header(uint8_t *h){
-    memset(h,0,SMP_PAGE);smp_put32(h+12,SMP_DATA_BYTES);
-    const uint32_t lengths[]={123,4097,16385,SMP_DATA_BYTES-123-4097-16385};
+    memset(h,0,SMP_HEADER);smp_put32(h+12,SMP_DATA_BYTES);
     const uint32_t rates[]={16000,22050,32000,22050};
     uint32_t off=0;
-    for(unsigned i=0;i<4;i++){
+    for(unsigned i=0;i<SMP_SLOTS;i++){
         uint8_t *d=h+SMP_DESC+i*SMP_DESC_BYTES;
-        smp_put32(d,off);smp_put32(d+4,lengths[i]);smp_put32(d+8,rates[i]);
-        snprintf((char *)d+12,16,"SAMPLE %u",i+1);off+=lengths[i];
+        uint32_t len=i==SMP_SLOTS-1?SMP_DATA_BYTES-off:123u+i*7u;
+        smp_put32(d,off);smp_put32(d+4,len);smp_put32(d+8,rates[i%4]);
+        snprintf((char *)d+12,16,"SAMPLE %u",i+1);off+=len;
     }
     assert(smp_metadata_valid(h));
 }
 int main(void){
     const smp_io_t io={read_flash,erase_flash,program_flash,NULL};
-    uint8_t h[SMP_PAGE],v[SMP_PAGE],page[SMP_PAGE];
+    uint8_t h[SMP_HEADER],v[SMP_HEADER],page[SMP_PAGE];
     /* Check every byte of the proposed storage layout. */
     unsigned total=0;
-    for(unsigned bank=0;bank<2;bank++)for(unsigned s=0;s<8;s++){
+    for(unsigned bank=0;bank<2;bank++)for(unsigned s=0;s<SMP_BANK_SECTORS;s++){
         uint32_t p=smp_sectors[bank][s];assert(p%4096==0);
-        assert((p>=0x97000&&p<0xA0000)||(p>=0xDC000&&p<0xE0000)||(p>=0xE5000&&p<0xE8000));
-        for(unsigned i=0;i<bank*8+s;i++)assert(p!=smp_sectors[i/8][i%8]);
+        assert((p>=0x97000&&p<0xA0000)||(p>=0xDC000&&p<0xE0000)||(p>=0xE5000&&p<0xE8000)||(SMP_BANK_SECTORS==19u&&p>=0xB6000&&p<0xCC000));
+        for(unsigned i=0;i<bank*SMP_BANK_SECTORS+s;i++)assert(p!=smp_sectors[i/SMP_BANK_SECTORS][i%SMP_BANK_SECTORS]);
         assert(smp_address(bank,s*4096)==p);total+=4096;
-    }assert(total==65536);
+    }assert(total==2*SMP_BANK_BYTES);
     for(uint32_t i=0;i<SMP_DATA_BYTES;i++){a[i]=(uint8_t)(i*29);b[i]=(uint8_t)(i*71+11);}
     uint32_t ca=~smp_crc_add(~0u,a,sizeof a),cb=~smp_crc_add(~0u,b,sizeof b);
     memset(nor,0x55,sizeof nor);header(h);
@@ -66,7 +66,7 @@ int main(void){
     ops=0;assert(smp_commit(&io,h,source,b,cb,0)==SMP_OK);
     int nops=ops;assert(smp_current(&io,v)==1&&smp_get32(v+16)==cb);
     for(uint32_t off=0;off<SMP_DATA_BYTES;off+=SMP_PAGE){
-        assert(!smp_read(&io,1,SMP_PAGE+off,page,SMP_PAGE));
+        assert(!smp_read(&io,1,SMP_HEADER+off,page,SMP_PAGE));
         assert(!memcmp(page,b+off,SMP_PAGE));
     }
     const uint32_t cuts[]={0,1,127};
@@ -83,5 +83,5 @@ int main(void){
     memcpy(nor,baseline,sizeof nor);fail=-1;ops=0;
     assert(smp_commit(&io,h,source,b,cb,0)==SMP_OK);
     nor[smp_address(1,8192)+31]^=1;assert(smp_current(&io,v)==0);
-    puts("PASS: 64 KiB protected map, 32512-byte payload, variable slot sizes, explicit initialization, torn updates and retries");
+    printf("PASS: %u bytes physical map, %u byte payload, 16 variable slots, torn updates and retries\n",total,SMP_DATA_BYTES);
 }

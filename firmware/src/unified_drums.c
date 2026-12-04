@@ -34,8 +34,8 @@ static int ud_write_allowed(uint32_t off,uint32_t n)
 #include "drum_smp_play.h"
 static smp_play_bank_t ud_smp_bank;
 static const char *ud_smp_name(uint32_t k){
-    static const char *const empty[]={"SAMPLE 1","SAMPLE 2","SAMPLE 3","SAMPLE 4"};
-    return k<4u&&ud_smp_bank.slot[k].len?ud_smp_bank.slot[k].name:empty[k&3u];
+    static const char empty[SMP_SLOTS][10]={"SAMPLE 01","SAMPLE 02","SAMPLE 03","SAMPLE 04","SAMPLE 05","SAMPLE 06","SAMPLE 07","SAMPLE 08","SAMPLE 09","SAMPLE 10","SAMPLE 11","SAMPLE 12","SAMPLE 13","SAMPLE 14","SAMPLE 15","SAMPLE 16"};
+    return k<SMP_SLOTS&&ud_smp_bank.slot[k].len?ud_smp_bank.slot[k].name:empty[k&15u];
 }
 #endif
 static int ud_is_smp(uint32_t model){return UD_SMP&&model==UD_SMP_MODEL;}
@@ -49,7 +49,7 @@ static uint32_t ud_sound_kind(uint32_t model,uint32_t kind)
     static const uint8_t aliases[]={DV_KICK,DV_SNARE,DV_HATO,DV_TOM};
     return model==ENGI_DRUM&&kind>=DV_NLANE&&kind<DV_NLANE12?aliases[kind-DV_NLANE]:kind;
 }
-static uint32_t ud_kind_count(uint32_t model){return ud_is_smp(model)?4u:ud_is_classic(model)?16u:model==ENGI_DRUM?DV_NLANE:model==ENGI_DRUMLAB?DLAB_KIND_COUNT:12u;}
+static uint32_t ud_kind_count(uint32_t model){return ud_is_smp(model)?16u:ud_is_classic(model)?16u:model==ENGI_DRUM?DV_NLANE:model==ENGI_DRUMLAB?DLAB_KIND_COUNT:12u;}
 #define UD_PADS 16u
 #define UD_LAYERS 2u
 #define UD_TRACKS 4u
@@ -142,7 +142,7 @@ static void ud_layer_init(ud_layer_t *l,uint32_t model,uint32_t kind)
     }else if(ud_is_classic(model)){
         static const uint8_t defaults[8]={64,64,0,64,64,64,0,0};
         l->kind=(uint8_t)(kind%16u);memcpy(l->patch.classic,defaults,8);
-    }else if(ud_is_smp(model)){l->kind=(uint8_t)(kind%4u);}
+    }else if(ud_is_smp(model)){l->kind=(uint8_t)(kind%16u);}
     else l->enabled=0;
 }
 static ud_kit_t *ud_track_kit(ud_machine_t *d,uint32_t t){return t?&d->extra[t-1]:&d->kit;}
@@ -370,7 +370,7 @@ static void ud_bank_refresh(ud_machine_t *d)
 static int ud_layer_accepts(const ud_machine_t *d,const ud_layer_t *l,uint32_t velocity)
 {
 #if UD_SMP
-    if(ud_is_smp(l->model))return ud_bank_allows(d,l)&&l->enabled&&velocity>=l->vmin&&velocity<=l->vmax&&l->level&&l->kind<4u&&ud_smp_bank.slot[l->kind].len;
+    if(ud_is_smp(l->model))return ud_bank_allows(d,l)&&l->enabled&&velocity>=l->vmin&&velocity<=l->vmax&&l->level&&l->kind<16u&&ud_smp_bank.slot[l->kind].len;
 #endif
     return ud_bank_allows(d,l)&&l->enabled&&velocity>=l->vmin&&velocity<=l->vmax&&l->level&&
         ((l->model==ENGI_DRUM&&l->kind<12)||(l->model==ENGI_DRUMLAB&&l->kind<DLAB_KIND_COUNT)||
@@ -988,7 +988,7 @@ static int ud_layer_valid(const ud_layer_t *l)
         for(uint32_t i=0;i<8;++i)if(l->patch.classic[i]>127)return 0;
         for(uint32_t i=8;i<sizeof l->patch;++i)if(((const uint8_t *)&l->patch)[i])return 0;
     }else if(ud_is_smp(l->model)){
-        if(l->kind>=4u||l->vsound||l->lfo_dest||l->lfo_shape||l->lfo_rate||l->lfo_depth)return 0;
+        if(l->kind>=16u||l->vsound||l->lfo_dest||l->lfo_shape||l->lfo_rate||l->lfo_depth)return 0;
         for(uint32_t i=0;i<sizeof l->patch;i++)if(((const uint8_t *)&l->patch)[i])return 0;
     }else return 0;
     return 1;

@@ -446,7 +446,9 @@ EXPORT uint32_t web_ud_library_slots(void){return UDL_SLOTS;}
 EXPORT uint32_t web_ud_classic_enabled(void){return UD_CLASSIC;}
 #if UD_SMP
 EXPORT uint32_t web_ud_smp_reload(void){ud_panic(&ud_device);ud_panic(&web_ud);ud_smp_boot();return ud_smp_bank.slot[0].len;}
-EXPORT uint32_t web_ud_smp_length(uint32_t i){return i<4u?ud_smp_bank.slot[i].len:0;}
+EXPORT uint32_t web_ud_smp_length(uint32_t i){return i<SMP_SLOTS?ud_smp_bank.slot[i].len:0;}
+EXPORT uint32_t web_ud_smp_capacity(void){return SMP_DATA_BYTES;}
+EXPORT uint32_t web_ud_smp_slots(void){return SMP_SLOTS;}
 EXPORT const char *web_ud_smp_name(uint32_t i){return ud_smp_name(i);}
 #endif
 EXPORT uint32_t web_ud_fx_page(void){return ud_fx_page;}
