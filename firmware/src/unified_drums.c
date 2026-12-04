@@ -5,6 +5,7 @@
  * integration yet. All synthesis kernels are the existing drum models.
  */
 #if FELUCCA_UNIFIED_DRUMS
+#include "unified_geometry.h"
 static volatile uint8_t ud_preview_rx[16]; /* UI-only incoming channel activity */
 static uint8_t ud_live_muted;
 static uint8_t udl_io,ud_layout_ready; /* 1=bank commit, 2=layout initialization */
@@ -15,7 +16,7 @@ static int ud_write_allowed(uint32_t off,uint32_t n)
 {
     if(udl_io==3)return ud_layout_ready&&ud_range(off,n,0xCC000u,0xD0000u);
     if(udl_io){
-        if(ud_range(off,n,0xA0000u,0xCC000u)||ud_range(off,n,0xD8000u,0xDA000u)||ud_range(off,n,0xD0000u,0xD6000u))return 1;
+        if(ud_range(off,n,UD_KIT_BASE,UD_KIT_END)||ud_range(off,n,0xD8000u,0xDA000u)||ud_range(off,n,0xD0000u,0xD6000u))return 1;
         return udl_io==2&&(ud_range(off,n,0xCC000u,0xD0000u)||ud_range(off,n,0xD6000u,0xD8000u)||
             ud_range(off,n,0xDA000u,0xDC000u)||ud_range(off,n,0xFC000u,0xFE000u));
     }
@@ -31,7 +32,9 @@ static int ud_write_allowed(uint32_t off,uint32_t n)
 #define UD_SMP (FELUCCA_UNIFIED_DRUMS && UD_CLASSIC)
 #define UD_SMP_MODEL 23u
 #if UD_SMP
+#define SMP_COMPACT_DRUMS 1
 #include "drum_smp_play.h"
+#undef SMP_COMPACT_DRUMS
 static smp_play_bank_t ud_smp_bank;
 static const char *ud_smp_name(uint32_t k){
     static const char empty[SMP_SLOTS][10]={"SAMPLE 01","SAMPLE 02","SAMPLE 03","SAMPLE 04","SAMPLE 05","SAMPLE 06","SAMPLE 07","SAMPLE 08","SAMPLE 09","SAMPLE 10","SAMPLE 11","SAMPLE 12","SAMPLE 13","SAMPLE 14","SAMPLE 15","SAMPLE 16"};

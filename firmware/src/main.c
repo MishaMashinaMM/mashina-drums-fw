@@ -455,7 +455,9 @@ static void fm1_main(void)
         #else
         autosave_poll();                              /* (1.2) the music, stopped and idle: project.c */
         #endif
-        mutate_poll();                                /* (JIANT 0.6.43) MUTATE on the bar: project.c */
+#if !FELUCCA_UNIFIED_DRUMS
+        mutate_poll();                                /* Legacy melodic MUTATE scheduler */
+#endif
 #if !FELUCCA_UNIFIED_DRUMS
         song_poll();
 #endif

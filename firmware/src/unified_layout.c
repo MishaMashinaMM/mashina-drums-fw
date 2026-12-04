@@ -10,7 +10,7 @@
 /* Bump on ANY incompatible persistent kit, project, current-kit or settings
  * ABI change, even if the sector addresses and sizes remain unchanged.
  * Do not bump for code-only or backward-compatible changes. */
-#define UDLM_COMPAT 6u /* 32 CC macros per section and current performance */
+#define UDLM_COMPAT 7u /* 16+16 kit geometry; project/current records unchanged */
 typedef struct {uint32_t magic,version,kits,record,banks,project_base,crc;} udlm_t;
 static int udlm_valid(uint32_t copy)
 {

@@ -4,19 +4,19 @@
  * quiet main-loop operation; no physical installer is generated.
  * No legacy project/preset conversion, and no changes to panel UI.
  *
- * A0000..CBFFF: 22 A/B banks, 3 complete kit records per bank, 64 addressable
- * slots (32 USER, 32 LIBRARY), two unused records in final bank.
+ * A0000..B5FFF: 11 A/B banks, 3 complete kit records per bank, 32 addressable
+ * slots (16 USER, 16 LIBRARY), one unused record in final bank.
  * CC000..CFFFF: current performance; D0000..D1FFF: second project A/B bank.
  * D6000..D7FFF: redundant layout ownership markers.
  * D8000..D9FFF: first A/B bank of 16 project sections.
  * DA000..DBFFF: existing current-kit store; untouched.
  */
 #if FELUCCA_UNIFIED_DRUMS && FELUCCA_FLASH
-#define UDL_BASE 0xA0000u
-#define UDL_BANKS 22u
+#define UDL_BASE UD_KIT_BASE
+#define UDL_BANKS UD_KIT_BANKS
 #define UDL_PROJECT_BANK_ID 27u /* stable project-bank ID, independent of kit count */
-#define UDL_USER 32u
-#define UDL_LIBRARY 32u
+#define UDL_USER UD_KIT_USER
+#define UDL_LIBRARY UD_KIT_LIBRARY
 #define UDL_SLOTS (UDL_USER+UDL_LIBRARY)
 #define UDL_PER_BANK 3u
 #define UDL_REC 1184u
@@ -33,7 +33,7 @@
 #define UDL_MAGIC 0x314C4455u /* UDL1 */
 #define UDP_MAGIC 0x31504455u /* UDP1 */
 #define UDL_VERSION 1u
-_Static_assert(UDL_BASE+UDL_BANKS*2u*ST_SECTOR==0xCC000u,"kit reservation");
+_Static_assert(UDL_BASE+UDL_BANKS*2u*ST_SECTOR==UD_KIT_END,"kit reservation");
 _Static_assert(UDL_PROJ_BASE+2u*ST_SECTOR==0xDA000u,"project reservation");
 _Static_assert(UDL_SLOTS<=UDL_PER_BANK*UDL_BANKS,"kit count");
 _Static_assert(UDL_BANK_BYTES<=ST_PAYLOAD_MAX&&UDL_PROJ_BYTES<=ST_PAYLOAD_MAX,"bank payload size");
@@ -418,16 +418,16 @@ static void udl_ui_meta_poll(void){
      * second of operation, just as with deferred settings persistence. */
     if(mel_ble_startup_settling())return;
 #endif
-    if(ud_ui_meta_scan>=26||!ud_layout_ready||ui.menu||ud_store_req)return;
+    if(ud_ui_meta_scan>=UDL_BANKS+UDL_PROJ_BANK_COUNT||!ud_layout_ready||ui.menu||ud_store_req)return;
     if(ud_ui_page!=UDUI_SAVE){
         if(ud_ui_page!=UDUI_GLO)return;
         uint32_t assigned=0;for(uint32_t t=0;t<UD_TRACKS;++t)assigned|=ud_device.kit_ref[t];
         if(!assigned)return;
     }
-    uint32_t i=ud_ui_meta_scan++,bank=i<22?i:UDL_PROJECT_BANK_ID+i-22,seq;int copy;
+    uint32_t i=ud_ui_meta_scan++,bank=i<UDL_BANKS?i:UDL_PROJECT_BANK_ID+i-UDL_BANKS,seq;int copy;
     int rc=udl_read_bank(bank,&copy,&seq);
-    if(i<22)for(uint32_t j=0;j<3&&i*3+j<64;++j){
-        uint32_t k=i*3+j;const uint8_t *p=st_buf+j*UDL_REC;
+    if(i<UDL_BANKS)for(uint32_t j=0;j<UDL_PER_BANK&&i*UDL_PER_BANK+j<UDL_SLOTS;++j){
+        uint32_t k=i*UDL_PER_BANK+j;const uint8_t *p=st_buf+j*UDL_REC;
         ud_ui_kit_used[k]=!rc&&p[0]==1&&udl_record_valid(p);
         memset(ud_ui_kit_names[k],0,17);if(ud_ui_kit_used[k])memcpy(ud_ui_kit_names[k],p+4,16);
 #if UD_CLASSIC
@@ -436,7 +436,7 @@ static void udl_ui_meta_poll(void){
         }
 #endif
     }else for(uint32_t j=0;j<UDL_PROJ_HALF;++j){
-        uint32_t k=(i-22)*UDL_PROJ_HALF+j;const uint8_t *p=st_buf+j*UDL_PROJ_REC;
+        uint32_t k=(i-UDL_BANKS)*UDL_PROJ_HALF+j;const uint8_t *p=st_buf+j*UDL_PROJ_REC;
         ud_ui_proj_used[k]=!rc&&p[0]==1&&udl_project_valid(p);
         memset(ud_ui_proj_names[k],0,17);memset(ud_ui_proj_refs[k],0,4);
         if(ud_ui_proj_used[k]){

@@ -10,8 +10,8 @@ static uint8_t ud_store_status,ud_store_bad_track;
 static uint8_t ud_store_track,ud_store_slot,ud_store_project,ud_store_section,ud_store_allow;
 enum { UDSV_USER, UDSV_PRESETS, UDSV_SECTIONS, UDSV_PROJECTS, UDSV_TOOLS, UDSV_COUNT };
 static uint8_t ud_ui_save_mode,ud_ui_slot,ud_ui_browse,ud_ui_project,ud_ui_section,ud_ui_allow,ud_ui_confirm_op,ud_ui_save_action=4;
-static uint8_t ud_ui_kit_used[64],ud_ui_proj_used[32],ud_ui_meta_scan; /* Scan once, then only after a library mutation. */
-static char ud_ui_kit_names[64][17],ud_ui_proj_names[32][17];
+static uint8_t ud_ui_kit_used[UD_KIT_COUNT],ud_ui_proj_used[32],ud_ui_meta_scan; /* Scan once, then only after a library mutation. */
+static char ud_ui_kit_names[UD_KIT_COUNT][17],ud_ui_proj_names[32][17];
 /* Cached one-based kit references for each stored project section. */
 static uint8_t ud_ui_proj_refs[32][4];
 static uint8_t ud_ui_name_on,ud_ui_name_pos,ud_ui_name_op;
@@ -265,9 +265,9 @@ static uint8_t udg_page,udg_group;
 static void ud_kit_label(char *b,uint32_t track,uint32_t cap)
 {
     uint32_t ref=ud_device.kit_ref[track];
-    if(!ref||ref>64){str_cpy(b,"UNASSIGNED",cap);return;}
+    if(!ref||ref>UD_KIT_COUNT){str_cpy(b,"UNASSIGNED",cap);return;}
     if(ud_ui_kit_used[ref-1]){str_cpy(b,ud_ui_kit_names[ref-1],cap);return;}
-    str_cpy(b,ref<=32?"USER ":"LIB ",cap);
+    str_cpy(b,ref<=UD_KIT_USER?"USER ":"LIB ",cap);
     uint32_t n=str_len(b);
     b[n]='0';b[n+1]='0'+ref/10;b[n+2]='0'+ref%10;b[n+3]=0;
 }
@@ -709,17 +709,17 @@ static int ud_ui_input(uint32_t pressed)
             if(ud_device.kit_ref[udg_track])ud_ui_browse=ud_device.kit_ref[udg_track]-1;
             ud_ui_allow=0;ud_ui_dirty=1;
         }
-        d=ud_speed(EN_PRESET,panel_enc(EN_PRESET),ud_ui_save_mode==UDSV_USER?31:ud_ui_save_mode==UDSV_PRESETS?63:0,(6u<<16)|ud_ui_save_mode);
-        if(d){if(ud_ui_save_mode==UDSV_USER)ud_ui_slot=clamp((int32_t)ud_ui_slot+d,0,31);
-            else if(ud_ui_save_mode==UDSV_PRESETS)ud_ui_browse=clamp((int32_t)ud_ui_browse+d,0,63);
+        d=ud_speed(EN_PRESET,panel_enc(EN_PRESET),ud_ui_save_mode==UDSV_USER?UD_KIT_USER-1:ud_ui_save_mode==UDSV_PRESETS?UD_KIT_COUNT-1:0,(6u<<16)|ud_ui_save_mode);
+        if(d){if(ud_ui_save_mode==UDSV_USER)ud_ui_slot=clamp((int32_t)ud_ui_slot+d,0,UD_KIT_USER-1);
+            else if(ud_ui_save_mode==UDSV_PRESETS)ud_ui_browse=clamp((int32_t)ud_ui_browse+d,0,UD_KIT_COUNT-1);
             else if(ud_ui_save_mode==UDSV_PROJECTS)ud_ui_project=clamp((int32_t)ud_ui_project+d,0,7);
             else if(ud_ui_save_mode==UDSV_SECTIONS)ud_ui_section=clamp((int32_t)ud_ui_section+d,0,3);
             ud_ui_allow=0;ud_ui_dirty=1;}
         for(uint32_t k=0;k<4;++k){d=panel_enc(EN_K1+k);if(!d)continue;
             ud_ui_allow=0;
-            d=ud_speed(EN_K1+k,d,k==0?(ud_ui_save_mode==UDSV_USER?31:ud_ui_save_mode==UDSV_PRESETS?63:0):0,(6u<<16)|ud_ui_save_mode);
-            if(ud_ui_save_mode==UDSV_USER&&k==0)ud_ui_slot=clamp((int32_t)ud_ui_slot+d,0,31);
-            else if(ud_ui_save_mode==UDSV_PRESETS&&k<2)ud_ui_browse=clamp((int32_t)ud_ui_browse+d*(k?32:1),0,63);
+            d=ud_speed(EN_K1+k,d,k==0?(ud_ui_save_mode==UDSV_USER?UD_KIT_USER-1:ud_ui_save_mode==UDSV_PRESETS?UD_KIT_COUNT-1:0):0,(6u<<16)|ud_ui_save_mode);
+            if(ud_ui_save_mode==UDSV_USER&&k==0)ud_ui_slot=clamp((int32_t)ud_ui_slot+d,0,UD_KIT_USER-1);
+            else if(ud_ui_save_mode==UDSV_PRESETS&&k<2)ud_ui_browse=clamp((int32_t)ud_ui_browse+d*(k?UD_KIT_USER:1),0,UD_KIT_COUNT-1);
             else if(ud_ui_save_mode==UDSV_SECTIONS&&k==0)ud_ui_section=clamp((int32_t)ud_ui_section+d,0,3);
             else if((ud_ui_save_mode==UDSV_SECTIONS&&k==1)||(ud_ui_save_mode==UDSV_PRESETS&&k==3))continue;
             else if(ud_ui_save_mode==UDSV_PROJECTS&&k==0)ud_ui_project=clamp((int32_t)ud_ui_project+d,0,7);
@@ -815,7 +815,7 @@ static void ud_ui_ref_label(char *b,uint32_t track)
     uint32_t ref=ud_device.kit_ref[track];
     b[0]='T';b[1]='1'+track;b[2]=' ';b[3]=0;
     if(!ref){str_cpy(b+3,"UNASSIGNED",16);return;}
-    str_cpy(b+3,ref<=32?"USER ":"LIB ",16);
+    str_cpy(b+3,ref<=UD_KIT_USER?"USER ":"LIB ",16);
     uint32_t n=str_len(b);b[n]='0';b[n+1]='0'+ref/10;b[n+2]='0'+ref%10;b[n+3]=0;
 }
 static const char *ud_ui_value(char *b,uint32_t field,int32_t v)
@@ -861,7 +861,7 @@ static uint32_t ud_sv_preview_ref(uint32_t track){
 }
 static const char *ud_sv_preview_name(uint32_t track){
     uint32_t ref=ud_sv_preview_ref(track);
-    return ref&&ref<=64&&ud_ui_kit_used[ref-1]?ud_ui_kit_names[ref-1]:ref?"UNAVAILABLE":"--";
+    return ref&&ref<=UD_KIT_COUNT&&ud_ui_kit_used[ref-1]?ud_ui_kit_names[ref-1]:ref?"UNAVAILABLE":"--";
 }
 static void ud_ui_save_draw(int force){
     static const char *const label[]={"USER","PRESETS","SECTIONS","PROJECTS","TOOLS"};
@@ -887,7 +887,7 @@ static void ud_ui_save_draw(int force){
         ud_sv_card(2,"ERASE",ud_ui_save_action==3?"OCT+":"",ud_ui_save_action==3,full);
         ud_sv_card(3,"SAVE",ud_ui_save_action==4?"OCT+":"",ud_ui_save_action==4,full);
         cv_begin(240,137,T_BG);
-        for(uint32_t k=0;k<32;++k){
+        for(uint32_t k=0;k<UD_KIT_USER;++k){
             uint32_t x=3+(k%4)*60,y=1+(k/4)*17;int pick=k==ud_ui_slot,used=ud_ui_kit_used[k];
             uint16_t bg=pick?RGB(49,31,25):(k/4&1?RGB(24,24,24):RGB(38,38,38));
             cv_rect(x,y,57,16,bg);ud_sv_num(b,k+1);
@@ -897,9 +897,9 @@ static void ud_ui_save_draw(int force){
         }ud_cv_bands(0,68,17,&ud_save_cache[5],full);
     }else if(p==UDSV_PRESETS){
         ud_sv_num(b,ud_ui_browse+1);ud_sv_card(0,"No.",b,1,full);
-        ud_sv_card(1,"BANK",ud_ui_browse<32?"USER":"LIB",1,full);
+        ud_sv_card(1,"BANK",ud_ui_browse<UD_KIT_USER?"USER":"LIB",1,full);
         ud_sv_card(2,"LOAD",ud_ui_save_action==3?"OCT+":"",ud_ui_save_action==3,full);ud_sv_card(3,"","",0,full);
-        uint32_t first=ud_ui_browse<4?0:ud_ui_browse-4;if(first>54)first=54;
+        uint32_t first=ud_ui_browse<4?0:ud_ui_browse-4;if(first>UD_KIT_COUNT-10)first=UD_KIT_COUNT-10;
         cv_begin(240,140,T_BG);
         for(uint32_t i=first;i<first+10;++i){
             uint32_t y=(i-first)*14;int pick=i==ud_ui_browse;
@@ -907,7 +907,7 @@ static void ud_ui_save_draw(int force){
             ud_sv_num(b,i+1);cv_rect(0,y,240,14,bg);
             cv_text_on(4,y+CAP_IN(X,14),&AF_X,b,ink,bg);
             cv_clip_text(32,y+CAP_IN(X,14),&AF_X,ud_ui_kit_used[i]?ud_ui_kit_names[i]:"EMPTY",ink,bg,143);
-            cv_text_r(236,y+CAP_IN(X,14),&AF_X,i<32?"USER":"LIBRARY",pick?T_INK:T_MID,bg);
+            cv_text_r(236,y+CAP_IN(X,14),&AF_X,i<UD_KIT_USER?"USER":"LIBRARY",pick?T_INK:T_MID,bg);
         }ud_cv_bands(0,70,14,&ud_save_cache[5],full);
     }else if(p==UDSV_SECTIONS||p==UDSV_PROJECTS){
         b[0]='A'+sel;b[1]=0;
@@ -958,7 +958,7 @@ static void ud_ui_save_draw(int force){
         if(full)draw_text_line(4,188,232,&AF_X,"K1-K4 SELECT / OCT+ CONFIRM",T_MID,T_BG,1);
     }
     if(!ud_ui_name_on){
-        const char *msg=ud_ui_allow?"CONFIRM: OCT+ / OCT- CANCEL":ud_store_status?states[ud_store_status<18?ud_store_status:7]:ud_ui_meta_scan<26?"READING LIBRARY":"";
+        const char *msg=ud_ui_allow?"CONFIRM: OCT+ / OCT- CANCEL":ud_store_status?states[ud_store_status<18?ud_store_status:7]:ud_ui_meta_scan<UD_KIT_BANKS+4u?"READING LIBRARY":"";
         if(ud_store_bad_track&&!ud_ui_allow){b[0]='T';b[1]='0'+ud_store_bad_track;b[2]=':';b[3]=' ';str_cpy(b+4,ud_store_status==17?"KIT DIFFERS FROM SLOT":ud_store_status==10?"ASSIGN KIT FIRST":"KIT ERROR",sizeof b-4);msg=b;}
         if(ud_changed(&ud_save_cache[15],ud_text_sig(msg,2166136261u),full))
             draw_text_line(2,210,236,&AF_X,msg,T_VALUE,T_BG,1);

@@ -168,7 +168,7 @@ static int uds_validate(void)
 {
     for(uint32_t t=0;t<UD_TRACKS;++t){
         const uint8_t *p=ud_store_wire+t*(UD_KIT_WIRE+UDS_META);
-        if(ud_kit_decode(&ud_store_stage,p,UD_KIT_WIRE)||p[UD_KIT_WIRE+26]>64)return 0;
+        if(ud_kit_decode(&ud_store_stage,p,UD_KIT_WIRE)||p[UD_KIT_WIRE+26]>UD_KIT_COUNT)return 0;
         uint8_t meta[UDS_META];memcpy(meta,p+UD_KIT_WIRE,UDS_META);memset(meta+26,0,6);
         if(!uds_meta_valid(meta))return 0;
     }
