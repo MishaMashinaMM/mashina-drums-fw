@@ -3,7 +3,7 @@ import {KIND,SIZE,USER_COUNT,KIT_COUNT,SNAPSHOT_COUNT,label,nameOf,renamed,zero,
 import {midiPorts,openMidi} from './drums-library-midi.mjs';
 import {createValidator} from './drums-library-validator.mjs';
 import {initSamples} from './drums-library-samples.mjs';
-initSamples();
+const sampleWorkspace=initSamples();
 const $=id=>document.getElementById(id),el=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
 let validator=null,device=null,snapshot=null,base=null,restoreFile=null,restoreCurrent=false,offline=false,busy=false,tab='backup',kitSlot=0,projectSlot=0;
 let kits=[],projects=[],selected=new Set(),anchor=-1,projectSelected=-1,kitPage=0,fileResolve=null,dragIds=null;
@@ -39,7 +39,7 @@ async function task(title,fn){
 function queueCount(){if(!base||!snapshot)return 0;return snapshot.kits.filter((d,i)=>!equal(d,base.kits[i])).length+snapshot.projects.filter((d,i)=>!equal(d,base.projects[i])).length+(restoreCurrent&&!equal(snapshot.current,base.current)?1:0);}
 function setWorkspace(s,isOffline=false){base=cloneSnapshot(s);snapshot=cloneSnapshot(s);offline=isOffline;restoreCurrent=false;}
 function disconnect(message='Disconnected. Collections remain available offline.'){
- device?.close();device=null;offline=!!snapshot;status(message);render();
+ device?.close();device=null;sampleWorkspace.setCapability(null);offline=!!snapshot;status(message);render();
 }
 async function connect(){
  if(!validator||busy)return;
@@ -47,13 +47,14 @@ async function connect(){
  let ports,pair;
  try{ports=await midiPorts();pair=ports.pairs.length===1?ports.pairs[0]:await selectPort(ports.pairs);if(!pair)return;}catch(e){err(e);return;}
  await task('Connect FM1',async()=>{
-  device?.close();device=null;
+  device?.close();device=null;sampleWorkspace.setCapability(null);
   let lost=false;
-  const link=await openMidi(ports.access,pair,{onDisconnect:()=>{lost=true;device=null;offline=!!snapshot;status('FM1 disconnected. Refresh before any further writes.');if(!busy)render();}});
+  const link=await openMidi(ports.access,pair,{onDisconnect:()=>{lost=true;device=null;sampleWorkspace.setCapability(null);offline=!!snapshot;status('FM1 disconnected. Refresh before any further writes.');if(!busy)render();}});
   try{progress('Checking MASHINA DRUMS protocol…',0,SNAPSHOT_COUNT);const cap=await link.protocol.connect();if(!cap.ready)throw Error('DRUMS storage not ready. No changes made.');
+   const sampleCap=await link.protocol.sampleCapability();
    const s=await capture(link.protocol,validator.validate,progress);
    if(lost||!link.connected)throw Error('FM1 disconnected during inspection');
-   device=link;setWorkspace(s,false);status('Connected: all 32 kit positions, 32 sections and current performance verified.');
+   device=link;sampleWorkspace.setCapability(sampleCap);setWorkspace(s,false);status('Connected: all 32 kit positions, 32 sections and current performance verified.');
   }catch(e){link.close();throw e;}
  });
 }
@@ -206,8 +207,9 @@ action('apply',async()=>{
  await task('Writing DRUMS library',async()=>{
   const link=device;
   try{await applyChanges(link.protocol,base,snapshot,validator.validate,{restoreCurrent,allowReferenced:!!affected.length,progress});
+   const sampleCap=await link.protocol.sampleCapability();
    const s=await capture(link.protocol,validator.validate,progress);setWorkspace(s,false);status('All changes written and verified. '+(steps.some(s=>s.kind===KIND.CURRENT)?'Use SAVE ALL on FM1 to persist restored current performance.':''));
-  }catch(e){device?.close();device=null;offline=!!snapshot; // keep old snapshot for comparison, never authorize a retry
+  }catch(e){device?.close();device=null;sampleWorkspace.setCapability(null);offline=!!snapshot; // keep old snapshot for comparison, never authorize a retry
    status('Transfer stopped. Reconnect and inspect actual device data before retrying.');throw e;}
  });
 });

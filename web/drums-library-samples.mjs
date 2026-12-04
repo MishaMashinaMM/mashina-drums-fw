@@ -34,12 +34,14 @@ function toJSON(slots){
   return {format:'mashina-drums-samples',version:1,slots:slots.map(s=>s?{name:s.name,rate:s.rate,pcm:btoa(Array.from(s.pcm,x=>String.fromCharCode(x&255)).join(''))}:null)};
 }
 export function initSamples(){
-  if(!$('sample-rows'))return;
-  let slots=emptySamples(),target=0,working=false,preview=null;
+  if(!$('sample-rows'))return {setCapability:()=>{}};
+  let slots=emptySamples(),target=0,working=false,preview=null,capacity=PLANNING_CAPACITY,deviceCap=null;
   const status=s=>$('sample-status').textContent=s;
   function render(){
-    const b=sampleBudget(slots,PLANNING_CAPACITY);
+    const b=sampleBudget(slots,capacity);
     $('sample-count').textContent=b.count+' / '+SAMPLE_SLOTS+' slots';
+    $('sample-meter').max=capacity;
+    $('sample-capacity-note').textContent=deviceCap?'Connected FM1 reports '+bytes(capacity)+' usable audio bytes. Sample upload is not yet enabled.':'Offline planning limit only; connect to verify actual sample capacity.';
     $('sample-meter').value=Math.min(b.used,b.capacity);
     $('sample-used').textContent=kib(b.used)+' / '+kib(b.capacity)+' ('+bytes(b.used)+')';
     $('sample-free').textContent=b.fits?kib(b.remaining)+' free':kib(b.over)+' over budget';
@@ -71,7 +73,7 @@ export function initSamples(){
     const free=slots.flatMap((s,i)=>s===null?[i]:[]);if(files.length>free.length)throw Error('Only '+free.length+' empty sample slots remain. No files added.');
     let next=slots.slice();const rate=+$('sample-rate').value;
     for(let i=0;i<files.length;i++)next=stageSample(next,free[i],await decode(files[i],rate));
-    slots=next;const b=sampleBudget(slots,PLANNING_CAPACITY);status(b.fits?'Imported '+files.length+' sample(s).':'Imported for offline editing; '+bytes(b.over)+' over planning capacity. No samples truncated.');
+    slots=next;const b=sampleBudget(slots,capacity);status(b.fits?'Imported '+files.length+' sample(s).':'Imported for offline editing; '+bytes(b.over)+' over capacity. No samples truncated.');
   });};
   $('sample-replace-file').onchange=e=>{const file=e.target.files[0];e.target.value='';if(!file)return;const i=target;task(async()=>{
     slots=stageSample(slots,i,await decode(file,+$('sample-rate').value));status('Staged sample '+(i+1)+'.');
@@ -81,4 +83,5 @@ export function initSamples(){
   $('sample-save').onclick=()=>{try{const j=toJSON(slots);const url=URL.createObjectURL(new Blob([JSON.stringify(j)],{type:'application/json'}));const a=el('a');a.href=url;a.download='mashina-drums-samples.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);status('Sample collection saved.');}catch(e){status(e.message);}};
   $('sample-clear').onclick=()=>{if(slots.some(Boolean)&&!confirm('Clear all staged samples?'))return;slots=emptySamples();render();status('Sample staging cleared.');};
   render();
+  return {setCapability(cap){deviceCap=cap;capacity=cap?.capacity??PLANNING_CAPACITY;render();}};
 }

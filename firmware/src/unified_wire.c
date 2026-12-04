@@ -9,7 +9,7 @@
 #define UDW_CHUNK 112u /* 128 encoded bytes; under existing USB ring */
 #define UDW_REPLY 144u
 #define UDW_TTL 15000u
-enum { UDW_CAP,UDW_READ,UDW_GET,UDW_PREPARE,UDW_PUT,UDW_COMMIT,UDW_ABORT };
+enum { UDW_CAP,UDW_READ,UDW_GET,UDW_PREPARE,UDW_PUT,UDW_COMMIT,UDW_ABORT,UDW_SMP_CAP };
 enum { UDW_CURRENT,UDW_KIT,UDW_PROJECT };
 enum { UDW_STALE=7,UDW_SESSION=8,UDW_CRC=9 };
 static uint8_t udw_data[UDS_BYTES] __attribute__((section(".pool"),aligned(4)));
@@ -87,6 +87,12 @@ static uint32_t udw_reply(const uint8_t *a,uint32_t n,uint8_t *out,uint32_t now,
         udw_p14(out+11,UDL_REC);udw_p14(out+13,UDS_BYTES);udw_p14(out+15,UDL_PROJ_REC);
         return 17;
     }
+#if UD_SMP
+    if(op==UDW_SMP_CAP&&n==1){
+        out[1]=UDL_OK;out[2]=2;out[3]=SMP_SLOTS;out[4]=0; /* write capability remains disabled */
+        udw_p32(out+5,SMP_DATA_BYTES);return 10;
+    }
+#endif
     if(op==UDW_READ){
         udw_close();
         if(n!=3||!udw_size(a[1],a[2]))return 2;
