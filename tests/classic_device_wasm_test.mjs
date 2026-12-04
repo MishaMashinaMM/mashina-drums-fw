@@ -103,7 +103,9 @@ const pt=e.web_ud_glo_state(1,0,0),pp=e.web_ud_ui_state(3),pl=e.web_ud_ui_state(
 const note0=e.web_ud_track_get(pt,pp,pl,0);
 e.web_enc(3,1);run(20);assert.equal(e.web_ud_track_get(pt,pp,pl,0),Math.min(127,note0+1));
 e.web_enc(3,-1);run(20);
-e.web_enc(5,100);run(20);assert.equal(e.web_ud_track_get(pt,pp,pl,2),22);
+e.web_enc(5,100);run(20);assert.equal(e.web_ud_track_get(pt,pp,pl,2),23);
+e.web_enc(6,100);run(20);assert.equal(e.web_ud_track_get(pt,pp,pl,3),3);
+e.web_enc(5,-1);run(20);assert.equal(e.web_ud_track_get(pt,pp,pl,2),22);
 e.web_enc(6,15);run(20);assert.equal(e.web_ud_track_get(pt,pp,pl,3),15);
 console.log('PASS: HOME menu press/hold, About navigation, SEL four original grid controls');
 

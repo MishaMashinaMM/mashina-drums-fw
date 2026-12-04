@@ -26,3 +26,23 @@ e.web_ud_kit_save();assert.deepEqual(new Uint8Array(e.memory.buffer,e.web_ud_kit
 assert.equal(e.web_ud_set(0,0,3,1),0);assert.equal(e.web_ud_hit_pad(0,127),0);
 nor[0x97100]^=1;assert.equal(e.web_ud_smp_reload(),0);assert.equal(e.web_ud_set(0,0,3,0),0);assert.equal(e.web_ud_hit_pad(0,127),0);
 console.log('PASS: validated flash PCM, sample engine, empty/corrupt slots silent, disabled EDIT/LFO/V>S, UDK7 roundtrip');
+
+// Full-size segmented B: samples deliberately cross a discontinuity.
+nor.fill(255,0x97000,0x9f000);
+const raw=Uint8Array.from({length:32512},(_,i)=>(Math.round(Math.sin(i*.04)*100)&255));
+d.setUint32(8,2,true);d.setUint32(12,raw.length,true);d.setUint32(16,crc32(raw),true);d.setUint32(24,raw.length,true);d.setUint32(252,crc32(h.subarray(0,252)),true);
+const sectors=[0xdc000,0xdd000,0xde000,0xdf000,0xe5000,0xe6000,0xe7000,0x9f000];
+const bank=new Uint8Array(32768);bank.set(h);bank.set(raw,256);for(let i=0;i<8;i++)nor.set(bank.subarray(i*4096,(i+1)*4096),sectors[i]);
+assert.equal(e.web_ud_smp_reload(),raw.length);
+function play(pitch){
+ e.web_ud_init();assert.equal(e.web_ud_set(0,0,2,23),0);e.web_ud_set(0,0,6,pitch);e.web_ud_hit_pad(0,127);
+ let sum=0,last=0;
+ for(let i=0;i<1500;i++){
+  e.web_ud_render(128);const pcm=new Float32Array(e.memory.buffer,e.web_out_l(),128);
+  for(let j=0;j<128;j++)if(Math.abs(pcm[j])>.0001){sum+=Math.abs(pcm[j]);last=i*128+j;}
+ }
+ assert.ok(sum>10);return last;
+}
+const normal=play(0),higher=play(12),lower=play(-12);
+assert.ok(Math.abs(normal/2-higher)<128);assert.ok(Math.abs(normal*2-lower)<256);
+console.log('PASS: full sample bank across noncontiguous flash sectors and octave transposition duration');

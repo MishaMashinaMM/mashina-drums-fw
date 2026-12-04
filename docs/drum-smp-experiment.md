@@ -31,3 +31,7 @@ Use header-last commits and CRC for the entire packed bank; update inactive bank
 ## Status
 
 Isolated reusable map/header/streamed storage prototype and NOR interruption tests. No actual flash writes, model ID additions, UI changes, audio changes or installer yet. Physical acceptance, RAM/code measurements and sample playback quality are not established.
+
+## Playback implementation
+
+The read-only engine is integrated as model 23 / UDK7 engine index 6. Four shared slots are exposed in SEL, existing ENV controls and FX/bank/humanize/alternate are reused. Unsupported timbre and LFO controls are rejected. A separate REC field-bit discriminator preserves existing global FX/GLO macros. Slot data is read directly from validated sector pointers; the 16-byte cursor fits inside the existing voice-state union. No actual sample write gate is enabled yet. Native first playback build: 538472 bytes application (45864 bytes free), 96556 bytes main RAM (1748 free); pool unchanged. The next step is the sample streaming write protocol and the Web Library interface.
