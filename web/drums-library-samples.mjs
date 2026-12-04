@@ -1,0 +1,84 @@
+// SPDX-License-Identifier: GPL-3.0-only
+import {SAMPLE_SLOTS,SAMPLE_RATES,emptySamples,stageSample,sampleBudget,prepareSamplePayload} from './drums-sample-core.mjs';
+const el=(tag,txt)=>{const n=document.createElement(tag);if(txt!==undefined)n.textContent=txt;return n;};
+const $=id=>document.getElementById(id);
+const bytes=n=>n.toLocaleString('en-US')+' B';
+const kib=n=>(n/1024).toFixed(2)+' KiB';
+const PLANNING_CAPACITY=77312; // Not a device-reported capacity; never used to authorize writes.
+let audio=null;
+async function decode(file,rate){
+  audio??=new AudioContext();
+  const original=await audio.decodeAudioData(await file.arrayBuffer());
+  const length=Math.max(1,Math.round(original.duration*rate));
+  const offline=new OfflineAudioContext(1,length,rate);
+  const src=offline.createBufferSource();
+  src.buffer=original;src.connect(offline.destination);src.start();
+  const mono=(await offline.startRendering()).getChannelData(0);
+  const pcm=new Int8Array(length);
+  for(let i=0;i<length;i++)pcm[i]=Math.max(-128,Math.min(127,Math.round(mono[i]*128)));
+  const name=file.name.replace(/\.[^.]+$/,'').replace(/[^ -~]/g,'_').trim().slice(0,16)||'SAMPLE';
+  return {name,rate,pcm};
+}
+function fromJSON(j){
+  if(j?.format!=='mashina-drums-samples'||j.version!==1||!Array.isArray(j.slots)||j.slots.length!==SAMPLE_SLOTS)throw Error('Invalid sample collection');
+  let result=emptySamples();
+  for(let i=0;i<SAMPLE_SLOTS;i++){
+    const s=j.slots[i];if(s===null)continue;
+    if(!s||typeof s.pcm!=='string')throw Error('Invalid sample data');
+    const raw=atob(s.pcm),pcm=Int8Array.from(raw,c=>c.charCodeAt(0));
+    result=stageSample(result,i,{name:s.name,rate:s.rate,pcm});
+  }
+  return result;
+}
+function toJSON(slots){
+  return {format:'mashina-drums-samples',version:1,slots:slots.map(s=>s?{name:s.name,rate:s.rate,pcm:btoa(Array.from(s.pcm,x=>String.fromCharCode(x&255)).join(''))}:null)};
+}
+export function initSamples(){
+  if(!$('sample-rows'))return;
+  let slots=emptySamples(),target=0,working=false,preview=null;
+  const status=s=>$('sample-status').textContent=s;
+  function render(){
+    const b=sampleBudget(slots,PLANNING_CAPACITY);
+    $('sample-count').textContent=b.count+' / '+SAMPLE_SLOTS+' slots';
+    $('sample-meter').value=Math.min(b.used,b.capacity);
+    $('sample-used').textContent=kib(b.used)+' / '+kib(b.capacity)+' ('+bytes(b.used)+')';
+    $('sample-free').textContent=b.fits?kib(b.remaining)+' free':kib(b.over)+' over budget';
+    $('sample-meter').parentElement.classList.toggle('over',!b.fits);
+    const rows=$('sample-rows');rows.replaceChildren();
+    for(const entry of b.entries){
+      const i=entry.slot-1,s=slots[i],tr=el('tr'),name=el('input'),td=el('td');
+      name.value=s?.name??'';name.placeholder='EMPTY';name.maxLength=16;name.disabled=!s||working;
+      name.setAttribute('aria-label','Sample '+entry.slot+' name');
+      name.onchange=()=>{try{slots=stageSample(slots,i,{...s,name:name.value.trim()});render();}catch(e){status(e.message);name.value=s.name;}};
+      td.append(name);tr.append(el('td',String(entry.slot).padStart(2,'0')),td,
+        el('td',s?(s.rate/1000)+' kHz':'—'),el('td',s?entry.seconds.toFixed(3)+' s':'—'),el('td',bytes(entry.bytes)));
+      const actions=el('td'),row=el('div');row.className='row';
+      function button(label,run,disabled=false){const b=el('button',label);b.disabled=disabled||working;b.onclick=run;row.append(b);}
+      button(s?'Replace':'Import',()=>{target=i;$('sample-replace-file').click();});
+      button('Play',async()=>{try{audio??=new AudioContext();await audio.resume();if(preview){try{preview.stop();}catch{}}
+        const buffer=audio.createBuffer(1,s.pcm.length,s.rate);buffer.copyToChannel(Float32Array.from(s.pcm,x=>x/128),0);
+        preview=audio.createBufferSource();preview.buffer=buffer;preview.connect(audio.destination);preview.start();
+      }catch(e){status(e.message);}},!s);
+      button('Clear',()=>{slots=stageSample(slots,i,null);render();},!s);
+      actions.append(row);tr.append(actions);rows.append(tr);
+    }
+    for(const id of ['sample-add','sample-open','sample-save','sample-clear','sample-rate'])$(id).disabled=working;
+    $('sample-write').disabled=true;
+  }
+  async function task(fn){if(working)return;working=true;render();try{await fn();}catch(e){status(e.message);}finally{working=false;render();}}
+  $('sample-add').onclick=()=>$('sample-files').click();
+  $('sample-files').onchange=e=>{const files=Array.from(e.target.files);e.target.value='';if(!files.length)return;task(async()=>{
+    const free=slots.flatMap((s,i)=>s===null?[i]:[]);if(files.length>free.length)throw Error('Only '+free.length+' empty sample slots remain. No files added.');
+    let next=slots.slice();const rate=+$('sample-rate').value;
+    for(let i=0;i<files.length;i++)next=stageSample(next,free[i],await decode(files[i],rate));
+    slots=next;const b=sampleBudget(slots,PLANNING_CAPACITY);status(b.fits?'Imported '+files.length+' sample(s).':'Imported for offline editing; '+bytes(b.over)+' over planning capacity. No samples truncated.');
+  });};
+  $('sample-replace-file').onchange=e=>{const file=e.target.files[0];e.target.value='';if(!file)return;const i=target;task(async()=>{
+    slots=stageSample(slots,i,await decode(file,+$('sample-rate').value));status('Staged sample '+(i+1)+'.');
+  });};
+  $('sample-open').onclick=()=>$('sample-collection').click();
+  $('sample-collection').onchange=e=>{const file=e.target.files[0];e.target.value='';if(!file)return;task(async()=>{const next=fromJSON(JSON.parse(await file.text()));if(slots.some(Boolean)&&!confirm('Replace the offline sample collection?'))return;slots=next;status('Collection loaded. No device changes.');});};
+  $('sample-save').onclick=()=>{try{const j=toJSON(slots);const url=URL.createObjectURL(new Blob([JSON.stringify(j)],{type:'application/json'}));const a=el('a');a.href=url;a.download='mashina-drums-samples.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);status('Sample collection saved.');}catch(e){status(e.message);}};
+  $('sample-clear').onclick=()=>{if(slots.some(Boolean)&&!confirm('Clear all staged samples?'))return;slots=emptySamples();render();status('Sample staging cleared.');};
+  render();
+}

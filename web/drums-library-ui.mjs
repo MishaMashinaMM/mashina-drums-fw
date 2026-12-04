@@ -2,6 +2,8 @@
 import {KIND,SIZE,label,nameOf,renamed,zero,equal,kitItem,projectItem,collectionJSON,projectsJSON,importCollection,backupJSON,importBackup,cloneSnapshot,references,matchingSlots,remapProject,planChanges,applyChanges,capture,factoryExport} from './drums-library-core.mjs';
 import {midiPorts,openMidi} from './drums-library-midi.mjs';
 import {createValidator} from './drums-library-validator.mjs';
+import {initSamples} from './drums-library-samples.mjs';
+initSamples();
 const $=id=>document.getElementById(id),el=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
 let validator=null,device=null,snapshot=null,base=null,restoreFile=null,restoreCurrent=false,offline=false,busy=false,tab='backup',kitSlot=0,projectSlot=0;
 let kits=[],projects=[],selected=new Set(),anchor=-1,projectSelected=-1,kitPage=0,fileResolve=null,dragIds=null;
@@ -160,7 +162,7 @@ function buttons(){
 function render(){
  $('connection').textContent=device?.connected&&!offline?'Connected · '+device.name:offline?'Offline workspace':'Offline';
  for(const b of document.querySelectorAll('[data-tab]'))b.setAttribute('aria-selected',String(b.dataset.tab===tab));
- show('tab-backup',tab==='backup');show('tab-kits',tab==='user'||tab==='library');show('tab-projects',tab==='projects');
+ show('tab-backup',tab==='backup');show('tab-kits',tab==='user'||tab==='library');show('tab-projects',tab==='projects');show('tab-samples',tab==='samples');
  $(tab==='backup'?'backup-queue':tab==='projects'?'project-queue-host':'kit-queue-host').append($('queue-panel'));$('queue-title').textContent=tab==='backup'?'Write queue':tab.toUpperCase()+' write queue';$('write-state').textContent=device?.connected&&!offline?'Verified device data':offline?'Offline workspace':'No verified device data';$('write-state').dataset.ready=String(!!device?.connected&&!offline);
  if(tab==='user'||tab==='library'){renderSlots();renderCollection();}if(tab==='projects')renderProjects();
  $('summary').textContent=base?base.kits.slice(0,32).filter(d=>d[0]).length+' USER kits · '+base.kits.slice(32).filter(d=>d[0]).length+' LIBRARY kits · '+base.projects.filter(d=>d[0]).length+' project sections': 'No device or offline snapshot.';

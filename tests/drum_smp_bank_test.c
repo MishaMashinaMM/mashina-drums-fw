@@ -75,7 +75,7 @@ int main(void){
         assert(smp_commit(&io,h,source,b,cb,0)!=SMP_OK);
         int chosen=smp_current(&io,v);
         assert(chosen==0||chosen==1);assert(smp_get32(v+16)==(chosen==0?ca:cb));
-        for(uint32_t i=0;i<sizeof nor;i++)if(!owned(i,1))assert(nor[i]==baseline[i]);
+        for(uint32_t i=0;i<sizeof nor;i+=SMP_SECTOR)if(!owned(i,SMP_SECTOR))assert(!memcmp(nor+i,baseline+i,SMP_SECTOR));
         fail=-1;ops=0;assert(smp_commit(&io,h,source,b,cb,0)==SMP_OK);
         assert(smp_current(&io,v)>=0&&smp_get32(v+16)==cb);
     }

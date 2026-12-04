@@ -201,3 +201,5 @@ dialog[data-state=error]{border-color:#df694d}dialog[data-state=error] h2{color:
 .collection-item{cursor:pointer}
 @media(min-width:1180px) and (min-height:660px){#tab-kits .side,#tab-projects .side{overflow:auto}}
 @media(max-width:850px){#tab-kits .side,#tab-projects .side{grid-template-rows:auto auto}}
+
+.sample-budget{display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin:12px 0}.sample-budget progress{flex:1;min-width:160px;accent-color:var(--orange)}.sample-budget strong{font-variant-numeric:tabular-nums}.sample-budget.over{color:#ff906d}.sample-tools{margin:8px 0}.sample-tools label{display:flex;align-items:center;gap:6px}.sample-table{width:100%;border-collapse:collapse}.sample-table td,.sample-table th{padding:5px 8px;border-bottom:1px solid var(--line);text-align:left}.sample-table input{width:100%;min-width:95px;background:#272727;color:#eee;border:1px solid #555;border-radius:4px;padding:5px}.sample-table td:nth-child(4),.sample-table td:nth-child(5){font-variant-numeric:tabular-nums}.sample-table .row{flex-wrap:nowrap}.sample-table th:last-child{min-width:180px}

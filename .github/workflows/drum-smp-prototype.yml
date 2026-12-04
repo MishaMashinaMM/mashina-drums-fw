@@ -16,5 +16,7 @@ jobs:
           /tmp/drum-smp-bank
           cc -O2 -Wall -Wextra -Werror -std=c11 -DSMP_EXPANDED_HOST_TEST tests/drum_smp_bank_test.c -o /tmp/drum-smp-expanded
           /tmp/drum-smp-expanded
+          cc -O2 -Wall -Wextra -Werror -std=c11 tests/drum_smp_long_play_test.c -o /tmp/drum-smp-long
+          /tmp/drum-smp-long
       - name: Test sixteen-slot sample staging and exact byte budget
         run: node tests/drums_sample_core_test.mjs
