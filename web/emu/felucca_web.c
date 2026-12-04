@@ -490,7 +490,11 @@ EXPORT uint8_t *web_ud_wire_in(void){return web_udw_in;}
 EXPORT uint8_t *web_ud_wire_out(void){return web_udw_out;}
 EXPORT uint32_t web_ud_wire_call(uint32_t n,uint32_t now,uint32_t link){
     if(n>sizeof web_udw_in)return 0;
-    return udw_reply(web_udw_in,n,web_udw_out,now,link);
+    uint32_t reply=udw_reply(web_udw_in,n,web_udw_out,now,link);
+#if UD_SMP
+    if(ud_smp_flash_busy&&panic_all_req){ud_panic(&web_ud);web_ud_pos=CTL;fm1_alnk0_irq();}
+#endif
+    return reply;
 }
 EXPORT void web_ud_flash_fail_after(int32_t n){web_fail_flash_after=n;web_torn_bytes=0;}
 EXPORT void web_ud_flash_torn(int32_t n,uint32_t bytes){web_fail_flash_after=n;web_torn_bytes=bytes;}

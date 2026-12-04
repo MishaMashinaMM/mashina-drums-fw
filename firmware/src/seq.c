@@ -2493,12 +2493,12 @@ static void events_block(uint32_t n)
             ud_release_source(&ud_device,source,16);continue;
         }
         if(status>=0x80u&&status<0xf0u)ud_preview_rx[ch]++;
-        if(st==0x90u){if(d2&&!ud_save_quiet)ud_hit_from(&ud_device,d1,d2,source,ch);continue;}
+        if(st==0x90u){if(d2&&!ud_save_quiet&&!ud_smp_flash_busy)ud_hit_from(&ud_device,d1,d2,source,ch);continue;}
         if(st==0x80u)continue;
         if(st==0xB0u&&(d1==120u||d1==123u)){
             ud_release_source(&ud_device,source,ch);continue;
         }
-        if(st==0xB0u){if(!ud_save_quiet)ud_cm_receive(ch,d1,d2);continue;}
+        if(st==0xB0u){if(!ud_save_quiet&&!ud_smp_flash_busy)ud_cm_receive(ch,d1,d2);continue;}
         /* Do not route unified MIDI into legacy melodic tracks. */
         if(status<0xF8u)continue;
 #endif

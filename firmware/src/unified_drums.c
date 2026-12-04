@@ -39,19 +39,18 @@ static int ud_write_allowed(uint32_t off,uint32_t n)
 #include "drum_smp_play.h"
 #undef SMP_COMPACT_DRUMS
 static smp_play_bank_t ud_smp_bank;
-static int8_t ud_smp_boot_bank=-1;
-static uint8_t ud_smp_restart,ud_smp_write_target=255u;
+static uint8_t ud_smp_write_target=255u;
 static const char *ud_smp_name(uint32_t k){
     static const char empty[SMP_SLOTS][10]={"SAMPLE 01","SAMPLE 02","SAMPLE 03","SAMPLE 04","SAMPLE 05","SAMPLE 06","SAMPLE 07","SAMPLE 08","SAMPLE 09","SAMPLE 10","SAMPLE 11","SAMPLE 12","SAMPLE 13","SAMPLE 14","SAMPLE 15","SAMPLE 16"};
     return k<SMP_SLOTS&&ud_smp_bank.slot[k].len?ud_smp_bank.slot[k].name:empty[k&15u];
 }
 #endif
-/* Storage permission is limited to a single inactive sample generation,
+/* Storage permission is limited to a single sample bank,
  * and only while the sample transaction performs an individual operation. */
 static int ud_smp_write_allowed(uint32_t off,uint32_t n)
 {
 #if UD_SMP
-    if(ud_smp_flash_busy&&ud_smp_write_target<2u&&ud_smp_write_target!=ud_smp_boot_bank)
+    if(ud_smp_flash_busy&&ud_smp_write_target==0u)
         for(unsigned s=0;s<SMP_BANK_SECTORS;++s){
             uint32_t lo=smp_sectors[ud_smp_write_target][s];
             if(ud_range(off,n,lo,lo+SMP_SECTOR))return 1;

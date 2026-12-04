@@ -10,6 +10,7 @@ static uint8_t ud_store_track,ud_store_slot,ud_store_project,ud_store_section,ud
 static int udl_panel_op(uint32_t op);
 static void udl_ui_meta_poll(void);
 static int udw_auto_busy(void);
+static void udw_expire(uint32_t now);
 #endif
 enum { UDS_IDLE,UDS_WAIT,UDS_SAVED,UDS_LOADED,UDS_EMPTY,UDS_ERROR,UDS_FOREIGN };
 static uint8_t ud_store_bad_track;
@@ -237,24 +238,28 @@ static void ud_store_save(void)
 static int ud_smp_boot_read(void *ctx,uint32_t off,void *p,uint32_t n){
     int rc=st_read(off,p,n);if(rc&&ctx)*(int *)ctx=1;fm1_wdt_feed();return rc;
 }
-/* Valid empty SMP2 header; no embedded audio, no first-boot sample erase. */
-static const uint8_t ud_smp_empty_header[SMP_HEADER]={[0]=83,[1]=77,[2]=80,[3]=50,[4]=2,[508]=196,[509]=45,[510]=169,[511]=31};
-static void ud_smp_boot(void){
-    ud_smp_boot_bank=-1;ud_smp_restart=0;
+/* Valid empty SMP3 header; no embedded audio, no first-boot sample erase. */
+static const uint8_t ud_smp_empty_header[SMP_HEADER]={[0]=83,[1]=77,[2]=80,[3]=51,[4]=3,[508]=245,[509]=132,[510]=147,[511]=112};
+/* Call only at boot or with sample panic held. No active sample voices.
+ * Refresh raw XIP mapping/cache before publishing pointers under IRQ/core park. */
+static void ud_smp_bind(const uint8_t *h){
     const uint8_t *ptr[SMP_BANK_SECTORS];
+#if !defined(FELUCCA_WEB)
+    fl_plain_window_init();
+#endif
+    for(unsigned i=0;i<SMP_BANK_SECTORS;i++)
+#if defined(FELUCCA_WEB)
+        ptr[i]=nor+smp_sectors[0][i];
+#else
+        ptr[i]=(const uint8_t *)FL_XIP(smp_sectors[0][i]);
+#endif
+    uint32_t f=irq_save();smp_play_bind(&ud_smp_bank,h,ptr);irq_restore(f);
+}
+static void ud_smp_boot(void){
     memset(&ud_smp_bank,0,sizeof ud_smp_bank);
     if(!flash_ok||!ud_layout_ready)return;
     const smp_io_t io={ud_smp_boot_read,0,0,0};
-    uint8_t h[SMP_HEADER];int bank=smp_current(&io,h);if(bank<0)return;
-    ud_smp_boot_bank=(int8_t)bank;
-#if defined(FELUCCA_WEB)
-    for(unsigned i=0;i<SMP_BANK_SECTORS;i++)ptr[i]=nor+smp_sectors[bank][i];
-#else
-    /* The compact encrypted app/config ends before the writable tail. */
-    fl_plain_window_init();
-    for(unsigned i=0;i<SMP_BANK_SECTORS;i++)ptr[i]=(const uint8_t *)FL_XIP(smp_sectors[bank][i]);
-#endif
-    smp_play_bind(&ud_smp_bank,h,ptr);
+    uint8_t h[SMP_HEADER];if(smp_current(&io,h)>=0)ud_smp_bind(h);
 }
 #endif
 static void ud_store_boot(void)
@@ -298,6 +303,8 @@ static void ud_auto_poll(void)
 }
 static void ud_store_poll(void)
 {
+    udw_expire(fm1_ms);
+    if(ud_smp_flash_busy)return; /* no panel store during sample transaction */
     /* Keep the hardware/queue safety gates after the audio panic. */
     if(panic_all_req||fm1_in.buttons||fm1_in.notes||ud_awake(&ud_device)||mi_r!=mi_w){ud_auto_hold();return;}
     if(!ud_store_req){udl_ui_meta_poll();ud_auto_poll();return;}

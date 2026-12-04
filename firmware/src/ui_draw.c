@@ -2519,7 +2519,11 @@ static void ui_draw(void)
     }
     if (!scr_frame())                                   /* MENU > SCREEN OFF: dark (or waking), nothing drawn */
         return;
-    if (panic_mode_screen) {
+    if (panic_mode_screen
+#if FELUCCA_UNIFIED_DRUMS
+        ||ud_smp_flash_busy
+#endif
+        ) {
         /* Draw once, then leave the exact pixels in place until GLO is released. */
         if (!panic_drawn) {
             lcd_fill(0, 0, 240, 240, 0x0000);

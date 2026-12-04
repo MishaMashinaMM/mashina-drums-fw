@@ -2,10 +2,10 @@
  * Included by unified_wire.c. Stream a complete SMP2 bank via the existing
  * bounded USB session. No full-bank RAM allocation or raw flash commands.
  * Header and page buffers reuse the existing kit transfer buffers.
- * A committed bank is activated only by reboot; never erase a bank still
- * referenced by the audio engine. A/B sequence and CRC select at boot.
+ * Single-bank writes mute and detach playback before the first erase;
+ * publish only a fully verified collection.
  */
-static uint8_t udw_smp_target;
+static const uint8_t udw_smp_target=0;
 static uint32_t udw_smp_seq,udw_smp_crc;
 _Static_assert(UDS_BYTES>=SMP_HEADER+SMP_PAGE+UDW_CHUNK,"sample transfer scratch");
 static int udw_smp_select(uint8_t *h,int *bank)
@@ -14,7 +14,6 @@ static int udw_smp_select(uint8_t *h,int *bank)
     int error=0;const smp_io_t io={ud_smp_boot_read,0,0,&error};
     *bank=smp_current(&io,h);
     if(error)return UDL_IO;
-    if(!ud_smp_restart&&*bank!=ud_smp_boot_bank)return UDL_LOCKED;
     if(*bank<0)memcpy(h,ud_smp_empty_header,SMP_HEADER);
     return UDL_OK;
 }
@@ -23,14 +22,14 @@ static int udw_smp_flash(uint32_t logical,const uint8_t *src,uint32_t n)
     /* Recheck quiet state under the same IRQ/core parking used by storage.
      * New MIDI hits are blocked during each flash operation. */
     uint32_t f=irq_save();
-    if(udl_io||ud_store_req||ud_save_quiet||!udl_write_enabled()){
+    if(udl_io||ud_store_req||ud_save_quiet||!ud_smp_flash_busy||panic_all_req||!udl_write_enabled()){
         irq_restore(f);return UDL_LOCKED;
     }
-    ud_smp_flash_busy=1;ud_smp_write_target=udw_smp_target;udl_io=4;
+    ud_smp_write_target=0;udl_io=4;
     irq_restore(f);
     uint32_t addr=smp_address(udw_smp_target,logical);
     int rc=src?st_prog(addr,src,n):st_erase(addr);
-    f=irq_save();udl_io=0;ud_smp_write_target=255u;ud_smp_flash_busy=0;irq_restore(f);
+    f=irq_save();udl_io=0;ud_smp_write_target=255u;irq_restore(f);
     fm1_wdt_feed();
     if(rc)return UDL_IO;
     if(src&&(st_read(addr,udw_verify,n)||memcmp(src,udw_verify,n)))return UDL_IO;
@@ -54,25 +53,28 @@ static uint32_t udw_sample_reply(const uint8_t *a,uint32_t n,uint8_t *out,uint32
         udw.len=SMP_HEADER+smp_get32(udw_data+12);
         udw_p14(out+2,token);udw_p32(out+4,udw.len);
         udw_p32(out+9,smp_get32(udw_data+SMP_HEADER_CRC));
-        out[14]=ud_smp_restart;return 15;
+        out[14]=0;return 15;
     }
     if(op==UDW_SMP_PREPARE){
         udw_close();
         /* Explicit confirmation also authorizes reclaim of retired sectors
          * on first use. No erase until complete metadata validates. */
         if(n!=7||a[5]>15||a[6]!=0x59)return 2;
-        if(ud_smp_restart||!udl_write_enabled()){out[1]=UDL_LOCKED;return 2;}
+        if(!flash_ok||!ud_layout_ready||ud_store_req||ud_save_quiet||udl_io){out[1]=UDL_LOCKED;return 2;}
         int bank,rc=udw_smp_select(udw_data,&bank);
         out[1]=(uint8_t)rc;if(rc)return 2;
         if(udw_u32(a+1)!=smp_get32(udw_data+SMP_HEADER_CRC)){out[1]=UDW_STALE;return 2;}
-        udw_smp_target=bank==0?1u:0u;
         udw_smp_seq=bank<0?1u:smp_get32(udw_data+8)+1u;
         uint32_t token=udw_open(4,0,0,now,link);
         udw.len=SMP_HEADER;udw_smp_crc=~0u;
+        uint32_t f=irq_save();ud_smp_flash_busy=1;panic_all_req=1;irq_restore(f);ui.force=1;
         udw_p14(out+2,token);return 4;
     }
     if(n<3||!udw.mode||udw_u14(a+1)!=udw.token){out[1]=UDW_SESSION;return 2;}
     udw.deadline=now+UDW_TTL;
+    if(op==UDW_SMP_READY&&udw.mode==4&&n==3){
+        out[1]=UDL_OK;out[2]=!panic_all_req&&!ud_awake(&ud_device)&&udl_write_enabled();return 3;
+    }
     if(op==UDW_SMP_GET&&udw.mode==3&&n==9){
         uint32_t off=udw_u32(a+3),count=a[8];
         if(a[7]>15||!count||count>UDW_CHUNK||off!=udw.pos||off>=udw.len||count>udw.len-off)return 2;
@@ -94,12 +96,17 @@ static uint32_t udw_sample_reply(const uint8_t *a,uint32_t n,uint8_t *out,uint32
         if(off<SMP_HEADER){
             memcpy(udw_data+off,chunk,count);udw.pos+=count;
             if(udw.pos==SMP_HEADER){
-                if(memcmp(udw_data,"SMP2",4)||smp_get32(udw_data+4)!=2u||
+                if(memcmp(udw_data,"SMP3",4)||smp_get32(udw_data+4)!=3u||
                    smp_get32(udw_data+8)!=0u||!smp_metadata_valid(udw_data)||
                    smp_get32(udw_data+SMP_HEADER_CRC)!=~smp_crc_add(~0u,udw_data,SMP_HEADER_CRC)){
                     udw_close();return 2;
                 }
                 udw.len=SMP_HEADER+smp_get32(udw_data+12);
+                /* Detach before erasing ANY byte. No sample voice can
+                 * retain a pointer to overwritten data, even on abort. */
+                uint32_t f=irq_save();
+                if(panic_all_req||ud_awake(&ud_device)){irq_restore(f);udw_close();out[1]=UDL_LOCKED;return 2;}
+                memset(&ud_smp_bank,0,sizeof ud_smp_bank);irq_restore(f);
                 rc=udw_smp_flash(0,0,SMP_SECTOR);
             }
         }else{
@@ -117,30 +124,26 @@ static uint32_t udw_sample_reply(const uint8_t *a,uint32_t n,uint8_t *out,uint32
     }
     if(op==UDW_SMP_COMMIT&&udw.mode==4&&n==4&&a[3]==0x59){
         /* Consume session even on failure. Header must be complete. */
-        uint32_t len=udw.len,pos=udw.pos;udw_close();
+        uint32_t len=udw.len,pos=udw.pos;
         if(pos<SMP_HEADER||pos!=len||~udw_smp_crc!=smp_get32(udw_data+16)){
-            out[1]=UDW_CRC;return 2;
+            udw_close();out[1]=UDW_CRC;return 2;
         }
         /* Read every programmed byte from NOR before publishing the header. */
         const smp_io_t io={ud_smp_boot_read,0,0,0};
         uint32_t crc=~0u;
         for(uint32_t at=SMP_HEADER;at<len;){
             uint32_t k=len-at;if(k>SMP_PAGE)k=SMP_PAGE;
-            if(smp_read(&io,udw_smp_target,at,udw_verify,k)){out[1]=UDL_IO;return 2;}
+            if(smp_read(&io,udw_smp_target,at,udw_verify,k)){udw_close();out[1]=UDL_IO;return 2;}
             crc=smp_crc_add(crc,udw_verify,k);at+=k;
         }
-        if(~crc!=smp_get32(udw_data+16)){out[1]=UDW_CRC;return 2;}
+        if(~crc!=smp_get32(udw_data+16)){udw_close();out[1]=UDW_CRC;return 2;}
         smp_put32(udw_data+8,udw_smp_seq);
         smp_put32(udw_data+SMP_HEADER_CRC,~smp_crc_add(~0u,udw_data,SMP_HEADER_CRC));
         int rc=udw_smp_flash(SMP_PAGE,udw_data+SMP_PAGE,SMP_PAGE);
-        if(!rc){
-            /* Even a lost or failed final program acknowledgement may
-             * represent a valid new generation. Lock until restart. */
-            ud_smp_restart=1;
-            rc=udw_smp_flash(0,udw_data,SMP_PAGE);
-        }
-        if(!rc&&(!smp_valid(&io,udw_smp_target,udw_verify)||memcmp(udw_verify,udw_data,SMP_HEADER)))rc=UDL_IO;
-        out[1]=(uint8_t)rc;if(rc)return 2;
+        if(!rc)rc=udw_smp_flash(0,udw_data,SMP_PAGE);
+        if(!rc&&(!smp_valid(&io,0,udw_verify)||memcmp(udw_verify,udw_data,SMP_HEADER)))rc=UDL_IO;
+        if(!rc)ud_smp_bind(udw_data);
+        udw_close();out[1]=(uint8_t)rc;if(rc)return 2;
         udw_p32(out+2,smp_get32(udw_data+SMP_HEADER_CRC));return 7;
     }
     return 2;
