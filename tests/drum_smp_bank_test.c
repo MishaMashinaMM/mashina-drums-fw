@@ -1,0 +1,87 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+#include <assert.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include "../firmware/src/drum_smp_bank.h"
+static uint8_t nor[0x100000],baseline[0x100000],a[SMP_DATA_BYTES],b[SMP_DATA_BYTES];
+static int fail=-1,ops;
+static uint32_t partial;
+static int owned(uint32_t off,uint32_t n){
+    for(unsigned bank=0;bank<2;bank++)for(unsigned s=0;s<8;s++){
+        uint32_t lo=smp_sectors[bank][s];
+        if(off>=lo&&off<lo+SMP_SECTOR&&n<=lo+SMP_SECTOR-off)return 1;
+    }return 0;
+}
+static int read_flash(void *ctx,uint32_t off,void *p,uint32_t n){
+    (void)ctx;assert(owned(off,n));memcpy(p,nor+off,n);return 0;
+}
+static int erase_flash(void *ctx,uint32_t off){
+    (void)ctx;assert(owned(off,SMP_SECTOR)&&off%SMP_SECTOR==0);
+    if(ops++==fail){memset(nor+off,255,partial);return 1;}
+    memset(nor+off,255,SMP_SECTOR);return 0;
+}
+static int program_flash(void *ctx,uint32_t off,const void *src,uint32_t n){
+    (void)ctx;assert(owned(off,n)&&off%SMP_PAGE+n<=SMP_PAGE);
+    int cut=ops++==fail;const uint8_t *p=src;
+    uint32_t count=cut&&partial<n?partial:n;
+    for(uint32_t i=0;i<count;i++){assert((nor[off+i]&p[i])==p[i]);nor[off+i]&=p[i];}
+    return cut;
+}
+static int source(void *ctx,uint32_t off,uint8_t *p,uint32_t n){
+    assert(off<=SMP_DATA_BYTES&&n<=SMP_DATA_BYTES-off);
+    memcpy(p,(uint8_t *)ctx+off,n);return 0;
+}
+static void header(uint8_t *h){
+    memset(h,0,SMP_PAGE);smp_put32(h+12,SMP_DATA_BYTES);
+    const uint32_t lengths[]={123,4097,16385,SMP_DATA_BYTES-123-4097-16385};
+    const uint32_t rates[]={16000,22050,32000,22050};
+    uint32_t off=0;
+    for(unsigned i=0;i<4;i++){
+        uint8_t *d=h+SMP_DESC+i*SMP_DESC_BYTES;
+        smp_put32(d,off);smp_put32(d+4,lengths[i]);smp_put32(d+8,rates[i]);
+        snprintf((char *)d+12,16,"SAMPLE %u",i+1);off+=lengths[i];
+    }
+    assert(smp_metadata_valid(h));
+}
+int main(void){
+    const smp_io_t io={read_flash,erase_flash,program_flash,NULL};
+    uint8_t h[SMP_PAGE],v[SMP_PAGE],page[SMP_PAGE];
+    /* Check every byte of the proposed storage layout. */
+    unsigned total=0;
+    for(unsigned bank=0;bank<2;bank++)for(unsigned s=0;s<8;s++){
+        uint32_t p=smp_sectors[bank][s];assert(p%4096==0);
+        assert((p>=0x97000&&p<0xA0000)||(p>=0xDC000&&p<0xE0000)||(p>=0xE5000&&p<0xE8000));
+        for(unsigned i=0;i<bank*8+s;i++)assert(p!=smp_sectors[i/8][i%8]);
+        assert(smp_address(bank,s*4096)==p);total+=4096;
+    }assert(total==65536);
+    for(uint32_t i=0;i<SMP_DATA_BYTES;i++){a[i]=(uint8_t)(i*29);b[i]=(uint8_t)(i*71+11);}
+    uint32_t ca=~smp_crc_add(~0u,a,sizeof a),cb=~smp_crc_add(~0u,b,sizeof b);
+    memset(nor,0x55,sizeof nor);header(h);
+    assert(smp_current(&io,v)<0);
+    assert(smp_commit(&io,h,source,a,ca,0)==SMP_OWNERSHIP&&ops==0);
+    assert(smp_commit(&io,h,source,a,ca^1u,1)==SMP_INVALID&&ops==0);
+    assert(smp_commit(&io,h,source,a,ca,1)==SMP_OK);
+    assert(smp_current(&io,v)==0&&smp_get32(v+16)==ca);
+    memcpy(baseline,nor,sizeof nor);
+    ops=0;assert(smp_commit(&io,h,source,b,cb,0)==SMP_OK);
+    int nops=ops;assert(smp_current(&io,v)==1&&smp_get32(v+16)==cb);
+    for(uint32_t off=0;off<SMP_DATA_BYTES;off+=SMP_PAGE){
+        assert(!smp_read(&io,1,SMP_PAGE+off,page,SMP_PAGE));
+        assert(!memcmp(page,b+off,SMP_PAGE));
+    }
+    const uint32_t cuts[]={0,1,127};
+    for(int cut=0;cut<nops;cut++)for(unsigned j=0;j<3;j++){
+        memcpy(nor,baseline,sizeof nor);ops=0;fail=cut;partial=cuts[j];
+        assert(smp_commit(&io,h,source,b,cb,0)!=SMP_OK);
+        int chosen=smp_current(&io,v);
+        assert(chosen==0||chosen==1);assert(smp_get32(v+16)==(chosen==0?ca:cb));
+        for(uint32_t i=0;i<sizeof nor;i++)if(!owned(i,1))assert(nor[i]==baseline[i]);
+        fail=-1;ops=0;assert(smp_commit(&io,h,source,b,cb,0)==SMP_OK);
+        assert(smp_current(&io,v)>=0&&smp_get32(v+16)==cb);
+    }
+    /* Corruption of a committed generation falls back to the old copy. */
+    memcpy(nor,baseline,sizeof nor);fail=-1;ops=0;
+    assert(smp_commit(&io,h,source,b,cb,0)==SMP_OK);
+    nor[smp_address(1,8192)+31]^=1;assert(smp_current(&io,v)==0);
+    puts("PASS: 64 KiB protected map, 32512-byte payload, variable slot sizes, explicit initialization, torn updates and retries");
+}

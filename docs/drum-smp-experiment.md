@@ -1,0 +1,33 @@
+# DRUM-SMP — storage feasibility experiment
+
+Base: MASHINA DRUMS weighted-polyphony, 35d1bcac. No device code is connected to this prototype. Do not flash an image from this branch as a sample engine yet.
+
+## Verified source-level flash map
+
+Both known supported NOR chips are 1 MiB. Current firmware application: 536072 / 584336 bytes, 48264 bytes free. Main RAM: 1908 bytes free; external pool: 14848 bytes free. Sample audio must not be allocated in either the app image or a complete RAM buffer.
+
+Retired, currently write-blocked DRUMS sectors:
+
+- 0x97000–0x9FFFF (36 KiB), former project store / FM6 companion.
+- 0xDC000–0xDFFFF (16 KiB), former legacy USER store.
+- 0xE5000–0xE7FFF (12 KiB), former legacy autosave / FM6 voice bank.
+
+The app HAL FL_STORE_OK includes these exact regions. The DRUMS ud_write_allowed gate currently excludes them; the DRUMS layout initialization currently preserves them. The update loader excludes all of these sectors from its update-record cleanup and does not write application data outside 0x4000–0x92FFF. No changes to these gates in this commit.
+
+Proposed: two 32 KiB sample-bank generations, A=0x97000–0x9EFFF, B=0xDC000–0xDFFFF + 0xE5000–0xE7FFF + 0x9F000. B is logically contiguous, physically segmented. Header occupies 256 bytes, leaving 32512 bytes of shared sample payload per generation. Four descriptors carry names, offsets, lengths and sample rates. Existing kits, projects, performance, BLE settings, app slot, OTA staging, stock OTA record and unknown reserved regions remain untouched.
+
+This is reclaimed *legacy* storage, not confirmed blank flash. Require explicit one-time approval and backup of any older firmware data before claiming these sectors. Never reformat current DRUMS data. Downgrade to an older DRUMS build or switch firmware may make these samples inaccessible or overwrite them; backup/export first.
+
+## Format and playback plan
+
+Provisional signed 8-bit mono PCM, per sample 16 / 22.05 / 32 kHz, shared budget. At 22.05 kHz: 1.47 seconds total, about 369 ms per slot if equally divided. Lower sample rates can extend duration; actual audio quality depends on material. Test PCM before considering ADPCM: variable pitch, independent polyphony, random access and near-full RAM favor cheap direct PCM playback. XIP unencrypted window and cache coherency must be confirmed physically on both chips; no SPI command reads from the audio callback. Use a tiny position/step state in the existing voice union, not another voice allocator. Measure worst-case high-pitch overlapping playback, both cores, BLE, FX and EQ. Preserve existing engine behaviors.
+
+Same SEL and ENV layout. Four global slots, each selectable by sample name. EDIT and LFO unavailable; no velocity-to-timbre or HUMANIZE tone processing for this engine; common pitch/velocity/timing/level/pan/choke/retrigger/FX/alternate/bank controls remain. UDK7 has spare model IDs but current REC target codes 6/7 mean shared FX/GLO. Preserve old macro rows; use a backward-compatible explicit sample target encoding, not a conflicting engine index. Old validators must fail safely for new sample-enabled kits. No size changes to existing records without separate justification.
+
+## Storage and web integration plan
+
+Use header-last commits and CRC for the entire packed bank; update inactive bank, preserve active generation through interrupted writes. No auto-format at boot. Validate metadata and expected payload CRC first; current prototype uses a replayable stream source and no full-bank RAM buffer. For real USB protocol, use a bounded staged transaction that writes only the inactive bank and validates all data before header commit. Need stale-generation comparison, exclusive ownership of shared flash, explicit quiet/panic semantics for bank writes, and recovery from lost USB responses. Avoid firmware-wide protocol incompatibility. Add SAMPLES tab in the same MASHINA web layout with WAV import/conversion, preview, rename, queue, checksum verification and exact readback. Backups/performance files must include global sample bank with independent versioning; old backups without sample data must not silently clear samples. Show shared-slot impact, protect used sample slots against accidental removal. No reflashing needed after initial feature firmware install.
+
+## Status
+
+Isolated reusable map/header/streamed storage prototype and NOR interruption tests. No actual flash writes, model ID additions, UI changes, audio changes or installer yet. Physical acceptance, RAM/code measurements and sample playback quality are not established.
