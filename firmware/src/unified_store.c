@@ -233,14 +233,14 @@ static void ud_store_save(void)
     if(!ud_as.err){ud_as.saved=ud_as.seen=next.crc;ud_as.initialized=1;}
 }
 #if UD_SMP
-/* Only a fully CRC-validated bank is visible to the playback engine.
- * The physical branch remains read-only: no sample writes are authorized. */
+/* Only a fully CRC-validated bank is visible to the playback engine. */
 static int ud_smp_boot_read(void *ctx,uint32_t off,void *p,uint32_t n){
-    (void)ctx;int rc=st_read(off,p,n);fm1_wdt_feed();return rc;
+    int rc=st_read(off,p,n);if(rc&&ctx)*(int *)ctx=1;fm1_wdt_feed();return rc;
 }
 #include "drum_smp_test_defaults.h"
 /* Temporary audition defaults: never initialize writable sample sectors. */
 static void ud_smp_boot(void){
+    ud_smp_boot_bank=-1;ud_smp_restart=0;
     const uint8_t *ptr[SMP_BANK_SECTORS];
     uint32_t sectors=sizeof ud_smp_test_defaults/SMP_SECTOR;
     for(unsigned i=0;i<SMP_BANK_SECTORS;i++)ptr[i]=ud_smp_test_defaults+(i<sectors?i:0u)*SMP_SECTOR;
@@ -248,6 +248,7 @@ static void ud_smp_boot(void){
     if(!flash_ok||!ud_layout_ready)return;
     const smp_io_t io={ud_smp_boot_read,0,0,0};
     uint8_t h[SMP_HEADER];int bank=smp_current(&io,h);if(bank<0)return;
+    ud_smp_boot_bank=(int8_t)bank;
 #if defined(FELUCCA_WEB)
     for(unsigned i=0;i<SMP_BANK_SECTORS;i++)ptr[i]=nor+smp_sectors[bank][i];
 #else

@@ -9,14 +9,15 @@
 #define UDW_CHUNK 112u /* 128 encoded bytes; under existing USB ring */
 #define UDW_REPLY 144u
 #define UDW_TTL 15000u
-enum { UDW_CAP,UDW_READ,UDW_GET,UDW_PREPARE,UDW_PUT,UDW_COMMIT,UDW_ABORT,UDW_SMP_CAP };
+enum { UDW_CAP,UDW_READ,UDW_GET,UDW_PREPARE,UDW_PUT,UDW_COMMIT,UDW_ABORT,UDW_SMP_CAP,UDW_SMP_READ,UDW_SMP_GET,UDW_SMP_PREPARE,UDW_SMP_PUT,UDW_SMP_COMMIT };
 enum { UDW_CURRENT,UDW_KIT,UDW_PROJECT };
 enum { UDW_STALE=7,UDW_SESSION=8,UDW_CRC=9 };
 static uint8_t udw_data[UDS_BYTES] __attribute__((section(".pool"),aligned(4)));
 static uint8_t udw_verify[UDS_BYTES] __attribute__((section(".pool"),aligned(4)));
 static struct {
     uint32_t deadline,expected,desired,link;
-    uint16_t token,seq,len,pos;
+    uint16_t token,seq;
+    uint32_t len,pos;
     uint8_t mode,kind,id,allow;
 } udw;
 static uint32_t udw_u14(const uint8_t *p){return p[0]|(uint32_t)p[1]<<7;}
@@ -69,9 +70,12 @@ static uint32_t udw_open(uint32_t mode,uint32_t kind,uint32_t id,uint32_t now,ui
 {
     udw.seq=(udw.seq+1u)&16383u;if(!udw.seq)udw.seq=1;
     udw.token=udw.seq;udw.mode=(uint8_t)mode;udw.kind=(uint8_t)kind;udw.id=(uint8_t)id;
-    udw.len=(uint16_t)udw_size(kind,id);udw.pos=0;udw.deadline=now+UDW_TTL;udw.link=link;
+    udw.len=udw_size(kind,id);udw.pos=0;udw.deadline=now+UDW_TTL;udw.link=link;
     return udw.token;
 }
+#if UD_SMP
+#include "unified_sample_wire.h"
+#endif
 static uint32_t udw_reply(const uint8_t *a,uint32_t n,uint8_t *out,uint32_t now,uint32_t link)
 {
     /* No automatic flash checkpoint during a Web Library transfer. */
@@ -89,9 +93,10 @@ static uint32_t udw_reply(const uint8_t *a,uint32_t n,uint8_t *out,uint32_t now,
     }
 #if UD_SMP
     if(op==UDW_SMP_CAP&&n==1){
-        out[1]=UDL_OK;out[2]=2;out[3]=SMP_SLOTS;out[4]=0; /* write capability remains disabled */
+        out[1]=UDL_OK;out[2]=2;out[3]=SMP_SLOTS;out[4]=flash_ok&&ud_layout_ready&&!ud_smp_restart;
         udw_p32(out+5,SMP_DATA_BYTES);return 10;
     }
+    if(op>=UDW_SMP_READ&&op<=UDW_SMP_COMMIT)return udw_sample_reply(a,n,out,now,link);
 #endif
     if(op==UDW_READ){
         udw_close();

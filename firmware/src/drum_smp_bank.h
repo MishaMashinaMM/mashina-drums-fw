@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * DRUM-SMP isolated storage proof of concept. NOT wired to the device.
+ * DRUM-SMP shared storage format and host transaction reference.
  * All offsets are physical flash offsets, except logical bank positions.
- * Sixteen variable-length signed 8-bit PCM samples; physical map remains read-only.
+ * Sixteen variable-length signed 8-bit PCM samples; guarded A/B storage.
  * No changes to existing kit/project/performance records or layout marker.
  */
 #ifndef DRUM_SMP_BANK_H
@@ -15,7 +15,7 @@
 #define SMP_HEADER 512u
 #define SMP_HEADER_CRC (SMP_HEADER-4u)
 #define SMP_SLOTS 16u
-/* Compact DRUMS owns only A0000..B5FFF for kits. Sample writes remain disabled. */
+/* Compact DRUMS owns only A0000..B5FFF for kits. */
 #if defined(SMP_COMPACT_DRUMS) || (defined(SMP_EXPANDED_HOST_TEST) && !defined(SMP_FREESTANDING))
 #define SMP_BANK_SECTORS 19u
 #else
