@@ -10,7 +10,7 @@ assert.match(svg,/MASHINA DRUMS/);
 for(const lang of ['en','es','ja','ru','sr','hi']){
  const f=lang==='en'?'docs/MASHINA_MANUAL.md':'docs/MASHINA_MANUAL.'+lang+'.md';
  const md=read(f);assert.match(md,/^# MASHINA DRUMS/m);
- for(const key of ['HUMANIZE','ALTERNATE','BANK MODE','LFO','16 USER','16 LIBRARY','DRUM-808','DRUM-909','## 7.','## 8.'])assert.ok(md.includes(key),lang+': '+key);
+ for(const key of ['HUMANIZE','ALTERNATE','BANK MODE','LFO','16 USER','16 LIBRARY','DRUM-808','DRUM-909','DRUM-SMP','SAMPLES','PANIC MODE','## 7.','## 8.'])assert.ok(md.includes(key),lang+': '+key);
  assert.doesNotMatch(md,/96 LIBRARY positions|001–128|mashina-fm1-fw\//);
 }
 for(const f of ['index.html','manual/index.html','web-library/guide.html','emu/index.html']){
