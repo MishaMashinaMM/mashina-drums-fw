@@ -25,6 +25,20 @@ try{
  });
  await page.goto('http://127.0.0.1:'+server.address().port+'/');
  await page.waitForFunction(()=>document.getElementById('status').textContent.startsWith('Ready.'));
+ await page.click('[data-tab=samples]');assert.equal(await page.locator('#sample-rows tr').count(),16);
+ assert.equal(await page.locator('#sample-write').isDisabled(),true);
+ // Exact final PCM size: a 100 ms, 16 kHz mono PCM WAV.
+ const wav=Buffer.alloc(44+3200);wav.write('RIFF',0);wav.writeUInt32LE(wav.length-8,4);wav.write('WAVEfmt ',8);wav.writeUInt32LE(16,16);wav.writeUInt16LE(1,20);wav.writeUInt16LE(1,22);wav.writeUInt32LE(16000,24);wav.writeUInt32LE(32000,28);wav.writeUInt16LE(2,32);wav.writeUInt16LE(16,34);wav.write('data',36);wav.writeUInt32LE(3200,40);
+ await page.selectOption('#sample-rate','16000');await page.locator('#sample-files').setInputFiles({name:'TEST HIT.wav',mimeType:'audio/wav',buffer:wav});
+ await page.waitForFunction(()=>document.getElementById('sample-count').textContent==='1 / 16 slots');
+ assert.match(await page.locator('#sample-used').textContent(),/1,600 B/);
+ assert.equal(await page.locator('#sample-rows tr').first().locator('input').inputValue(),'TEST HIT');
+ const sd=page.waitForEvent('download');await page.click('#sample-save');const sf=await sd;const sj=JSON.parse(readFileSync(await sf.path(),'utf8'));
+ assert.equal(sj.slots.length,16);assert.equal(Buffer.from(sj.slots[0].pcm,'base64').length,1600);
+ await page.locator('#sample-rows tr').first().getByRole('button',{name:'Clear',exact:true}).click();assert.equal(await page.locator('#sample-count').textContent(),'0 / 16 slots');
+ await page.locator('#sample-collection').setInputFiles({name:'samples.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(sj))});
+ await page.waitForFunction(()=>document.getElementById('sample-count').textContent==='1 / 16 slots');
+ console.log('PASS: browser sample import, exact converted size, stable sixteen slots, export/import and blocked physical write');
  await page.click('[data-tab=user]');assert.equal(await page.locator('#tab-kits .dual-tables table').count(),2);assert.equal(await page.locator('#kit-rows tr').count(),16);assert.equal(await page.locator('#kit-rows-second tr').count(),16);await page.click('#add-factory');assert.equal(await page.locator('#kit-list .item').count(),32);
  const download=page.waitForEvent('download');await page.click('#kit-save');await page.getByRole('button',{name:'Save',exact:true}).click();const f=await download;assert.match(f.suggestedFilename(),/collection\.json$/);
  const path=await f.path();const chooser=page.waitForEvent('filechooser');await page.click('#kit-open');await (await chooser).setFiles({name:'collection.json',mimeType:'application/json',buffer:readFileSync(path)});await page.locator('#modal').getByRole('button',{name:'Open collection',exact:true}).click();await page.waitForFunction(()=>document.getElementById('kit-count').textContent==='32');

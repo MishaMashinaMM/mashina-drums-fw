@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import {SAMPLE_SLOTS,SAMPLE_RATES,emptySamples,stageSample,sampleBudget,prepareSamplePayload} from './drums-sample-core.mjs';
+import {SAMPLE_SLOTS,SAMPLE_RATES,emptySamples,stageSample,sampleBudget} from './drums-sample-core.mjs';
 const el=(tag,txt)=>{const n=document.createElement(tag);if(txt!==undefined)n.textContent=txt;return n;};
 const $=id=>document.getElementById(id);
 const bytes=n=>n.toLocaleString('en-US')+' B';

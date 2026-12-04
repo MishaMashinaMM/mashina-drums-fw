@@ -27,7 +27,7 @@ static inline int smp_voice_start(const smp_play_bank_t *b,smp_voice_t *v,unsign
     if(slot>=SMP_SLOTS||!b->slot[slot].len||!fs)return 0;
     const smp_slot_t *s=&b->slot[slot];v->begin=s->offset;v->len=s->len;
     uint64_t step=(uint64_t)s->rate*ratio_q12*8u/fs;
-    v->step=step>0x2000000u?0x2000000u:step?(uint32_t)step:1u;
+    v->step=step>(1u<<25)?(1u<<25):step?(uint32_t)step:1u;
     return 1;
 }
 static inline int32_t smp_pcm(const smp_play_bank_t *b,uint32_t off)
