@@ -7,7 +7,7 @@ from pathlib import Path
 import build as b
 import lz4blk
 variant=sys.argv[1]
-assert variant in ("baseline","ui-only","mutate-only","legacy-flags","no-test-audio","combined")
+assert variant in ("baseline","ui-only","mutate-only","legacy-flags","no-test-audio","combined","lean","packed","lean-packed")
 def patch(file,old,new):
     p=b.FW/"src"/file
     s=p.read_text()
@@ -18,7 +18,7 @@ if variant in ("ui-only","combined"):
     # Explicit compile-time bypass reveals inherited fallback's linked cost.
     patch("ui_input.c","        if(ud_ui_input(pressed))return;","        (void)ud_ui_input(pressed);return;")
     patch("ui_draw.c","    if(ud_ui_active){ud_ui_draw();scr_shown();return;}","    ud_ui_draw();scr_shown();return;")
-if variant in ("mutate-only","combined"):
+if variant in ("mutate-only","combined","lean","lean-packed"):
     patch("main.c","        mutate_poll();","        /* audit: legacy melodic mutation scheduler omitted */")
 if variant in ("legacy-flags","combined"):
     # Size-only experiment: current guard coupling must be refactored before
@@ -28,9 +28,68 @@ if variant in ("legacy-flags","combined"):
                  "FELUCCA_PROJECT_REFS_FORMAT","FELUCCA_CLEAN_INSTALL_LAYOUT",
                  "FELUCCA_PUBLIC_LAYOUT"):
         os.environ[flag]="0"
-if variant=="no-test-audio":
+if variant in ("no-test-audio","lean","lean-packed"):
     patch("unified_store.c",'#include "drum_smp_test_defaults.h"',"/* audit: no embedded audition fallback */")
     patch("unified_store.c","    uint32_t sectors=sizeof ud_smp_test_defaults/SMP_SECTOR;\n    for(unsigned i=0;i<8;i++)ptr[i]=ud_smp_test_defaults+(i<sectors?i:0u)*SMP_SECTOR;\n    smp_play_bind(&ud_smp_bank,ud_smp_test_defaults,ptr);","    memset(&ud_smp_bank,0,sizeof ud_smp_bank);")
+
+if variant in ("packed","lean-packed"):
+    import subprocess, tempfile
+    p=b.FW/"src"/"unified_factory.h"
+    src=p.read_text()
+    head=src[:src.index("_Static_assert")]+"\n#endif\n"
+    with tempfile.TemporaryDirectory() as tmp:
+        c=Path(tmp)/"dump.c"; exe=Path(tmp)/"dump"
+        c.write_text("#include <stdint.h>\n#include <stdio.h>\n#define UD_CLASSIC 1\n"+head+
+            "\nint main(void){return fwrite(udf_kits,1,sizeof udf_kits,stdout)!=sizeof udf_kits;}\n")
+        subprocess.run(["cc","-O2",str(c),"-o",str(exe)],check=True)
+        raw=subprocess.check_output([str(exe)])
+    assert len(raw)==32*608
+    blocks=[lz4blk.compress(raw[i:i+608]) for i in range(0,len(raw),608)]
+    for i,x in enumerate(blocks): assert lz4blk.decompress(x)==raw[i*608:(i+1)*608]
+    packed=b"".join(blocks)
+    offsets=[0]
+    for x in blocks: offsets.append(offsets[-1]+len(x))
+    assert offsets[-1]<65536
+    decoder=r"""
+static int udf_expand(uint32_t i,udf_layer_t dst[16][2]){
+    const uint8_t *s=udf_packed+udf_offsets[i],*end=udf_packed+udf_offsets[i+1];
+    uint8_t *start=(uint8_t *)dst,*d=start,*lim=start+608;
+    while(s<end){
+        uint32_t tok=*s++,n=tok>>4,b;
+        if(n==15){do{if(s>=end)return 0;b=*s++;n+=b;}while(b==255);}
+        if(n>(uint32_t)(end-s)||n>(uint32_t)(lim-d))return 0;
+        while(n--)*d++=*s++;
+        if(s==end)return d==lim;
+        if(end-s<2)return 0;
+        uint32_t off=s[0]|((uint32_t)s[1]<<8);s+=2;
+        if(!off||off>(uint32_t)(d-start))return 0;
+        n=tok&15;
+        if(n==15){do{if(s>=end)return 0;b=*s++;n+=b;}while(b==255);}
+        n+=4;
+        if(n>(uint32_t)(lim-d))return 0;
+        while(n--){*d=*(d-off);d++;}
+    }
+    return 0;
+}
+"""
+    decl="static const uint8_t udf_packed[]={\n"+",\n".join(",".join(map(str,packed[i:i+24])) for i in range(0,len(packed),24))+"\n};\n"
+    decl+="static const uint16_t udf_offsets[]={"+",".join(map(str,offsets))+"};\n"+decoder
+    start=src.index("static const udf_layer_t udf_kits")
+    end=src.index("_Static_assert",start)
+    src=src[:start]+decl+src[end:]
+    src=src.replace("    uint32_t i=slot-UDL_USER;","    uint32_t i=slot-UDL_USER;\n    udf_layer_t recipe[16][2];if(!udf_expand(i,recipe)){memset(out,0,UDL_REC);return;}")
+    src=src.replace("&udf_kits[i][p][j]","&recipe[p][j]")
+    p.write_text(src)
+    # Run the exact C decoder and compare all 32 recipes byte for byte.
+    with tempfile.TemporaryDirectory() as tmp:
+        c=Path(tmp)/"check.c";exe=Path(tmp)/"check"
+        c.write_text("#include <stdint.h>\n#include <stdio.h>\n#define UD_CLASSIC 1\n"+
+            src[:src.index("_Static_assert")]+"\n#endif\n"+
+            "int main(void){udf_layer_t r[16][2];for(unsigned i=0;i<32;i++){if(!udf_expand(i,r)||fwrite(r,1,sizeof r,stdout)!=sizeof r)return 1;}return 0;}\n")
+        subprocess.run(["cc","-O2",str(c),"-o",str(exe)],check=True)
+        assert subprocess.check_output([str(exe)])==raw
+    print("AUDIT_FACTORY_PARITY",len(raw),"PACKED",len(packed),"INDEX",2*len(offsets),"ALL_32_EXACT")
+
 b.PRODUCT="FM-1_918"
 b.VERSION="v1.0"
 b.generate()

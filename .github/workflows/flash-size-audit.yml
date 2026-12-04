@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variant: [baseline, ui-only, mutate-only, legacy-flags, no-test-audio, combined]
+        variant: [lean, packed, lean-packed]
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
