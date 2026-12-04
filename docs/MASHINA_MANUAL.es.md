@@ -76,7 +76,7 @@ Mantené REC para Live Recall: FX, SEL, ENV, LFO recuperan A, B, C, D del proyec
 
 ## 7. Kits, proyectos y Web Library
 
-32 USER (001–032), 32 LIBRARY (033–064), ocho proyectos A–D. Kit: 16 pads × dos capas con todos sus parámetros. Una sección referencia de uno a cuatro kits guardados y conserva mezcla, efectos y macros. Reemplazar un kit compartido cambia todas sus secciones.
+16 USER (001–016), 16 LIBRARY (017–032), ocho proyectos A–D. Kit: 16 pads × dos capas con todos sus parámetros. Una sección referencia de uno a cuatro kits guardados y conserva mezcla, efectos y macros. Reemplazar un kit compartido cambia todas sus secciones.
 
 SAVE → USER: ALGORITHM pista, PRESET/K1 posición, K2 LOAD, K3 ERASE, K4 SAVE; OCT+ confirma. Seguí confirmación y nombre: SELECT/ALGORITHM cursor, PRESET/K carácter, OCT+ acepta, OCT− cancela. SAVE → PRESETS recorre ambos bancos; K3 LOAD y OCT+. Los kits editados se guardan en USER desde el panel.
 
@@ -92,7 +92,7 @@ HOME → CONTROLS → KNOB SPEEDUP (K4, ON por defecto) acelera los giros rápid
 
 Para una entrada de mezclador en MONO usá un cable estéreo TRS a dos TS y conectá cualquiera de las ramas; no cortocircuites la otra salida con un conector mono.
 
-DRUMS Web Library está disponible como artefacto **mashina-drums-web-library** de GitHub Actions. Extraelo, servilo con `python -m http.server 8000` y abrí localhost:8000 en Chrome o Edge. CONNECT FM1 verifica la lectura por USB MIDI. USER/LIBRARY permite colecciones JSON, edición de nombres, selección múltiple, arrastrar y asignar kits a cualquier posición, restaurar kits de fábrica y confirmar la cola de escritura. PROJECTS permite colecciones de secciones con sus kits dependientes; reasigná las referencias antes de escribir. BACKUP guarda/restaura una copia completa, permite preparar cambios sin conexión y exportar USER 001–032 para integrar los kits de fábrica. Cada escritura se verifica; no se escribe hasta confirmar. La copia no incluye emparejamientos Bluetooth ni todos los ajustes del sistema. No uses el gestor de 96 LIBRARY ni el Web Editor de MASHINA. Hacé copia antes de actualizar.
+DRUMS Web Library está disponible como artefacto **mashina-drums-web-library** de GitHub Actions. Extraelo, servilo con `python -m http.server 8000` y abrí localhost:8000 en Chrome o Edge. CONNECT FM1 verifica la lectura por USB MIDI. USER/LIBRARY permite colecciones JSON, edición de nombres, selección múltiple, arrastrar y asignar kits a cualquier posición, restaurar kits de fábrica y confirmar la cola de escritura. PROJECTS permite colecciones de secciones con sus kits dependientes; reasigná las referencias antes de escribir. BACKUP guarda/restaura una copia completa, permite preparar cambios sin conexión y exportar USER 001–016 para integrar los kits de fábrica. Cada escritura se verifica; no se escribe hasta confirmar. La copia no incluye emparejamientos Bluetooth ni todos los ajustes del sistema. No uses el gestor de 96 LIBRARY ni el Web Editor de MASHINA. Hacé copia antes de actualizar.
 
 ## 8. Emulador e instalación
 

@@ -76,7 +76,7 @@ REC 長押しで Live Recall。FX/SEL/ENV/LFO が選択中プロジェクトの 
 
 ## 7. キット、プロジェクト、Web Library
 
-32 USER（001–032）、32 LIBRARY（033–064）、8プロジェクト各 A–D。キットには16パッド×2レイヤーの設定を保存。セクションは1〜4キットのスロットを参照し、ミキサー、FX、マクロを別途保存。共有キットの変更は参照する全セクションに反映されます。
+16 USER（001–016）、16 LIBRARY（017–032）、8プロジェクト各 A–D。キットには16パッド×2レイヤーの設定を保存。セクションは1〜4キットのスロットを参照し、ミキサー、FX、マクロを別途保存。共有キットの変更は参照する全セクションに反映されます。
 
 SAVE → USER：ALGORITHM トラック、PRESET/K1 スロット、K2 LOAD、K3 ERASE、K4 SAVE、OCT+ 確定。上書き確認と命名に従い、SELECT/ALGORITHM カーソル、PRESET/K 文字、OCT+ 確定、OCT− 取消。SAVE → PRESETS で両バンク選択、K3 LOAD、OCT+。パネルからは編集済みキットを USER に保存。
 
@@ -92,7 +92,7 @@ HOME → CONTROLS → KNOB SPEEDUP（K4、初期値 ON）は広い数値範囲�
 
 MONO でミキサーの1入力を使用する場合はステレオ TRS から2本の TS に分岐するケーブルの片側を接続します。モノプラグで他方の出力を短絡しないでください。
 
-DRUMS Web Library は GitHub Actions の **mashina-drums-web-library** から入手できます。展開して `python -m http.server 8000` を実行し、Chrome または Edge で localhost:8000 を開きます。CONNECT FM1 は USB MIDI でデータを検証します。USER/LIBRARY は JSON コレクション、名前編集、複数選択、ドラッグによる任意スロットへの割当、ファクトリー復元、書込みキューの確定に対応。PROJECTS は依存キット付きセクションのコレクションを保存し、書込み前に参照先を割り当てます。BACKUP は完全バックアップ、オフライン編集、復元、USER 001–032 のエクスポートに対応。確定するまで書き込まず、各書込みを検証します。Bluetooth ペアリングや全システム設定は含まれません。旧 MASHINA の96スロット管理ツールと Web Editor は使用しないでください。
+DRUMS Web Library は GitHub Actions の **mashina-drums-web-library** から入手できます。展開して `python -m http.server 8000` を実行し、Chrome または Edge で localhost:8000 を開きます。CONNECT FM1 は USB MIDI でデータを検証します。USER/LIBRARY は JSON コレクション、名前編集、複数選択、ドラッグによる任意スロットへの割当、ファクトリー復元、書込みキューの確定に対応。PROJECTS は依存キット付きセクションのコレクションを保存し、書込み前に参照先を割り当てます。BACKUP は完全バックアップ、オフライン編集、復元、USER 001–016 のエクスポートに対応。確定するまで書き込まず、各書込みを検証します。Bluetooth ペアリングや全システム設定は含まれません。旧 MASHINA の96スロット管理ツールと Web Editor は使用しないでください。
 
 ## 8. エミュレーターとインストール
 
