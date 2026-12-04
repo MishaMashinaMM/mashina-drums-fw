@@ -56,3 +56,37 @@ export function prepareSamplePayload(slots, capacity) {
   });
   return {pcm, descriptors, budget};
 }
+
+export const SAMPLE_HEADER_BYTES=512;
+function bankCRC(a){let c=0xffffffff;for(const b of a){c^=b;for(let i=0;i<8;i++)c=(c>>>1)^((c&1)?0xedb88320:0);}return (~c)>>>0;}
+export function encodeSampleBank(slots,capacity){
+  const {pcm,descriptors}=prepareSamplePayload(slots,capacity);
+  const data=new Uint8Array(SAMPLE_HEADER_BYTES+pcm.length),d=new DataView(data.buffer);
+  data.set([83,77,80,50]);d.setUint32(4,2,true);d.setUint32(12,pcm.length,true);
+  d.setUint32(16,bankCRC(pcm),true);
+  descriptors.forEach((s,i)=>{const off=20+i*28;
+    d.setUint32(off,s.offset,true);d.setUint32(off+4,s.length,true);d.setUint32(off+8,s.rate,true);
+    data.set(new TextEncoder().encode(s.name),off+12);
+  });
+  d.setUint32(508,bankCRC(data.subarray(0,508)),true);data.set(pcm,512);return data;
+}
+export function decodeSampleBank(data,capacity){
+  if(!(data instanceof Uint8Array)||data.length<512||data.length>512+capacity)throw Error('Invalid sample bank size');
+  const d=new DataView(data.buffer,data.byteOffset,data.byteLength),used=d.getUint32(12,true);
+  if(String.fromCharCode(...data.subarray(0,4))!=='SMP2'||d.getUint32(4,true)!==2||used!==data.length-512||
+     bankCRC(data.subarray(0,508))!==d.getUint32(508,true)||bankCRC(data.subarray(512))!==d.getUint32(16,true)||
+     data.subarray(468,508).some(Boolean))throw Error('Invalid sample bank checksum or padding');
+  let slots=emptySamples(),next=0;
+  for(let i=0;i<SAMPLE_SLOTS;i++){
+    const p=20+i*28,offset=d.getUint32(p,true),length=d.getUint32(p+4,true),rate=d.getUint32(p+8,true);
+    if(!length){if(data.subarray(p,p+28).some(Boolean))throw Error('Invalid empty slot');continue;}
+    if(offset!==next||length>used-next)throw Error('Invalid sample offset');
+    const chars=data.subarray(p+12,p+28),end=chars.indexOf(0);
+    if(end>=0&&chars.subarray(end).some(Boolean))throw Error('Invalid sample name padding');
+    const name=String.fromCharCode(...(end<0?chars:chars.subarray(0,end)));
+    slots=stageSample(slots,i,{name,rate,pcm:new Int8Array(data.slice(512+offset,512+offset+length).buffer)});
+    next+=length;
+  }
+  if(next!==used)throw Error('Invalid sample payload length');
+  return slots;
+}

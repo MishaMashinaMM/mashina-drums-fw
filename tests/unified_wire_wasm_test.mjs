@@ -7,7 +7,7 @@ e._initialize();e.web_nor_erase();e.web_boot();
 const nor=()=>new Uint8Array(e.memory.buffer,e.web_nor(),e.web_nor_size());
 let now=0,link=1;
 function exchange(a){new Uint8Array(e.memory.buffer,e.web_ud_wire_in(),a.length).set(a);let n=e.web_ud_wire_call(a.length,++now,link);return new Uint8Array(e.memory.buffer,e.web_ud_wire_out(),n).slice();}
-const c=new DrumLibraryProtocol(exchange);const cap=await c.connect();assert.equal(cap.user,16);assert.equal(cap.library,16);assert.equal(cap.ready,true);assert.deepEqual(await c.sampleCapability(),{slots:16,writable:false,capacity:77312});
+const c=new DrumLibraryProtocol(exchange);const cap=await c.connect();assert.equal(cap.user,16);assert.equal(cap.library,16);assert.equal(cap.ready,true);assert.deepEqual(await c.sampleCapability(),{slots:16,writable:true,capacity:77312});
 const old=await c.read(KIND.CURRENT,0);assert.equal(old.data.length,5020);
 const empty=await c.read(KIND.KIT,0);assert.ok(empty.data.every(x=>x===0));
 const kit=new Uint8Array(1184);kit[0]=1;kit.set(new TextEncoder().encode('WIRE TEST'),4);kit.set(old.data.subarray(0,1164),20);

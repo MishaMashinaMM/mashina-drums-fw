@@ -3,7 +3,7 @@ import {KIND,SIZE,USER_COUNT,KIT_COUNT,SNAPSHOT_COUNT,label,nameOf,renamed,zero,
 import {midiPorts,openMidi} from './drums-library-midi.mjs';
 import {createValidator} from './drums-library-validator.mjs';
 import {initSamples} from './drums-library-samples.mjs';
-const sampleWorkspace=initSamples();
+const sampleWorkspace=initSamples({connection:()=>{if(!device?.connected)throw Error('Connect FM1 first');return device;},task,question,progress});
 const $=id=>document.getElementById(id),el=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
 let validator=null,device=null,snapshot=null,base=null,restoreFile=null,restoreCurrent=false,offline=false,busy=false,tab='backup',kitSlot=0,projectSlot=0;
 let kits=[],projects=[],selected=new Set(),anchor=-1,projectSelected=-1,kitPage=0,fileResolve=null,dragIds=null;
@@ -33,8 +33,8 @@ function selectPort(pairs){return new Promise(resolve=>{
 });}
 function err(e){status(e.message||String(e));showModal('Operation stopped',e.message||String(e),[{label:'Close',run:closeModal}]);}
 async function task(title,fn){
- if(busy)return;busy=true;render();showModal(title,'Preparing…',[],true);
- try{await fn();closeModal();}catch(e){err(e);}finally{busy=false;render();}
+ if(busy)return;busy=true;sampleWorkspace.setBusy(true);render();showModal(title,'Preparing…',[],true);
+ try{await fn();closeModal();}catch(e){err(e);}finally{busy=false;sampleWorkspace.setBusy(false);render();}
 }
 function queueCount(){if(!base||!snapshot)return 0;return snapshot.kits.filter((d,i)=>!equal(d,base.kits[i])).length+snapshot.projects.filter((d,i)=>!equal(d,base.projects[i])).length+(restoreCurrent&&!equal(snapshot.current,base.current)?1:0);}
 function setWorkspace(s,isOffline=false){base=cloneSnapshot(s);snapshot=cloneSnapshot(s);offline=isOffline;restoreCurrent=false;}

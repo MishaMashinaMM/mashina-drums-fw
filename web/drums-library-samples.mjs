@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import {SAMPLE_SLOTS,SAMPLE_RATES,emptySamples,stageSample,sampleBudget} from './drums-sample-core.mjs';
+import {SAMPLE_SLOTS,SAMPLE_RATES,emptySamples,stageSample,sampleBudget,encodeSampleBank,decodeSampleBank} from './drums-sample-core.mjs';
 const el=(tag,txt)=>{const n=document.createElement(tag);if(txt!==undefined)n.textContent=txt;return n;};
 const $=id=>document.getElementById(id);
 const bytes=n=>n.toLocaleString('en-US')+' B';
@@ -33,15 +33,15 @@ function fromJSON(j){
 function toJSON(slots){
   return {format:'mashina-drums-samples',version:1,slots:slots.map(s=>s?{name:s.name,rate:s.rate,pcm:btoa(Array.from(s.pcm,x=>String.fromCharCode(x&255)).join(''))}:null)};
 }
-export function initSamples(){
+export function initSamples(bridge){
   if(!$('sample-rows'))return {setCapability:()=>{}};
-  let slots=emptySamples(),target=0,working=false,preview=null,capacity=PLANNING_CAPACITY,deviceCap=null;
+  let slots=emptySamples(),target=0,working=false,preview=null,capacity=PLANNING_CAPACITY,deviceCap=null,externalBusy=false;
   const status=s=>$('sample-status').textContent=s;
   function render(){
     const b=sampleBudget(slots,capacity);
     $('sample-count').textContent=b.count+' / '+SAMPLE_SLOTS+' slots';
     $('sample-meter').max=capacity;
-    $('sample-capacity-note').textContent=deviceCap?'Connected FM1 reports '+bytes(capacity)+' usable audio bytes. Sample upload is not yet enabled.':'Offline planning limit only; connect to verify actual sample capacity.';
+    $('sample-capacity-note').textContent=deviceCap?'Connected FM1 reports '+bytes(capacity)+' usable audio bytes. '+(deviceCap.writable?'Ready for sample transfers.':'Restart FM1 before writing more samples.'):'Offline planning limit only; connect to verify actual sample capacity.';
     $('sample-meter').value=Math.min(b.used,b.capacity);
     $('sample-used').textContent=kib(b.used)+' / '+kib(b.capacity)+' ('+bytes(b.used)+')';
     $('sample-free').textContent=b.fits?kib(b.remaining)+' free':kib(b.over)+' over budget';
@@ -65,7 +65,9 @@ export function initSamples(){
       actions.append(row);tr.append(actions);rows.append(tr);
     }
     for(const id of ['sample-add','sample-open','sample-save','sample-clear','sample-rate'])$(id).disabled=working;
-    $('sample-write').disabled=true;
+    $('sample-read').disabled=working||externalBusy||!deviceCap;
+    $('sample-write').disabled=working||externalBusy||!deviceCap?.writable||!b.fits;
+    $('sample-write').title=b.fits?'Replace the entire sample bank':'Sample bank exceeds capacity';
   }
   async function task(fn){if(working)return;working=true;render();try{await fn();}catch(e){status(e.message);}finally{working=false;render();}}
   $('sample-add').onclick=()=>$('sample-files').click();
@@ -82,6 +84,33 @@ export function initSamples(){
   $('sample-collection').onchange=e=>{const file=e.target.files[0];e.target.value='';if(!file)return;task(async()=>{const next=fromJSON(JSON.parse(await file.text()));if(slots.some(Boolean)&&!confirm('Replace the offline sample collection?'))return;slots=next;status('Collection loaded. No device changes.');});};
   $('sample-save').onclick=()=>{try{const j=toJSON(slots);const url=URL.createObjectURL(new Blob([JSON.stringify(j)],{type:'application/json'}));const a=el('a');a.href=url;a.download='mashina-drums-samples.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);status('Sample collection saved.');}catch(e){status(e.message);}};
   $('sample-clear').onclick=()=>{if(slots.some(Boolean)&&!confirm('Clear all staged samples?'))return;slots=emptySamples();render();status('Sample staging cleared.');};
+  $('sample-read').onclick=async()=>{
+    if(!deviceCap||working||externalBusy)return;
+    if(slots.some(Boolean)&&!(await bridge.question('Read device samples?','Replace the staged sample collection with the current FM1 bank? Save your collection first if needed.','Read samples')))return;
+    await bridge.task('Read FM1 samples',async()=>{
+      const link=bridge.connection(),r=await link.protocol.readSampleBank(bridge.progress);
+      if(!link.connected)throw Error('FM1 disconnected');
+      slots=decodeSampleBank(r.data,capacity);status('Read and verified sample bank.'+(r.restart?' Restart FM1 to activate it.':''));
+    });
+  };
+  $('sample-write').onclick=async()=>{
+    if(!deviceCap?.writable||working||externalBusy)return;
+    const data=encodeSampleBank(slots,capacity);
+    if(!(await bridge.question('Replace FM1 sample bank?','All 16 sample slots will be replaced by this collection, including empty slots. Existing kits keep their slot numbers but may sound different. Save the original samples first using Read FM1 and Save collection. First use reclaims retired storage. Keep FM1 silent and connected.','Write samples')))return;
+    await bridge.task('Write FM1 samples',async()=>{
+      const link=bridge.connection();
+      try{
+        const before=await link.protocol.readSampleBank(bridge.progress);
+        if(before.restart)throw Error('Restart FM1 before writing another sample bank');
+        const result=await link.protocol.writeSampleBank(data,before.fingerprint,bridge.progress);
+        decodeSampleBank(result.data,capacity);
+        deviceCap={...deviceCap,writable:false};status('Sample bank written and verified. Restart FM1 to activate the new samples.');
+      }catch(e){
+        // Lost commit replies are ambiguous: require reconnect/inspection.
+        deviceCap=null;status('Transfer stopped. Reconnect and inspect the stored bank before retrying. '+e.message);throw e;
+      }
+    });
+  };
   render();
-  return {setCapability(cap){deviceCap=cap;capacity=cap?.capacity??PLANNING_CAPACITY;render();}};
+  return {setCapability(cap){deviceCap=cap;capacity=cap?.capacity??PLANNING_CAPACITY;render();},setBusy(value){externalBusy=value;render();}};
 }
