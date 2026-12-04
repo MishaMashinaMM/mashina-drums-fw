@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import assert from 'node:assert/strict';
 import {SAMPLE_RATES,emptySamples,stageSample,sampleBudget,prepareSamplePayload} from '../web/drums-sample-core.mjs';
-const cap=114176; // verified geometry; production capacity comes from device
+const cap=228864; // verified geometry; production capacity comes from device
 assert.deepEqual(SAMPLE_RATES,[8000,11025,16000,22050,32000]);
 const sample=(n,rate=22050,name='HIT')=>({name,rate,pcm:new Int8Array(n).fill(-12)});
 let s=emptySamples();

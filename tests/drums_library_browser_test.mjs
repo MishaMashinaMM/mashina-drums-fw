@@ -51,7 +51,7 @@ try{
  const download=page.waitForEvent('download');await page.click('#kit-save');await page.getByRole('button',{name:'Save',exact:true}).click();const f=await download;assert.match(f.suggestedFilename(),/collection\.json$/);
  const path=await f.path();const chooser=page.waitForEvent('filechooser');await page.click('#kit-open');await (await chooser).setFiles({name:'collection.json',mimeType:'application/json',buffer:readFileSync(path)});await page.locator('#modal').getByRole('button',{name:'Open collection',exact:true}).click();await page.waitForFunction(()=>document.getElementById('kit-count').textContent==='16');
  await page.click('#connect');await page.waitForFunction(()=>document.getElementById('status').textContent.startsWith('Connected:'),{},{timeout:60000});
- await page.click('[data-tab=samples]');assert.match(await page.locator('#sample-capacity-note').textContent(),/114,176 B/);await page.click('[data-tab=user]');
+ await page.click('[data-tab=samples]');assert.match(await page.locator('#sample-capacity-note').textContent(),/228,864 B/);await page.click('[data-tab=user]');
  await page.locator('#kit-list .item').first().click();await page.locator('#tab-kits details').evaluate(e=>e.open=true);await page.selectOption('#kit-target','2');await page.click('#queue-kits');assert.match(await page.locator('#queue-count').textContent(),/1 changes/);
  await page.click('[data-tab=library]');await page.selectOption('#kit-target','19');await page.click('#queue-kits');assert.match(await page.locator('#queue-count').textContent(),/2 changes/);
  await page.click('#apply');await page.getByRole('button',{name:'Write to FM1',exact:true}).click();await page.waitForFunction(()=>document.getElementById('status').textContent.startsWith('All changes written'),{},{timeout:60000});
@@ -74,12 +74,12 @@ try{
  await page.click('[data-tab=samples]');assert.equal(await page.locator('#sample-write').isEnabled(),true);
  await page.click('#sample-write');await page.getByRole('button',{name:'Write samples',exact:true}).click();
  await page.waitForFunction(()=>document.getElementById('sample-status').textContent.startsWith('Sample bank written and verified.'),{},{timeout:60000});
- assert.equal(await page.locator('#sample-write').isDisabled(),true);
- assert.match(await page.locator('#sample-capacity-note').textContent(),/Restart FM1/);
+ assert.equal(await page.locator('#sample-write').isEnabled(),true);
+ assert.match(await page.locator('#sample-capacity-note').textContent(),/Ready for sample transfers/);
  await page.click('#sample-read');await page.getByRole('button',{name:'Read samples',exact:true}).click();
  await page.waitForFunction(()=>document.getElementById('sample-status').textContent.startsWith('Read and verified sample bank.'),{},{timeout:60000});
  assert.equal(await page.locator('#sample-rows tr').first().locator('input').inputValue(),'TEST HIT');
  assert.match(await page.locator('#sample-used').textContent(),/1,600 B/);
- console.log('PASS: Web Library sample bank write, readback, restart gate and device collection read');
+ console.log('PASS: Web Library sample bank write, readback, no restart and device collection read');
  assert.equal(await page.locator('main').evaluate(e=>getComputedStyle(e).maxWidth),'1920px');assert.deepEqual(errors,[]);console.log('PASS: browser offline collection save/open, connect progress, staged USER/LIBRARY write, complete backup download and EQ/FX restoration');
 }catch(error){console.error(error);for(const p of browser?.contexts().flatMap(c=>c.pages())||[])console.error('Browser state:',await p.locator('body').innerText());throw error;}finally{await browser?.close();await new Promise(r=>server.close(r));}

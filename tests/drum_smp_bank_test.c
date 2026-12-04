@@ -7,7 +7,7 @@ static uint8_t nor[0x100000],baseline[0x100000],a[SMP_DATA_BYTES],b[SMP_DATA_BYT
 static int fail=-1,ops;
 static uint32_t partial;
 static int owned(uint32_t off,uint32_t n){
-    for(unsigned bank=0;bank<2;bank++)for(unsigned s=0;s<SMP_BANK_SECTORS;s++){
+    for(unsigned bank=0;bank<1;bank++)for(unsigned s=0;s<SMP_BANK_SECTORS;s++){
         uint32_t lo=smp_sectors[bank][s];
         if(off>=lo&&off<lo+SMP_SECTOR&&n<=lo+SMP_SECTOR-off)return 1;
     }return 0;
@@ -48,12 +48,12 @@ int main(void){
     uint8_t h[SMP_HEADER],v[SMP_HEADER],page[SMP_PAGE];
     /* Check every byte of the proposed storage layout. */
     unsigned total=0;
-    for(unsigned bank=0;bank<2;bank++)for(unsigned s=0;s<SMP_BANK_SECTORS;s++){
+    for(unsigned bank=0;bank<1;bank++)for(unsigned s=0;s<SMP_BANK_SECTORS;s++){
         uint32_t p=smp_sectors[bank][s];assert(p%4096==0);
-        assert((p>=0x97000&&p<0xA0000)||(p>=0xDC000&&p<0xE0000)||(p>=0xE5000&&p<0xE8000)||(SMP_BANK_SECTORS>=19u&&p>=0xB6000&&p<0xCC000)||(SMP_BANK_SECTORS==28u&&p>=0x81000&&p<0x93000));
+        assert((p>=0x97000&&p<0xA0000)||(p>=0xDC000&&p<0xE0000)||(p>=0xE5000&&p<0xE8000)||(SMP_BANK_SECTORS>=19u&&p>=0xB6000&&p<0xCC000)||(SMP_BANK_SECTORS==56u&&p>=0x81000&&p<0x93000));
         for(unsigned i=0;i<bank*SMP_BANK_SECTORS+s;i++)assert(p!=smp_sectors[i/SMP_BANK_SECTORS][i%SMP_BANK_SECTORS]);
         assert(smp_address(bank,s*4096)==p);total+=4096;
-    }assert(total==2*SMP_BANK_BYTES);
+    }assert(total==SMP_BANK_BYTES);
     for(uint32_t i=0;i<SMP_DATA_BYTES;i++){a[i]=(uint8_t)(i*29);b[i]=(uint8_t)(i*71+11);}
     uint32_t ca=~smp_crc_add(~0u,a,sizeof a),cb=~smp_crc_add(~0u,b,sizeof b);
     memset(nor,0x55,sizeof nor);header(h);
@@ -64,9 +64,9 @@ int main(void){
     assert(smp_current(&io,v)==0&&smp_get32(v+16)==ca);
     memcpy(baseline,nor,sizeof nor);
     ops=0;assert(smp_commit(&io,h,source,b,cb,0)==SMP_OK);
-    int nops=ops;assert(smp_current(&io,v)==1&&smp_get32(v+16)==cb);
+    int nops=ops;assert(smp_current(&io,v)==0&&smp_get32(v+16)==cb);
     for(uint32_t off=0;off<SMP_DATA_BYTES;off+=SMP_PAGE){
-        assert(!smp_read(&io,1,SMP_HEADER+off,page,SMP_PAGE));
+        assert(!smp_read(&io,0,SMP_HEADER+off,page,SMP_PAGE));
         assert(!memcmp(page,b+off,SMP_PAGE));
     }
     const uint32_t cuts[]={0,1,127};
@@ -74,14 +74,14 @@ int main(void){
         memcpy(nor,baseline,sizeof nor);ops=0;fail=cut;partial=cuts[j];
         assert(smp_commit(&io,h,source,b,cb,0)!=SMP_OK);
         int chosen=smp_current(&io,v);
-        assert(chosen==0||chosen==1);assert(smp_get32(v+16)==(chosen==0?ca:cb));
+        assert(chosen==-1||chosen==0);if(chosen==0)assert(smp_get32(v+16)==ca||smp_get32(v+16)==cb);
         for(uint32_t i=0;i<sizeof nor;i+=SMP_SECTOR)if(!owned(i,SMP_SECTOR))assert(!memcmp(nor+i,baseline+i,SMP_SECTOR));
-        fail=-1;ops=0;assert(smp_commit(&io,h,source,b,cb,0)==SMP_OK);
+        fail=-1;ops=0;assert(smp_commit(&io,h,source,b,cb,1)==SMP_OK);
         assert(smp_current(&io,v)>=0&&smp_get32(v+16)==cb);
     }
-    /* Corruption of a committed generation falls back to the old copy. */
+    /* Corruption invalidates the collection rather than playing damaged audio. */
     memcpy(nor,baseline,sizeof nor);fail=-1;ops=0;
     assert(smp_commit(&io,h,source,b,cb,0)==SMP_OK);
-    nor[smp_address(1,8192)+31]^=1;assert(smp_current(&io,v)==0);
+    nor[smp_address(0,8192)+31]^=1;assert(smp_current(&io,v)==-1);
     printf("PASS: %u bytes physical map, %u byte payload, 16 variable slots, torn updates and retries\n",total,SMP_DATA_BYTES);
 }

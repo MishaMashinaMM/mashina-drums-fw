@@ -62,7 +62,7 @@ function bankCRC(a){let c=0xffffffff;for(const b of a){c^=b;for(let i=0;i<8;i++)
 export function encodeSampleBank(slots,capacity){
   const {pcm,descriptors}=prepareSamplePayload(slots,capacity);
   const data=new Uint8Array(SAMPLE_HEADER_BYTES+pcm.length),d=new DataView(data.buffer);
-  data.set([83,77,80,50]);d.setUint32(4,2,true);d.setUint32(12,pcm.length,true);
+  data.set([83,77,80,51]);d.setUint32(4,3,true);d.setUint32(12,pcm.length,true);
   d.setUint32(16,bankCRC(pcm),true);
   descriptors.forEach((s,i)=>{const off=20+i*28;
     d.setUint32(off,s.offset,true);d.setUint32(off+4,s.length,true);d.setUint32(off+8,s.rate,true);
@@ -73,7 +73,7 @@ export function encodeSampleBank(slots,capacity){
 export function decodeSampleBank(data,capacity){
   if(!(data instanceof Uint8Array)||data.length<512||data.length>512+capacity)throw Error('Invalid sample bank size');
   const d=new DataView(data.buffer,data.byteOffset,data.byteLength),used=d.getUint32(12,true);
-  if(String.fromCharCode(...data.subarray(0,4))!=='SMP2'||d.getUint32(4,true)!==2||used!==data.length-512||
+  if(String.fromCharCode(...data.subarray(0,4))!=='SMP3'||d.getUint32(4,true)!==3||used!==data.length-512||
      bankCRC(data.subarray(0,508))!==d.getUint32(508,true)||bankCRC(data.subarray(512))!==d.getUint32(16,true)||
      data.subarray(468,508).some(Boolean))throw Error('Invalid sample bank checksum or padding');
   let slots=emptySamples(),next=0;

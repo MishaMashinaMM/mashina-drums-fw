@@ -4,7 +4,7 @@ const el=(tag,txt)=>{const n=document.createElement(tag);if(txt!==undefined)n.te
 const $=id=>document.getElementById(id);
 const bytes=n=>n.toLocaleString('en-US')+' B';
 const kib=n=>(n/1024).toFixed(2)+' KiB';
-const PLANNING_CAPACITY=114176; // Not a device-reported capacity; never used to authorize writes.
+const PLANNING_CAPACITY=228864; // Not a device-reported capacity; never used to authorize writes.
 let audio=null;
 async function decode(file,rate){
   audio??=new AudioContext();
@@ -41,7 +41,7 @@ export function initSamples(bridge){
     const b=sampleBudget(slots,capacity);
     $('sample-count').textContent=b.count+' / '+SAMPLE_SLOTS+' slots';
     $('sample-meter').max=capacity;
-    $('sample-capacity-note').textContent=deviceCap?'Connected FM1 reports '+bytes(capacity)+' usable audio bytes. '+(deviceCap.writable?'Ready for sample transfers.':'Restart FM1 before writing more samples.'):'Offline planning limit only; connect to verify actual sample capacity.';
+    $('sample-capacity-note').textContent=deviceCap?'Connected FM1 reports '+bytes(capacity)+' usable audio bytes. '+(deviceCap.writable?'Ready for sample transfers.':'Sample storage is locked.'):'Offline planning limit only; connect to verify actual sample capacity.';
     $('sample-meter').value=Math.min(b.used,b.capacity);
     $('sample-used').textContent=kib(b.used)+' / '+kib(b.capacity)+' ('+bytes(b.used)+')';
     $('sample-free').textContent=b.fits?kib(b.remaining)+' free':kib(b.over)+' over budget';
@@ -90,24 +90,23 @@ export function initSamples(bridge){
     await bridge.task('Read FM1 samples',async()=>{
       const link=bridge.connection(),r=await link.protocol.readSampleBank(bridge.progress);
       if(!link.connected)throw Error('FM1 disconnected');
-      slots=decodeSampleBank(r.data,capacity);status('Read and verified sample bank.'+(r.restart?' Restart FM1 to activate it.':''));
+      slots=decodeSampleBank(r.data,capacity);status('Read and verified sample bank.');
     });
   };
   $('sample-write').onclick=async()=>{
     if(!deviceCap?.writable||working||externalBusy)return;
     const data=encodeSampleBank(slots,capacity);
-    if(!(await bridge.question('Replace FM1 sample bank?','All 16 sample slots will be replaced by this collection, including empty slots. Existing kits keep their slot numbers but may sound different. Save the original samples first using Read FM1 and Save collection. First use reclaims retired storage. Keep FM1 silent and connected.','Write samples')))return;
+    if(!(await bridge.question('Replace FM1 sample bank?','All 16 sample slots will be replaced by this collection, including empty slots. Existing kits keep their slot numbers but may sound different. Save the original samples first using Read FM1 and Save collection. Stop external sequencers and automated playback before writing. FM1 enters PANIC and ignores notes during the transfer. This overwrites the only sample bank; an interrupted transfer can erase your collection. Keep FM1 powered and connected.','Write samples')))return;
     await bridge.task('Write FM1 samples',async()=>{
       const link=bridge.connection();
       try{
         const before=await link.protocol.readSampleBank(bridge.progress);
-        if(before.restart)throw Error('Restart FM1 before writing another sample bank');
         const result=await link.protocol.writeSampleBank(data,before.fingerprint,bridge.progress);
         decodeSampleBank(result.data,capacity);
-        deviceCap={...deviceCap,writable:false};status('Sample bank written and verified. Restart FM1 to activate the new samples.');
+        status('Sample bank written and verified. Ready to play.');
       }catch(e){
         // Lost commit replies are ambiguous: require reconnect/inspection.
-        deviceCap=null;status('Transfer stopped. Reconnect and inspect the stored bank before retrying. '+e.message);throw e;
+        deviceCap=null;status('Transfer stopped. Reconnect and restore the saved sample collection if necessary. '+e.message);throw e;
       }
     });
   };
