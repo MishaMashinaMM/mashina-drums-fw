@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * Included by unified_wire.c. Stream a complete SMP2 bank via the existing
+ * Included by unified_wire.c. Stream a complete SMP3 bank via the existing
  * bounded USB session. No full-bank RAM allocation or raw flash commands.
  * Header and page buffers reuse the existing kit transfer buffers.
  * Single-bank writes mute and detach playback before the first erase;
@@ -67,7 +67,7 @@ static uint32_t udw_sample_reply(const uint8_t *a,uint32_t n,uint8_t *out,uint32
         udw_smp_seq=bank<0?1u:smp_get32(udw_data+8)+1u;
         uint32_t token=udw_open(4,0,0,now,link);
         udw.len=SMP_HEADER;udw_smp_crc=~0u;
-        uint32_t f=irq_save();ud_smp_flash_busy=1;panic_all_req=1;irq_restore(f);ui.force=1;
+        uint32_t f=irq_save();ud_smp_flash_busy=1;panic_all_req=1;memset(abuf,0,sizeof abuf);irq_restore(f);ui.force=1;
         udw_p14(out+2,token);return 4;
     }
     if(n<3||!udw.mode||udw_u14(a+1)!=udw.token){out[1]=UDW_SESSION;return 2;}

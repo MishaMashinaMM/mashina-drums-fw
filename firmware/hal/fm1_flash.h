@@ -244,22 +244,22 @@ static RAMFN int fl_read_ram(uint32_t off, uint8_t *dst, uint32_t n)   /* 0x0B f
 
 /* ---- XIP side (normal .text) ---- */
 
-/* Once at boot, before any XIP read of the data region: map the data area
+#ifndef FL_PARK
+#define FL_PARK() ((void)0)
+#endif
+/* Before any XIP read of the data region: map the data area
  * as an unencrypted XIP window (as the SDK's IOCTL_SET_VM_INFO does). */
 static void fl_plain_window_init(void)
 {
+    __asm__ volatile("cli" ::: "memory"); FL_PARK();
     SFCENC_CON &= (uint8_t)~2u;
     SFCENC_UNENC_L = FL_XIP(FL_PLAIN_LO);           /* application/config remains encrypted */
     SFCENC_UNENC_H = 0x07FFFFFFu;
     SFCENC_CON |= 2u;
-    __asm__ volatile("cli" ::: "memory");
     fl_inval(FL_PLAIN_LO, 0x100000u - FL_PLAIN_LO);     /* drop any decrypted lines */
     __asm__ volatile("csync\n\tsti" ::: "memory");
 }
 
-#ifndef FL_PARK
-#define FL_PARK()                                 /* (0.9.12) the app: the second core out of its work (fm1_mc_park) */
-#endif
 static inline uint32_t irq_save(void) { __asm__ volatile("cli" ::: "memory"); FL_PARK(); return 0; }
 static inline void irq_restore(uint32_t f) { (void)f; __asm__ volatile("csync\n\tsti" ::: "memory"); }
 

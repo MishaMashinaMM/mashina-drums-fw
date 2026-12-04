@@ -17,6 +17,8 @@ on:
       - 'firmware/hal/**'
       - 'web/drums-installer.html'
       - 'web/drums-installer.mjs'
+      - 'web/drums-library-samples.mjs'
+      - 'web/emu/drums-library-protocol.mjs'
 permissions:
   contents: read
 jobs:

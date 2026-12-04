@@ -96,7 +96,7 @@ export function initSamples(bridge){
   $('sample-write').onclick=async()=>{
     if(!deviceCap?.writable||working||externalBusy)return;
     const data=encodeSampleBank(slots,capacity);
-    if(!(await bridge.question('Replace FM1 sample bank?','All 16 sample slots will be replaced by this collection, including empty slots. Existing kits keep their slot numbers but may sound different. Save the original samples first using Read FM1 and Save collection. Stop external sequencers and automated playback before writing. FM1 enters PANIC and ignores notes during the transfer. This overwrites the only sample bank; an interrupted transfer can erase your collection. Keep FM1 powered and connected.','Write samples')))return;
+    if(!(await bridge.question('Replace FM1 sample bank?','All 16 sample slots will be replaced by this collection, including empty slots. Existing kits keep their slot numbers but may sound different. Save the original samples first using Read FM1 and Save collection. Stop external sequencers and automated playback before writing. FM1 enters PANIC and ignores notes during the transfer. This overwrites the only sample bank; an interrupted transfer can erase your collection. Save your new collection as well before writing. Keep FM1 powered and connected.','Write samples')))return;
     await bridge.task('Write FM1 samples',async()=>{
       const link=bridge.connection();
       try{
@@ -105,7 +105,7 @@ export function initSamples(bridge){
         decodeSampleBank(result.data,capacity);
         status('Sample bank written and verified. Ready to play.');
       }catch(e){
-        // Lost commit replies are ambiguous: require reconnect/inspection.
+        // A lost reply or interrupted overwrite is ambiguous; inspect before retrying.
         deviceCap=null;status('Transfer stopped. Reconnect and restore the saved sample collection if necessary. '+e.message);throw e;
       }
     });

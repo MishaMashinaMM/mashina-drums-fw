@@ -85,7 +85,7 @@ static inline int smp_metadata_valid(const uint8_t *h)
     for(unsigned j=SMP_DESC+SMP_SLOTS*SMP_DESC_BYTES;j<SMP_HEADER_CRC;j++)if(h[j])return 0;
     return next==used;
 }
-/* Never read across a physical sector boundary; bank B is segmented. */
+/* Never read across a physical sector boundary; the bank is segmented. */
 static inline int smp_read(const smp_io_t *io,unsigned bank,uint32_t pos,void *dest,uint32_t n)
 {
     uint8_t *p=dest;
@@ -120,8 +120,7 @@ static inline int smp_current(const smp_io_t *io,uint8_t *h)
  * For the first initialization ONLY, require separate approval to reclaim
  * obsolete sectors. A failed first initialization can be explicitly retried.
  * A destructive write can invalidate the old collection; never play until validated.
- * Source provides bytes sequentially and can read unchanged samples from
- * the active bank. It MUST NOT reference the bank being erased.
+ * Source must be external to the bank being erased and replayable.
  * expected_crc is independently supplied by the sender.
  * Full-size buffering in RAM is deliberately not required. */
 static inline int smp_commit(const smp_io_t *io,const uint8_t *metadata,

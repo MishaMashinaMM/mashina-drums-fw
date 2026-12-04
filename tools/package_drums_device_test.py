@@ -40,10 +40,14 @@ console.log('PASS: DRUMS FWSC identity, layout and OTA entry');
 """],cwd=out,check=True)
 (out/"READ-ME-FIRST.txt").write_text("""MASHINA DRUMS v1.0 — DRUM-SMP hardware test
 
-DRUM-SMP: 16 sample slots sharing 114,176 audio bytes. No embedded samples.
+DRUM-SMP: 16 sample slots sharing 228,864 audio bytes. No embedded samples.
 On SEL, select DRUM-SMP using K3 and select a sample using K4.
 Use the matching Web Library SAMPLES tab to import audio, choose any of five
-rates, and write samples. Restart FM1 after writing to activate the new bank.
+rates, and write samples. Stop external sequencers before writing. FM1 enters
+PANIC MODE during upload and activates verified samples immediately.
+Save your sample collection before writing; interrupted uploads can erase it.
+Export SMP2 sample collections with the previous Web Library before flashing;
+this new single-bank format cannot read the old on-device sample banks.
 Firmware updates may erase sample audio. Before every update, Read FM1 and
 Save collection in SAMPLES; restore that collection afterward if necessary.
 Back up kits and projects separately. This build uses 16 USER + 16 LIBRARY.
