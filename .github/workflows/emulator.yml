@@ -312,9 +312,12 @@ jobs:
           touch build/pages/.nojekyll
       - uses: actions/upload-pages-artifact@v3
         with:
+          name: github-pages-${{ github.run_attempt }}
           path: build/pages
       - id: deployment
         uses: actions/deploy-pages@v4
+        with:
+          artifact_name: github-pages-${{ github.run_attempt }}
       - name: Publish official v1.0 release
         env:
           GH_TOKEN: ${{ github.token }}
