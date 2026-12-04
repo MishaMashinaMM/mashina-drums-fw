@@ -444,6 +444,11 @@ EXPORT uint32_t web_ud_device_busy(void){return ud_busy(&ud_device);}
 EXPORT uint32_t web_ud_device_hit_pad(uint32_t pad,uint32_t vel){ud_apply_device_budget(load_tight);return ud_hit_pad(&ud_device,pad,vel);}
 EXPORT uint32_t web_ud_library_slots(void){return UDL_SLOTS;}
 EXPORT uint32_t web_ud_classic_enabled(void){return UD_CLASSIC;}
+#if UD_SMP
+EXPORT uint32_t web_ud_smp_reload(void){ud_panic(&ud_device);ud_panic(&web_ud);ud_smp_boot();return ud_smp_bank.slot[0].len;}
+EXPORT uint32_t web_ud_smp_length(uint32_t i){return i<4u?ud_smp_bank.slot[i].len:0;}
+EXPORT const char *web_ud_smp_name(uint32_t i){return ud_smp_name(i);}
+#endif
 EXPORT uint32_t web_ud_fx_page(void){return ud_fx_page;}
 EXPORT int32_t web_ud_fx_value(uint32_t p,uint32_t k){int16_t *v;const param_desc_t *d=ud_fx_desc(p,k,&v);return d&&v?*v:-32768;}
 EXPORT uint32_t web_ud_fx_pages(void){return UD_FX_PAGES;}

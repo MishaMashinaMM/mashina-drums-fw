@@ -43,9 +43,16 @@ static const uint8_t ud_ui_models[]={ENGI_DRUM,ENGI_DRUMLAB,ENGI_DRUMAC,ENGI_DRU
 #if UD_CLASSIC
 ,UD_CLASSIC_808,UD_CLASSIC_909
 #endif
+#if UD_SMP
+,UD_SMP_MODEL
+#endif
 };
 #define UD_UI_MODELS (sizeof ud_ui_models/sizeof ud_ui_models[0])
-static const char *const ud_ui_model_names[]={"DRUM-X","DRUM-LAB","DRUM-AC","DRUM-IND","DRUM-808","DRUM-909"};
+static const char *const ud_ui_model_names[]={"DRUM-X","DRUM-LAB","DRUM-AC","DRUM-IND","DRUM-808","DRUM-909"
+#if UD_SMP
+,"DRUM-SMP"
+#endif
+};
 static const char *const ud_ui_sounds[6][16]={
     {"KICK","SNARE","CLAP","C-HAT","O-HAT","TOM","RIM","BELL"},
     {"KICK","SNARE","HEAVY SNARE","CLAP","C-HAT","O-HAT","TOM","METAL","CRASH","NOISE TOM"},
@@ -58,6 +65,12 @@ static uint32_t ud_ui_model(void){
     uint32_t e=ud_track_kit(&ud_device,udg_track)->pad[ud_ui_pad].layer[ud_ui_layer].model;
     for(uint32_t i=0;i<UD_UI_MODELS;++i)if(ud_ui_models[i]==e)return i;
     return 0;
+}
+static const char *ud_ui_sound_name(uint32_t model,uint32_t kind){
+#if UD_SMP
+    if(ud_is_smp(ud_ui_models[model]))return ud_smp_name(kind);
+#endif
+    return ud_ui_sounds[model][kind];
 }
 typedef struct{const char *name;uint8_t field;} ud_ui_control_t;
 static const ud_ui_control_t ud_ui_map[]={{"MIDI NOTE",0},{"PAD ON",11},{"ENGINE",2},{"SOUND",3}};
@@ -86,6 +99,7 @@ static const ud_ui_control_t ud_ui_classic[]={{"TUNE",16},{"DECAY",17},{"ATTACK"
 static const ud_ui_control_t *ud_ui_fields(uint32_t *count)
 {
     *count=4;
+    if(ud_is_smp(ud_ui_models[ud_ui_model()])&&(ud_ui_page==UDUI_EDIT||ud_ui_page==UDUI_LFO)){*count=0;return ud_ui_map;}
     switch(ud_ui_page){
     case UDUI_MAP:return ud_ui_map;case UDUI_MIX:return ud_ui_mix;case UDUI_VEL:return ud_ui_vel;case UDUI_PERF:return ud_ui_perf;case UDUI_LFO:return ud_ui_lfo;case UDUI_BANK:*count=3;return ud_ui_bank;case UDUI_HUMAN:*count=3;return ud_ui_human;case UDUI_ALT:return ud_ui_alt;case UDUI_FX:return ud_ui_fx;
     case UDUI_EDIT:switch(ud_ui_model()){
@@ -128,6 +142,7 @@ static int ud_cm_glo_range(uint32_t f,int32_t *lo,int32_t *hi){
 }
 static int ud_cm_range(uint32_t model,uint32_t field,int32_t *lo,int32_t *hi){
     *lo=0;*hi=127;
+    if(UD_SMP&&model==6u&&((field>=16&&field<=44)||(field>=48&&field<=52)))return 0;
     if(field==1||field==11||(field>=53&&field<=56))*hi=1;
     else if(field==57){*lo=1;*hi=100;}else if(field==58)*hi=4;else if(field>=59&&field<=62)*hi=100;
     else if(field==5){*lo=-64;*hi=64;}
@@ -162,6 +177,7 @@ static void ud_cm_capture(uint32_t target,uint32_t field){
     ud_cm_settle=1;ud_cm_settle_ms=fm1_ms;irq_restore(lock);ui.force=1;ud_ui_dirty=1;
 }
 static const char *ud_cm_label(uint32_t target,uint32_t field){
+    if(UD_SMP&&(target&7)==6&&(field&128u)){field&=127u;target=(target&~7u)|5u;}
     if((target&7)==7){static const char *const names[]={"MIDI RX","TRACK LEVEL","TRACK PAN","TRANSPOSE","FINE","TRACK OFFSET","CHORUS","DELAY","REVERB","DIST"};
         if(field<10)return names[field];if(field<26)return "PAD MIXER LEVEL";if(field<30)return G_EQ_DESC[field-26].label;return "?";}
     if((target&7)==6){int16_t *vp;const param_desc_t *pd=ud_fx_desc(field/4,field%4,&vp);return pd?pd->label:"FX";}
@@ -177,6 +193,7 @@ static const char *ud_cm_label(uint32_t target,uint32_t field){
 }
 static int ud_cm_compatible(const uint8_t *r){
     uint32_t m=r[2]&7,t=r[1]>>4,p=(r[2]>>3)&15,l=r[2]>>7;
+    if(UD_SMP&&m==6&&(r[3]&128u))return t<UD_TRACKS&&ud_get_track(&ud_device,t,p,l,2)==UD_SMP_MODEL;
     if(m==6){int16_t *v;return ud_fx_desc(r[3]/4,r[3]%4,&v)!=0;}
     if(m==7){int32_t lo,hi;return t<UD_TRACKS&&ud_cm_glo_range(r[3],&lo,&hi);}
     return m<UD_UI_MODELS&&t<UD_TRACKS&&ud_get_track(&ud_device,t,p,l,2)==ud_ui_models[m];
@@ -194,7 +211,10 @@ static void ud_cm_receive(uint32_t ch,uint32_t cc,uint32_t value){
         uint32_t a=r[4]&CM_REV?r[6]:r[5],b=r[4]&CM_REV?r[5]:r[6];
         uint32_t out=r[4]&CM_TGL?(value<64?a:b):(a*(127-value)+b*value+63)/127;
         uint32_t m=r[2]&7;
-        if(m==6){int16_t *vp;const param_desc_t *pd=ud_fx_desc(r[3]/4,r[3]%4,&vp);
+        if(UD_SMP&&m==6&&(r[3]&128u)){
+            int32_t lo,hi;uint32_t field=r[3]&127u;if(!ud_cm_range(6,field,&lo,&hi))continue;
+            ud_set_track(&ud_device,r[1]>>4,(r[2]>>3)&15,r[2]>>7,field,lo+((int32_t)out*(hi-lo)+63)/127);
+        }else if(m==6){int16_t *vp;const param_desc_t *pd=ud_fx_desc(r[3]/4,r[3]%4,&vp);
             if(!pd||!vp)continue;uint32_t prev=song.g[G_RTYPE];
             *vp=pd->min+((int32_t)out*(pd->max-pd->min)+63)/127;ud_cm_fx_adjust(prev);
         }else if(m==7){
@@ -226,7 +246,7 @@ static void ud_fx_turn(uint32_t k,int32_t delta){
 }
 static void ud_ui_change(uint32_t k,uint32_t f,int32_t delta)
 {
-    if(cm_wait==2){int32_t lo,hi;uint32_t m=ud_ui_model();if(ud_cm_range(m,f,&lo,&hi))ud_cm_capture(m|(ud_ui_pad<<3)|(ud_ui_layer<<7),f);return;}
+    if(cm_wait==2){int32_t lo,hi;uint32_t m=ud_ui_model();if(ud_cm_range(m,f,&lo,&hi))ud_cm_capture(m|(ud_ui_pad<<3)|(ud_ui_layer<<7),f|(UD_SMP&&m==6u?128u:0u));return;}
     int32_t lo,hi;uint32_t model=ud_ui_model();
     int32_t range=ud_cm_range(model,f,&lo,&hi)?hi-lo:0;
     delta=ud_speed(EN_K1+k,delta,range,(2u<<16)|((uint32_t)ud_ui_page<<13)|(udg_track<<11)|(ud_ui_pad<<7)|(ud_ui_layer<<6)|f);
@@ -641,7 +661,7 @@ static int ud_ui_input(uint32_t pressed)
         else if(UDP(B_SAVE)){if(ud_ui_page!=UDUI_SAVE){ud_ui_name_on=0;ud_ui_allow=0;}ud_ui_page=UDUI_SAVE;}
         else{
             uint32_t count;
-            if(was&&ud_ui_page==UDUI_EDIT){ud_ui_fields(&count);ud_ui_sub=(uint8_t)((ud_ui_sub+1)%((count+3)/4));}
+            if(was&&ud_ui_page==UDUI_EDIT){ud_ui_fields(&count);ud_ui_sub=count?(uint8_t)((ud_ui_sub+1)%((count+3)/4)):0;}
             else{ud_ui_page=UDUI_EDIT;}
         }
         ud_ui_dirty=1;
@@ -777,7 +797,7 @@ static int ud_ui_input(uint32_t pressed)
     if(select&&ud_ui_arp()){ud_arp_page=clamp((int32_t)(ud_ui_page==UDUI_ALT)+select,0,1);ud_ui_page=ud_arp_page?UDUI_ALT:UDUI_HUMAN;ud_ui_dirty=1;}
     uint32_t count;const ud_ui_control_t *fields=ud_ui_fields(&count);
     if(ud_ui_page==UDUI_EDIT){
-        uint32_t last=(count+3)/4-1;
+        uint32_t last=count?(count+3)/4-1:0;
         ud_ui_sub=clamp(ud_ui_sub,0,last);
         if(select){ud_ui_sub=clamp((int32_t)ud_ui_sub+select,0,(int32_t)last);ud_ui_dirty=1;}
     }
@@ -813,7 +833,8 @@ static const char *ud_ui_value(char *b,uint32_t field,int32_t v)
     if(field==51){uint32_t r=ud_lfo_rate10(clamp(v,0,63));fmt_int(b,r/10);uint32_t n=str_len(b);b[n++]='.';b[n++]='0'+r%10;b[n]=0;str_cpy(b+n," Hz",4);return b;}
     if(field==52){if(!v)return "OFF";fmt_int(b,(v*100+63)/127);str_cpy(b+str_len(b),"%",2);return b;}
     if(field==2)return ud_ui_model_names[ud_ui_model()];
-    if(field==3)return ud_ui_sounds[ud_ui_model()][clamp(v,0,ud_kind_count(ud_ui_models[ud_ui_model()])-1)];
+    if(field==3)return ud_ui_sound_name(ud_ui_model(),clamp(v,0,ud_kind_count(ud_ui_models[ud_ui_model()])-1));
+    if(field==48&&ud_is_smp(ud_ui_models[ud_ui_model()]))return "N/A";
     if(field==8){static const char *const s[]={"LINEAR","SOFT","HARD","FIXED"};return s[clamp(v,0,3)];}
     fmt_int(b,v);if(field>=12&&field<=15)str_cpy(b+str_len(b),"%",2);
     return b;
@@ -1010,6 +1031,7 @@ static void ud_ui_edit_draw(void){
     uint32_t env=ud_ui_env();
     uint32_t arp=ud_ui_arp();
     uint32_t pages=env?3:arp?2:ud_ui_page==UDUI_FX?UD_FX_PAGES:(count+3)/4;
+    if(!pages)pages=1;
     if(ud_ui_page==UDUI_EDIT&&ud_ui_sub>=pages)ud_ui_sub=pages-1;
     uint32_t map=ud_ui_page==UDUI_MAP,fxpage=ud_ui_page==UDUI_FX;
     uint32_t edit=ud_ui_page==UDUI_EDIT;
@@ -1017,7 +1039,7 @@ static void ud_ui_edit_draw(void){
     uint32_t compact=env||map||edit||lfo||bank||arp||(fxpage&&!ud_fx_page);
     /* Structural changes alone require a new screen. Pad, layer, engine,
      * sound and edited values are region/cell changes. */
-    uint32_t sig=ud_ui_page|(edit?((uint32_t)ud_ui_sub<<8):0)|(fxpage?((uint32_t)ud_fx_page<<16):0);
+    uint32_t sig=ud_ui_page|((edit||lfo)&&!count?(1u<<24):0)|(edit?((uint32_t)ud_ui_sub<<8):0)|(fxpage?((uint32_t)ud_fx_page<<16):0);
     char b[48],v[24];
     int full=ui.force||ud_ui_edit_signature!=sig;
     if(full){
@@ -1031,7 +1053,7 @@ static void ud_ui_edit_draw(void){
         draw_text_line(3,4,59,&AF_S,b,T_MID,T_BG,0);
         str_cpy(b,ud_ui_model_names[model],sizeof b);
         str_cpy(b+str_len(b)," / ",4);
-        str_cpy(b+str_len(b),ud_ui_sounds[model][ud_sound_kind(l->model,l->kind)],sizeof b-str_len(b));
+        str_cpy(b+str_len(b),ud_ui_sound_name(model,ud_sound_kind(l->model,l->kind)),sizeof b-str_len(b));
         draw_text_line(66,4,171,&AF_S,b,T_VALUE,T_BG,0);
         }
     }
@@ -1042,12 +1064,13 @@ static void ud_ui_edit_draw(void){
         cv_rect(48,1,(ud_ui_page==UDUI_PERF||lfo||bank||arp)?110:65,16,RGB(58,58,58));
         cv_text_in(51,1,(ud_ui_page==UDUI_PERF||lfo||bank||arp)?104:59,&AF_S,env?(ud_ui_page==UDUI_PERF?"PERFORMANCE":ud_ui_page==UDUI_VEL?"VELOCITY":"MIX"):fxpage?ud_fx_groups[ud_fx_page]:map?"PAD MAP":lfo?"MODULATION":bank?"BANK MODE":arp?(ud_ui_page==UDUI_ALT?"ALTERNATE":"HUMANIZE"):edit?ud_ui_model_names[model]:"SOUND",T_TEXT,RGB(58,58,58));
         if(fxpage&&ud_fx_page)cv_text(118,1,&AF_S,ud_fx_titles[ud_fx_page],T_VALUE);
-        if(edit)cv_text_fit(117,1,&AF_S,ud_ui_sounds[model][ud_sound_kind(l->model,l->kind)],T_VALUE,T_BG,94);
+        if(edit)cv_text_fit(117,1,&AF_S,ud_ui_sound_name(model,ud_sound_kind(l->model,l->kind)),T_VALUE,T_BG,94);
         fmt_int(b,env?(ud_ui_env_index()+1):arp?(ud_ui_page==UDUI_ALT?2:1):fxpage?ud_fx_page+1:edit?ud_ui_sub+1:1);str_cpy(b+str_len(b),"/",2);fmt_int(b+str_len(b),pages);
         cv_text_r(237,1,&AF_S,b,T_VALUE,T_BG);
         if(cm_wait==2){cv_rect(0,0,240,18,T_BG);cv_text_in(0,1,240,&AF_S,"CC CAPTURED - TURN KNOB",T_VALUE,T_BG);}
         ud_cv_region(0,222,&ud_foot_cache,full);
     }
+    if(!count){if(full)draw_text_line(3,123,234,&AF_S,edit?"NO EDITABLE PARAMETERS":"NOT AVAILABLE",T_MID,T_BG,1);ui.force=0;return;}
     ui.force=full;
     for(uint32_t k=0;k<4;++k){
         if(fxpage&&ud_fx_page){

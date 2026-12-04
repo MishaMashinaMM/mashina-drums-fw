@@ -2,7 +2,7 @@
 name: MASHINA DRUMS classic integrated emulator and compile
 on:
   push:
-    branches: [classic-808-909, weighted-polyphony]
+    branches: [classic-808-909, weighted-polyphony, drum-smp-experiment]
   workflow_dispatch:
 permissions:
   contents: read
@@ -124,6 +124,7 @@ jobs:
           /tmp/eq-parity
       - name: Validate new models and existing device functions
         run: |
+          if [ "${GITHUB_REF_NAME}" = drum-smp-experiment ]; then node tests/drum_smp_wasm_test.mjs; fi
           node tests/classic_device_wasm_test.mjs
           node tests/unified_device_wasm_test.mjs
           node tests/unified_library_wasm_test.mjs

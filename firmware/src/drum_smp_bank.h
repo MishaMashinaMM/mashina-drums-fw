@@ -7,7 +7,9 @@
 #ifndef DRUM_SMP_BANK_H
 #define DRUM_SMP_BANK_H
 #include <stdint.h>
+#ifndef SMP_FREESTANDING
 #include <string.h>
+#endif
 #define SMP_SECTOR 4096u
 #define SMP_PAGE 256u
 #define SMP_BANK_BYTES (8u*SMP_SECTOR)

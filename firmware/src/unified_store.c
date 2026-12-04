@@ -130,7 +130,8 @@ static int uds_cm_valid(const uint8_t *p){
     for(uint32_t i=0;i<CM_N;++i){const uint8_t *r=p+1+i*CM_ROW_SIZE;
         if(i>=p[0]){for(uint32_t j=0;j<CM_ROW_SIZE;++j)if(r[j])return 0;continue;}
         if(r[0]>127||!ml_free_cc(r[0])||(r[1]>>4)>=UD_TRACKS||r[4]>7||r[5]>127||r[6]>127)return 0;
-        uint32_t m=r[2]&7;if(m==6){int16_t *v;if(r[2]!=6||!ud_fx_desc(r[3]/4,r[3]%4,&v))return 0;}
+        uint32_t m=r[2]&7;if(UD_SMP&&m==6&&(r[3]&128u)){int32_t lo,hi;if(!ud_cm_range(6,r[3]&127u,&lo,&hi))return 0;}
+        else if(m==6){int16_t *v;if(r[2]!=6||!ud_fx_desc(r[3]/4,r[3]%4,&v))return 0;}
         else if(m==7){int32_t lo,hi;if(r[2]!=7||!ud_cm_glo_range(r[3],&lo,&hi))return 0;}
         else{int32_t lo,hi;if(!ud_cm_range(m,r[3],&lo,&hi))return 0;}
     }
@@ -231,8 +232,33 @@ static void ud_store_save(void)
     ud_as.last=fm1_ms;ud_as.wrote=1;ud_as.err=ud_store_status!=UDS_SAVED;
     if(!ud_as.err){ud_as.saved=ud_as.seen=next.crc;ud_as.initialized=1;}
 }
+#if UD_SMP
+/* Only a fully CRC-validated bank is visible to the playback engine.
+ * The physical branch remains read-only: no sample writes are authorized. */
+static int ud_smp_boot_read(void *ctx,uint32_t off,void *p,uint32_t n){
+    (void)ctx;int rc=st_read(off,p,n);fm1_wdt_feed();return rc;
+}
+static void ud_smp_boot(void){
+    memset(&ud_smp_bank,0,sizeof ud_smp_bank);
+    if(!flash_ok||!ud_layout_ready)return;
+    const smp_io_t io={ud_smp_boot_read,0,0,0};
+    uint8_t h[SMP_PAGE];int bank=smp_current(&io,h);if(bank<0)return;
+    const uint8_t *ptr[8];
+#if defined(FELUCCA_WEB)
+    for(unsigned i=0;i<8;i++)ptr[i]=nor+smp_sectors[bank][i];
+#else
+    /* Only after a valid bank is found; no application/loader addresses. */
+    fl_plain_window_init();
+    for(unsigned i=0;i<8;i++)ptr[i]=(const uint8_t *)FL_XIP(smp_sectors[bank][i]);
+#endif
+    smp_play_bind(&ud_smp_bank,h,ptr);
+}
+#endif
 static void ud_store_boot(void)
 {
+#if UD_SMP
+    ud_smp_boot();
+#endif
     if(ud_restore_off!=0xD1u)ud_store_load();
     if(flash_ok&&ud_layout_ready){
         ud_as.saved=ud_as.seen=ud_auto_signature();
