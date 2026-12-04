@@ -20,7 +20,7 @@ digest=hashlib.sha256(raw).hexdigest()
 for f in ("LICENSE","LICENSING.md"): shutil.copy(root/f,fw/f)
 shutil.copytree(root/"LICENSES",fw/"LICENSES",dirs_exist_ok=True)
 shutil.copy(root/"build/drums-device-build.log",fw/"BUILD-LOG.txt")
-for src,dst in (("drums-installer.html","index.html"),("drums-installer.css","drums-installer.css"),("drums-installer.mjs","drums-installer.mjs"),("fm1pkg.js","fm1pkg.mjs"),("fm1ota.js","fm1ota.mjs"),("mashina-nav.js","mashina-nav.js"),("mashina-nav.css","mashina-nav.css"),("mashina-manual-locale.js","mashina-manual-locale.js")):
+for src,dst in (("drums-installer.html","index.html"),("drums-installer.css","drums-installer.css"),("drums-installer.mjs","drums-installer.mjs"),("drums-installer-progress.mjs","drums-installer-progress.mjs"),("fm1pkg.js","fm1pkg.mjs"),("fm1ota.js","fm1ota.mjs"),("mashina-nav.js","mashina-nav.js"),("mashina-nav.css","mashina-nav.css"),("mashina-manual-locale.js","mashina-manual-locale.js")):
     shutil.copy(root/"web"/src,out/dst)
 # The source modules are standalone; preserve any internal imports with .mjs.
 for p in (out/"fm1pkg.mjs",out/"fm1ota.mjs"):

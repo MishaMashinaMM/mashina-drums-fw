@@ -244,7 +244,7 @@ export class Updater {
         return { served, finished: false, lost: true };
       }
       served++;
-      if (onProgress) onProgress(served, r.addr);
+      if (onProgress) onProgress(served, r.addr, r.len);
     }
   }
 
@@ -291,7 +291,7 @@ export class Updater {
     this.log(`loader: ${ota.id.text} on ${ota.name}`);
     ota.link.send(UPGRADE);
     await sleep(this.t.settle2);
-    const s2 = await this.serve(ota.link, image, 0xF0000000, this.t.idle2, (n) => step("write", n));
+    const s2 = await this.serve(ota.link, image, 0xF0000000, this.t.idle2, (n, addr, len) => step("write", n, addr, len));
     ota.link.close();
     return s2;
   }

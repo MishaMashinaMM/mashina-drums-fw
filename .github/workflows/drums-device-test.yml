@@ -17,6 +17,9 @@ on:
       - 'firmware/hal/**'
       - 'web/drums-installer.html'
       - 'web/drums-installer.mjs'
+      - 'web/drums-installer-progress.mjs'
+      - 'web/fm1ota.js'
+      - 'tests/drums_installer_progress_test.mjs'
       - 'web/drums-library-samples.mjs'
       - 'web/emu/drums-library-protocol.mjs'
 permissions:
@@ -69,6 +72,7 @@ jobs:
         run: |
           python3 tools/package_drums_device_test.py
           node --check web/drums-installer.mjs
+          node tests/drums_installer_progress_test.mjs
           python3 tests/install_test.py
           cc -O2 tests/ldr_test.c -o /tmp/drums-loader-test
           /tmp/drums-loader-test build/mashina-drums-1.0-device-test.fwsc build/mashina-drums-1.0-device-test.fwsc 0x7CA90 tail

@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 import {productOf,logicalImage,sha256hex,Package} from './fm1pkg.mjs';
 import {Updater} from './fm1ota.mjs';
+import {makeWriteProgress} from './drums-installer-progress.mjs';
 const $=id=>document.getElementById(id);
 const words={
 en:["First installation over MASHINA or any incompatible firmware erases stored kits, projects and settings. Compatible DRUMS updates preserve them. Save a backup with the previous firmware's tools first. This is a hardware-test candidate, not a public release.","Connect exactly one FM1 by USB. Close other MIDI apps. Do not disconnect or power off during installation.","I have backed up everything I want to keep and authorize clean initialization if incompatible.","Install MASHINA DRUMS","Verifying package…","Ready","Installation complete. Verify boot and sound on FM1.","Resume only with this same firmware package."],
@@ -31,7 +32,7 @@ try{
  if(await sha256hex(raw)!==meta.sha256||productOf(raw)!==meta.product)throw Error('Package integrity or identity check failed');
  const pkg=new Package(raw);
  if(pkg.product!==meta.product||pkg.flashSize!==0x93000||pkg.appBase!==0x4000||pkg.appOff!==0x4120||pkg.app.size!==0x7CA90||!pkg.entries.some(e=>e.name==='ota.bin'))throw Error('Unexpected firmware package layout');
- verified={image:logicalImage(raw),product:meta.product};
+ verified={image:logicalImage(raw),product:meta.product,flashOffset:pkg.flashEntry.dataOff,flashSize:pkg.flashSize,appBase:pkg.appBase};
  log('Verified '+meta.file+'\nSHA-256: '+meta.sha256+'\nSource: '+meta.commit);
  status(w()[5]);label();
 }catch(e){status(String(e));}
@@ -42,7 +43,17 @@ $('install').onclick=async()=>{
  try{
   const access=await navigator.requestMIDIAccess({sysex:true});
   const up=new Updater(access,log,{refresh:()=>navigator.requestMIDIAccess({sysex:true})});
-  const step=(key,n='')=>{status(key+' '+n);if(key!=='verify'&&key!=='write')log(key+' '+n);};
+  const writeProgress=makeWriteProgress(verified.flashOffset,verified.flashSize,verified.appBase);
+  const step=(key,n='',addr,len)=>{
+   if(key==='write'){
+    const percent=writeProgress(addr,len);
+    $('bar').value=percent;status('write '+n+' ('+percent+'%)');
+   }else{
+    if(key==='reboot')$('bar').value=99;
+    status(key+' '+n);
+    if(key!=='verify')log(key+' '+n);
+   }
+  };
   const ota=await up.find(id=>id.model==='ota-FM-1');
   if(ota){ota.link.close();if(!(await up.resume(verified.image,step,verified.product)))throw Error('Resume stopped');}
   else await up.install(verified.image,verified.product,step);
