@@ -113,7 +113,7 @@ typedef struct {
     ud_kit_t kit;
     ud_kit_t extra[UD_TRACKS-1];
     udg_track_t tracks[UD_TRACKS];
-    uint8_t multi,selected,kit_ref[UD_TRACKS]; /* 0 unassigned; 1..64 = slot */
+    uint8_t multi,selected,kit_ref[UD_TRACKS]; /* 0 unassigned; 1..32 = slot */
     ud_voice_t voice[UD_VOICES];
     ud_voice_t tail[UD_FADE_VOICES];
     uint32_t sequence,stolen,hard_steals,lfo_clock;

@@ -30,7 +30,7 @@ assert.equal(e.web_ud_library_slots(),32);
 assert.equal(e.web_ud_library_user_slots(),16);
 assert.equal(e.web_ud_library_entry_size(),1184);
 const before=nor(e).slice();
-for(let i=0;i<16;i++)assert.equal(e.web_ud_library_read(i),EMPTY;
+for(let i=0;i<16;i++)assert.equal(e.web_ud_library_read(i),EMPTY);
 const factoryNames=["X ORIGINAL","LAB ORIGINAL","AC ORIGINAL","IND ORIGINAL","808 ORIGINAL","909 ORIGINAL","X DELUXE","LAB DELUXE","AC DELUXE","IND DELUXE","808 DELUXE","909 DELUXE","ORGANIC","MACHINE","ANALOG","METALLIC","MINIMAL","COLOSSAL","TECHNO","HIP HOP","POST PUNK","INDUSTRIAL","ELECTRO","ROCK","VELOCITY","ALTERNATE","MOTION","HUMAN","TUNED","AMBIENT","GLITCH","MASHINA"];
 const hasClassic=e.web_ud_classic_enabled();
 for(let i=0;i<16;i++){
