@@ -2,8 +2,6 @@
 
 Firmware dedicado a la percusión y al finger drumming en el M-VAVE FM1. Cuatro pistas MIDI, 16 pads por pista y dos capas independientes por pad. Sin secuenciador de canciones ni sintetizadores melódicos.
 
-**Estado:** candidato a versión final para pruebas en el dispositivo. Las funciones principales de interpretación, almacenamiento y Bluetooth se probaron en FM1; faltan los kits definitivos y la publicación. La nueva revisión de memoria y los últimos cambios de control requieren pruebas físicas. Usá solo el instalador DRUMS.
-
 ## 1. Inicio y controles
 
 Conectá un controlador MIDI por TRS o USB MIDI mediante un host. Las notas corresponden a asignaciones exactas, sin repetición por octavas. Al iniciar se abre GLO → MIXER. ALGORITHM elige pista, K1 RX canal 1–16 o ANY, K2 volumen y K3 panorama. Las pistas con el mismo canal pueden sonar juntas. El círculo indica actividad MIDI.
@@ -29,7 +27,7 @@ En las páginas de pads, PRESET elige pad 1–16, ALGORITHM capa A/B, SELECT pá
 
 SEL → PAD MAP: K1 MIDI NOTE 0–127, K2 PAD ON (ambas capas), K3 ENGINE, K4 SOUND de la capa. Varios pads pueden compartir una nota. ENV → MIX: K1 LAYER ON, K2 LEVEL 0–127, K3 PAN −64 a +64, K4 PITCH ±24 semitonos. Un banco no habilita capas o pads apagados.
 
-Cada capa puede usar cualquiera de los seis motores. EDIT muestra sus parámetros; SELECT cambia de página.
+Cada capa puede usar cualquiera de los siete motores. EDIT muestra parámetros de síntesis; SELECT cambia de página.
 
 | Motor | Sonidos |
 | --- | --- |
@@ -39,8 +37,11 @@ Cada capa puede usar cualquiera de los seis motores. EDIT muestra sus parámetro
 | DRUM-IND | 12 industriales; grain, decay, weight, strike, motion, air, crunch, tail |
 | DRUM-808 | 16 sonidos electrónicos clásicos |
 | DRUM-909 | 16 sonidos clásicos, incluidos platos |
+| DRUM-SMP | 16 muestras de usuario reemplazables y compartidas |
 
 Los dos clásicos ofrecen TUNE, DECAY, ATTACK, TONE, BODY, SNAP, DRIVE y GRAIN. No importan muestras de usuario.
+
+En SEL elegí DRUM-SMP con K3 y la posición de muestra con K4. Combiná una muestra con un sonido sintetizado u otra muestra. ENV, FX, zonas de velocidad, choke, retrigger, tiempo, BANK MODE, HUMANIZE (excepto TONE) y ALTERNATE funcionan normalmente. EDIT, LFO y V>S no están disponibles para DRUM-SMP. Las posiciones vacías no suenan.
 
 ## 3. Velocidad, tiempo y articulación
 
@@ -92,13 +93,15 @@ HOME → CONTROLS → KNOB SPEEDUP (K4, ON por defecto) acelera los giros rápid
 
 Para una entrada de mezclador en MONO usá un cable estéreo TRS a dos TS y conectá cualquiera de las ramas; no cortocircuites la otra salida con un conector mono.
 
-DRUMS Web Library está disponible como artefacto **mashina-drums-web-library** de GitHub Actions. Extraelo, servilo con `python -m http.server 8000` y abrí localhost:8000 en Chrome o Edge. CONNECT FM1 verifica la lectura por USB MIDI. USER/LIBRARY permite colecciones JSON, edición de nombres, selección múltiple, arrastrar y asignar kits a cualquier posición, restaurar kits de fábrica y confirmar la cola de escritura. PROJECTS permite colecciones de secciones con sus kits dependientes; reasigná las referencias antes de escribir. BACKUP guarda/restaura una copia completa, permite preparar cambios sin conexión y exportar USER 001–016 para integrar los kits de fábrica. Cada escritura se verifica; no se escribe hasta confirmar. La copia no incluye emparejamientos Bluetooth ni todos los ajustes del sistema. No uses el gestor de 96 LIBRARY ni el Web Editor de MASHINA. Hacé copia antes de actualizar.
+[DRUMS Web Library](https://mishamashinamm.github.io/mashina-drums-fw/web-library/). CONNECT FM1 verifica la lectura por USB MIDI. USER/LIBRARY permite colecciones JSON, edición de nombres, selección múltiple, arrastrar y asignar kits a cualquier posición, restaurar kits de fábrica y confirmar la cola de escritura. PROJECTS permite colecciones de secciones con sus kits dependientes; reasigná las referencias antes de escribir. BACKUP guarda/restaura una copia completa, permite preparar cambios sin conexión y exportar USER 001–016 para integrar los kits de fábrica. Cada escritura se verifica; no se escribe hasta confirmar. La copia no incluye emparejamientos Bluetooth ni todos los ajustes del sistema. No uses el gestor de 96 LIBRARY ni el Web Editor de MASHINA. Hacé copia antes de actualizar.
+
+**SAMPLES:** 16 posiciones compartidas, 228.864 bytes (223,5 KiB) de audio mono de 8 bits. Elegí 8, 11,025, 16, 22,05 o 32 kHz al importar; las tasas bajas permiten muestras más largas (hasta 28,61 s a 8 kHz o 20,76 s a 11,025 kHz en total). Add audio files permite importar; reemplazá, escuchá, renombrá o borrá muestras. Los números de posición son fijos en todos los kits. Open collection y Save collection abren y guardan colecciones JSON. Read FM1 lee las muestras. Antes de Write to FM1, detené secuenciadores externos y la reproducción. FM1 entra en PANIC MODE, ignora notas, escribe y verifica la colección y la activa al instante sin reiniciar. Una interrupción puede borrar la colección; guardá la anterior y la nueva antes de escribir. BACKUP no incluye muestras. Antes de actualizar, guardalas por separado con la Web Library anterior y volvé a importarlas si es necesario. Importá copias 32+32 como colecciones portátiles, no como restauración directa; exportá las muestras de la versión anterior de doble banco antes de actualizar.
 
 ## 8. Emulador e instalación
 
-Descargá el artefacto del emulador en GitHub Actions de esta rama, extraé, serví la carpeta por HTTP (python -m http.server 8000) y abrí localhost:8000. Switch on; usá prueba MIDI o controlador. Exportá datos antes de cambiar versión. Separá las copias DRUMS y MASHINA. Todavía no hay instalador físico público.
+Abrí el [emulador](https://mishamashinamm.github.io/mashina-drums-fw/emu/) en el navegador. Switch on, usá el panel MIDI o un controlador. Exportá los datos antes de cambiar de versión.
 
-Los instaladores de prueba están disponibles en el [workflow de instalación](https://github.com/MishaMashinaMM/mashina-drums-fw/actions/workflows/drums-device-test.yml?query=branch%3Aweighted-polyphony). Descargá un artefacto DRUMS exitoso, extraelo, servilo en localhost y seguí las instrucciones en Chrome o Edge. Hacé copia con la Web Library correspondiente. Se reconocen las dos revisiones de memoria FM1; la nueva aún requiere prueba física. No es la publicación definitiva.
+Usá el [instalador web](https://mishamashinamm.github.io/mashina-drums-fw/webapp/installer/) con Chrome o Edge. Guardá kits, proyectos y muestras con las herramientas del firmware anterior. Conectá un solo FM1 por USB; no desconectes ni apagues durante la instalación. Los datos incompatibles se borran. Separá las copias DRUMS y MASHINA.
 
 ## 9. Créditos
 

@@ -38,7 +38,7 @@ assert.equal(p.flashSize,0x93000);assert.equal(p.app.size,0x7CA90);assert.equal(
 assert.ok(p.entries.some(e=>e.name==='ota.bin'));assert.equal(logicalImage(raw).length,raw.length-20);
 console.log('PASS: DRUMS FWSC identity, layout and OTA entry');
 """],cwd=out,check=True)
-(out/"READ-ME-FIRST.txt").write_text("""MASHINA DRUMS v1.0 — DRUM-SMP hardware test
+(out/"READ-ME-FIRST.txt").write_text("""MASHINA DRUMS v1.0
 
 DRUM-SMP: 16 sample slots sharing 228,864 audio bytes. No embedded samples.
 On SEL, select DRUM-SMP using K3 and select a sample using K4.
@@ -58,7 +58,7 @@ First DRUMS installation initializes incompatible stored data automatically.
 Connect exactly one FM1. Extract the whole archive, then in the extracted
 folder run py -m http.server 8000 and open http://localhost:8000 in Chrome
 or Edge. Check the acknowledgement, install, and leave power/USB connected.
-The device should report FM-1_918 and MASHINA DRUMS. The matching Web Library manager is distributed separately. This is not a public release.
+The device should report FM-1_918 and MASHINA DRUMS. The matching Web Library manager is distributed separately. Use the matching DRUMS Web Library.
 Keep the original MASHINA installer and backup available for recovery.
 """,encoding="utf-8")
 print("PASS: standalone installer, manifest, checksums and six-language manual")

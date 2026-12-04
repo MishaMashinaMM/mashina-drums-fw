@@ -2,8 +2,6 @@
 
 Dedicated finger-drumming and live percussion firmware for the M-VAVE FM1. Four MIDI tracks, each with 16 pads and two independent sound layers per pad. No song sequencer or melodic synthesizer.
 
-**Status:** release candidate for hardware testing. Core performance, storage and Bluetooth functions have been tested on FM1; final factory kits and public release are pending. The newer flash revision and latest control changes require hardware confirmation. Use only the DRUMS installer.
-
 ## 1. Getting started and controls
 
 Connect a MIDI pad controller or keyboard via TRS MIDI or USB MIDI from a host. The FM1 receives the notes assigned to its pads, without octave repetition. GLO → MIXER opens at startup. Choose the track with ALGORITHM there, set K1 RX to the controller's channel (1–16 or ANY), and turn K2 for volume and K3 for pan. Tracks sharing a channel can sound together. The activity dot indicates received MIDI.
@@ -31,7 +29,7 @@ Panel buttons are fully bright when held or active, and otherwise share a steady
 
 In SEL → PAD MAP, K1 sets MIDI NOTE (0–127), K2 PAD ON (both layers), K3 ENGINE and K4 SOUND (selected layer). Several pads may use the same note. In ENV → MIX, K1 LAYER ON, K2 LEVEL (0–127), K3 PAN (−64 to +64), K4 PITCH (−24 to +24 semitones). A pad or layer switched off cannot be enabled by a performance bank.
 
-Choose any of the six engines independently for each layer. EDIT exposes its own parameters; SELECT moves through pages.
+Choose any of seven engines independently for each layer. EDIT exposes synthesis parameters; SELECT moves through pages.
 
 | Engine | Sounds and character |
 | --- | --- |
@@ -41,8 +39,11 @@ Choose any of the six engines independently for each layer. EDIT exposes its own
 | DRUM-IND | 12 mechanical/industrial sounds; grain, decay, weight, strike, motion, air, crunch, tail |
 | DRUM-808 | 16 classic electronic percussion sounds |
 | DRUM-909 | 16 classic sounds including cymbals and hi-hats |
+| DRUM-SMP | 16 replaceable user sample slots shared by all tracks |
 
 Both classic engines offer TUNE, DECAY, ATTACK, TONE, BODY, SNAP, DRIVE and GRAIN. They are editable sound engines, not user sample importers. Different engines may be combined in one pad or kit.
+
+Select DRUM-SMP with K3 in SEL and a sample slot with K4. Combine a sampled sound with a synthesized sound or another sample. ENV, FX, velocity zones, choke, retrigger, timing, bank membership, HUMANIZE (except TONE) and ALTERNATE apply as usual. EDIT, LFO and V>S are unavailable for DRUM-SMP. Empty slots are silent.
 
 ## 3. Velocity, timing and articulation
 
@@ -94,7 +95,7 @@ HOME → CONTROLS → KNOB SPEEDUP (K4, default ON) accelerates fast turns on wi
 
 For one mixer input in MONO mode, use a stereo TRS-to-dual-TS breakout and connect either branch. Do not short the unused output with a mono plug.
 
-The dedicated DRUMS Web Library manages complete kits, project sections and current performance over USB MIDI. Use Chrome or Edge on HTTPS or localhost. Download and extract the **mashina-drums-web-library** preview artifact, start a local server (python -m http.server 8000), and open localhost:8000. CONNECT FM1 opens a progress dialog and verifies the device snapshot. Stop playing during transfers.
+The dedicated DRUMS Web Library manages complete kits, project sections and current performance over USB MIDI. Use Chrome or Edge on HTTPS or localhost. Open the [DRUMS Web Library](https://mishamashinamm.github.io/mashina-drums-fw/web-library/). CONNECT FM1 opens a progress dialog and verifies the device snapshot. Stop playing during transfers.
 
 **USER / LIBRARY:** the left table shows the 16 positions of the selected bank. Add device kits or the entire bank to Available kits, or open/add a portable JSON collection. Add factory kits without connecting. Save collection writes a JSON file to your computer; Open JSON replaces the offline list and Add JSON appends. Click kits to select, Ctrl/Command-click for multiple, Shift-click for a range; choose a destination or drag onto a slot. Names are edited inline. Queue selected stages consecutive positions within one bank. Clearing a USER slot and restoring a factory LIBRARY kit also stage changes. Review shared project references before writing; nothing is sent until Write queued changes is confirmed.
 
@@ -102,11 +103,13 @@ The dedicated DRUMS Web Library manages complete kits, project sections and curr
 
 **BACKUP:** Save complete backup writes the verified device snapshot, including 32 kit positions, 32 sections and current performance. Save staged performance includes queued changes. Open offline workspace permits rearranging a backup without connecting. Open backup for restore and Stage restore prepare the complete restore; Write queued changes confirms it. Writes stop on failure and are individually verified, not one atomic device transaction. Reconnect and inspect before retrying. Current performance restores to RAM; use SAVE ALL to persist it immediately, or let RESTORE LAST autosave it. Export USER 001–016 creates a slot-ordered collection of 16 refined factory kits for handover. Factory restoration writes the compiled default kit bytes into a LIBRARY position. The original MASHINA 96-slot library and synthesizer Web Editor are incompatible. Do not use them with DRUMS. USB is for library transfer; Bluetooth is for playing. Back up before firmware changes. A complete performance snapshot does not include Bluetooth pairings or every system setting.
 
+**SAMPLES:** 16 shared slots, 228,864 bytes (223.5 KiB) of 8-bit mono audio. Choose 8, 11.025, 16, 22.05 or 32 kHz when importing. Lower rates allow longer samples (up to 28.61 seconds total at 8 kHz, 20.76 at 11.025 kHz). Add audio files, replace individual slots, preview, rename or clear them. Slot numbers stay fixed across kits. Open collection and Save collection use portable JSON. Read FM1 retrieves the current samples. Stop all external sequencers and playback before Write to FM1; FM1 enters PANIC MODE, ignores notes, writes and verifies the collection, then activates it immediately. No restart or reflash. An interrupted write can erase the collection; save both the old and new collections first. Samples are not included in complete kit/project backups. Before firmware updates, save samples separately with the previous Web Library; reimport them if erased. Earlier 32+32 kit backups can be imported as portable collections, not restored directly. Earlier dual-bank sample collections must be exported before updating.
+
 ## 8. Emulator and installation
 
-Download the current emulator artifact from the branch's GitHub Actions build, extract it, serve the folder with a local HTTP server (for example python -m http.server 8000), and open localhost:8000. Switch on and play from the MIDI test panel or a compatible MIDI controller. Export emulator data before changing builds. Keep DRUMS backups separate from original MASHINA backups. Do not use an inherited installer.
+Open the [emulator](https://mishamashinamm.github.io/mashina-drums-fw/emu/) in your browser. Switch on and play with the MIDI test panel or controller; export emulator data before changing versions.
 
-Hardware-test installers are available from the [installer workflow](https://github.com/MishaMashinaMM/mashina-drums-fw/actions/workflows/drums-device-test.yml?query=branch%3Aweighted-polyphony). Download a successful DRUMS web installer artifact, extract it, serve it over localhost, and follow the installer instructions in Chrome or Edge. Back up with the matching Web Library first. Both original and newer FM1 flash revisions are recognized; the newer revision still needs physical verification. This is not yet the public release.
+Install MASHINA DRUMS using the [Web Installer](https://mishamashinamm.github.io/mashina-drums-fw/webapp/installer/) in Chrome or Edge. Back up kits, projects and samples using the matching previous firmware tools before changing firmware. Connect just one FM1 by USB and do not unplug or power off during installation. Incompatible firmware data is erased; keep DRUMS and MASHINA backups separate.
 
 ## 9. Credits
 

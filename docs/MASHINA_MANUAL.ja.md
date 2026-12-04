@@ -2,8 +2,6 @@
 
 M-VAVE FM1 をフィンガードラムとライブ打楽器演奏に特化させるファームウェア。4 MIDI トラック、各16パッド、各パッドに独立した2レイヤー。ソングシーケンサーやメロディーシンセはありません。
 
-**状態：** 実機テスト用リリース候補です。主要な演奏、保存、Bluetooth 機能は FM1 でテスト済みです。最終ファクトリーキットと一般公開は未完了です。新しいフラッシュメモリー版と最新の操作変更は実機確認が必要です。DRUMS 用インストーラーのみ使用してください。
-
 ## 1. 接続と操作
 
 TRS MIDI またはホスト経由の USB MIDI でコントローラーを接続します。パッドは指定ノートで鳴り、オクターブごとには繰り返しません。起動時は GLO → MIXER。ALGORITHM でトラック、K1 RX でチャンネル1–16または ANY、K2 音量、K3 パン。同じチャンネルのトラックは同時に鳴ります。丸印は MIDI 受信表示です。
@@ -29,7 +27,7 @@ TRS MIDI またはホスト経由の USB MIDI でコントローラーを接続�
 
 SEL → PAD MAP：K1 MIDI NOTE 0–127、K2 PAD ON（両レイヤー）、K3 ENGINE、K4 SOUND（選択レイヤー）。複数パッドに同一ノートを割り当てられます。ENV → MIX：K1 LAYER ON、K2 LEVEL 0–127、K3 PAN −64～+64、K4 PITCH ±24半音。バンク切替で OFF のパッドやレイヤーが有効になることはありません。
 
-各レイヤーに6種類のエンジンを独立して選択できます。EDIT でパラメーター、SELECT でページを選びます。
+各レイヤーに7種類のエンジンを独立して選択できます。EDIT で合成パラメーター、SELECT でページを選びます。
 
 | エンジン | 音色 |
 | --- | --- |
@@ -39,8 +37,11 @@ SEL → PAD MAP：K1 MIDI NOTE 0–127、K2 PAD ON（両レイヤー）、K3 ENG
 | DRUM-IND | インダストリアル12音、grain、decay、weight、strike、motion、air、crunch、tail |
 | DRUM-808 | クラシック電子打楽器16音 |
 | DRUM-909 | シンバルなどを含むクラシック16音 |
+| DRUM-SMP | 全トラック共通の交換可能なユーザーサンプル16スロット |
 
 両クラシックエンジンは TUNE、DECAY、ATTACK、TONE、BODY、SNAP、DRIVE、GRAIN を備えます。ユーザーサンプルの読み込み機能ではありません。
+
+SEL の K3 で DRUM-SMP、K4 でサンプルスロットを選びます。サンプルと合成音、または別のサンプルを重ねられます。ENV、FX、ベロシティ範囲、チョーク、リトリガー、タイミング、BANK MODE、HUMANIZE（TONE を除く）、ALTERNATE は通常どおり使用できます。DRUM-SMP では EDIT、LFO、V>S は使用できません。空のスロットは無音です。
 
 ## 3. ベロシティ・タイミング・奏法
 
@@ -92,13 +93,15 @@ HOME → CONTROLS → KNOB SPEEDUP（K4、初期値 ON）は広い数値範囲�
 
 MONO でミキサーの1入力を使用する場合はステレオ TRS から2本の TS に分岐するケーブルの片側を接続します。モノプラグで他方の出力を短絡しないでください。
 
-DRUMS Web Library は GitHub Actions の **mashina-drums-web-library** から入手できます。展開して `python -m http.server 8000` を実行し、Chrome または Edge で localhost:8000 を開きます。CONNECT FM1 は USB MIDI でデータを検証します。USER/LIBRARY は JSON コレクション、名前編集、複数選択、ドラッグによる任意スロットへの割当、ファクトリー復元、書込みキューの確定に対応。PROJECTS は依存キット付きセクションのコレクションを保存し、書込み前に参照先を割り当てます。BACKUP は完全バックアップ、オフライン編集、復元、USER 001–016 のエクスポートに対応。確定するまで書き込まず、各書込みを検証します。Bluetooth ペアリングや全システム設定は含まれません。旧 MASHINA の96スロット管理ツールと Web Editor は使用しないでください。
+[DRUMS Web Library](https://mishamashinamm.github.io/mashina-drums-fw/web-library/). CONNECT FM1 は USB MIDI でデータを検証します。USER/LIBRARY は JSON コレクション、名前編集、複数選択、ドラッグによる任意スロットへの割当、ファクトリー復元、書込みキューの確定に対応。PROJECTS は依存キット付きセクションのコレクションを保存し、書込み前に参照先を割り当てます。BACKUP は完全バックアップ、オフライン編集、復元、USER 001–016 のエクスポートに対応。確定するまで書き込まず、各書込みを検証します。Bluetooth ペアリングや全システム設定は含まれません。旧 MASHINA の96スロット管理ツールと Web Editor は使用しないでください。
+
+**SAMPLES:** 共通16スロット、228,864 バイト（223.5 KiB）の8ビットモノラル音声。読み込み時に 8、11.025、16、22.05、32 kHz を選択できます。低いレートほど長い音声を保存できます（8 kHz で合計28.61秒、11.025 kHz で20.76秒）。Add audio files で追加し、個別に交換、試聴、名前変更、削除ができます。スロット番号は全キット共通です。Open collection と Save collection で JSON コレクションを開く・保存することができます。Read FM1 で本体のサンプルを取得します。Write to FM1 の前に外部シーケンサーや演奏を停止してください。FM1 は PANIC MODE に入り、ノートを無視し、書き込み・検証後に再起動せず即時に使用できます。中断するとコレクションが消える場合があるため、新旧両方を保存してください。BACKUP にサンプルは含まれません。更新前に旧 Web Library で別途保存し、必要に応じて再読み込みしてください。旧32+32バックアップはコレクションとして読み込み、旧2バンク版のサンプルは更新前に書き出してください。
 
 ## 8. エミュレーターとインストール
 
-このブランチの GitHub Actions からエミュレーターをダウンロードし展開、HTTP サーバー（python -m http.server 8000）で localhost:8000 を開きます。Switch on、MIDI テストまたはコントローラーで演奏。版変更前にデータをエクスポートし、DRUMS と MASHINA のバックアップを分離してください。実機用の公開インストーラーはまだありません。
+ブラウザーで[エミュレーター](https://mishamashinamm.github.io/mashina-drums-fw/emu/)を開き、Switch on の後、MIDI テストまたはコントローラーで演奏します。版変更前にデータを書き出してください。
 
-テスト用インストーラーは [インストーラーワークフロー](https://github.com/MishaMashinaMM/mashina-drums-fw/actions/workflows/drums-device-test.yml?query=branch%3Aweighted-polyphony) から入手できます。成功した DRUMS インストーラーを展開して localhost で提供し、Chrome または Edge で指示に従ってください。対応する Web Library でバックアップを取ります。2種類の FM1 フラッシュメモリーを認識しますが、新版は実機確認が必要です。一般公開版ではありません。
+Chrome または Edge で[ウェブインストーラー](https://mishamashinamm.github.io/mashina-drums-fw/webapp/installer/)を使用します。旧ファームウェアのツールでキット、プロジェクト、サンプルを保存してください。USB 接続は FM1 1台のみ。インストール中は切断・電源オフしないでください。非互換データは消去されます。DRUMS と MASHINA のバックアップは分けてください。
 
 ## 9. クレジット
 
