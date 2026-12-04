@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-import {KIND,SIZE,label,nameOf,renamed,zero,equal,kitItem,projectItem,collectionJSON,projectsJSON,importCollection,backupJSON,importBackup,cloneSnapshot,references,matchingSlots,remapProject,planChanges,applyChanges,capture,factoryExport} from './drums-library-core.mjs';
+import {KIND,SIZE,USER_COUNT,KIT_COUNT,SNAPSHOT_COUNT,label,nameOf,renamed,zero,equal,kitItem,projectItem,collectionJSON,projectsJSON,importCollection,backupJSON,importBackup,cloneSnapshot,references,matchingSlots,remapProject,planChanges,applyChanges,capture,factoryExport} from './drums-library-core.mjs';
 import {midiPorts,openMidi} from './drums-library-midi.mjs';
 import {createValidator} from './drums-library-validator.mjs';
 import {initSamples} from './drums-library-samples.mjs';
@@ -50,10 +50,10 @@ async function connect(){
   device?.close();device=null;
   let lost=false;
   const link=await openMidi(ports.access,pair,{onDisconnect:()=>{lost=true;device=null;offline=!!snapshot;status('FM1 disconnected. Refresh before any further writes.');if(!busy)render();}});
-  try{progress('Checking MASHINA DRUMS protocol…',0,97);const cap=await link.protocol.connect();if(!cap.ready)throw Error('DRUMS storage not ready. No changes made.');
+  try{progress('Checking MASHINA DRUMS protocol…',0,SNAPSHOT_COUNT);const cap=await link.protocol.connect();if(!cap.ready)throw Error('DRUMS storage not ready. No changes made.');
    const s=await capture(link.protocol,validator.validate,progress);
    if(lost||!link.connected)throw Error('FM1 disconnected during inspection');
-   device=link;setWorkspace(s,false);status('Connected: all 64 kit positions, 32 sections and current performance verified.');
+   device=link;setWorkspace(s,false);status('Connected: all 32 kit positions, 32 sections and current performance verified.');
   }catch(e){link.close();throw e;}
  });
 }
@@ -78,7 +78,7 @@ async function importList(kind,replace){
  }catch(e){err(e);}
 }
 function addKits(items){kits.push(...items.map(x=>kitItem(x.data,x.origin,x.sourceSlot)));status(items.length+' kits added to collection');render();}
-function changeTab(t){tab=t;if(t==='user'&&kitSlot>=32)kitSlot=0;if(t==='library'&&kitSlot<32)kitSlot=32;render();}
+function changeTab(t){tab=t;if(t==='user'&&kitSlot>=USER_COUNT)kitSlot=0;if(t==='library'&&kitSlot<USER_COUNT)kitSlot=USER_COUNT;render();}
 function inline(k,d,onchange,onselect){
  if(!d||!d[0])return el('span',d?'EMPTY':'—');
  const wrap=el('span');wrap.className='inline-name';wrap.tabIndex=0;
@@ -94,18 +94,18 @@ function fillSelect(s,options,value){s.replaceChildren(...options.map(([v,t])=>{
 function selectKitSlot(i){kitSlot=i;for(const r of document.querySelectorAll('#kit-rows tr,#kit-rows-second tr'))r.dataset.selected=String(+r.dataset.slot===i);$('kit-target').value=i;buttons();}
 function selectProjectSlot(i){projectSlot=i;for(const r of document.querySelectorAll('#project-rows tr,#project-rows-second tr'))r.dataset.selected=String(+r.dataset.slot===i);$('project-target').value=i;buttons();}
 function renderSlots(){
- const start=tab==='library'?32:0;$('bank-title').replaceChildren(document.createTextNode(tab==='library'?'LIBRARY ':'USER '),Object.assign(el('span',tab==='library'?'033–064':'001–032'),{className:'muted'}));
+ const start=tab==='library'?USER_COUNT:0;$('bank-title').replaceChildren(document.createTextNode(tab==='library'?'LIBRARY ':'USER '),Object.assign(el('span',tab==='library'?'017–032':'001–016'),{className:'muted'}));
  $('bank-heading').textContent='FM1 '+(tab==='library'?'LIBRARY':'USER')+' slots';const body=$('kit-rows'),second=$('kit-rows-second');body.replaceChildren();second.replaceChildren();
- for(let i=start;i<start+32;i++){
+ for(let i=start;i<start+USER_COUNT;i++){
   const tr=el('tr'),d=snapshot?.kits[i],b=base?.kits[i];tr.dataset.slot=i;tr.dataset.selected=String(i===kitSlot);tr.tabIndex=0;
   const changed=!!d&&!equal(b,d);tr.dataset.pending=String(changed);
   const cells=[el('td',pad(i)),el('td'),el('td',snapshot?String(references(snapshot,i).length):'—')];cells[1].append(inline(KIND.KIT,d,v=>{snapshot.kits[i]=v;render();},()=>selectKitSlot(i)));cells[1].title=changed?'Pending: '+name(KIND.KIT,b)+' → '+name(KIND.KIT,d):name(KIND.KIT,d);tr.append(...cells);tr.onclick=()=>selectKitSlot(i);tr.onkeydown=e=>{if(e.key==='Enter')selectKitSlot(i);};
   tr.draggable=!!d?.[0]&&!busy;tr.ondragstart=e=>{e.dataTransfer.setData('application/x-drums-device',String(i));e.dataTransfer.effectAllowed='copy';};
   tr.ondragover=e=>{if(snapshot&&!busy&&(e.dataTransfer.types.includes('application/x-drums-kits')||e.dataTransfer.types.includes('application/x-drums-device'))){e.preventDefault();tr.classList.add('drop-over');}};tr.ondragleave=()=>tr.classList.remove('drop-over');
   tr.ondrop=e=>{e.preventDefault();tr.classList.remove('drop-over');if(!snapshot||busy)return;try{const ds=e.dataTransfer.getData('application/x-drums-device');if(ds!==''){const id=Number(ds);if(!Number.isInteger(id)||!snapshot.kits[id]?.[0])throw Error('Invalid kit source');queueItems([kitItem(snapshot.kits[id])],i);}else{const ids=JSON.parse(e.dataTransfer.getData('application/x-drums-kits'));queueItems(ids.map(id=>kits[id]),i);}}catch(e){err(e);}};
-  (i<start+16?body:second).append(tr);
+  (i<start+USER_COUNT/2?body:second).append(tr);
  }
- fillSelect($('kit-target'),Array.from({length:32},(_,i)=>[start+i,label(KIND.KIT,start+i)]),kitSlot);
+ fillSelect($('kit-target'),Array.from({length:USER_COUNT},(_,i)=>[start+i,label(KIND.KIT,start+i)]),kitSlot);
  show('clear-slot',tab==='user');show('reset-slot',tab==='library');
 }
 function visibleKits(){const q=$('kit-search').value.toLowerCase(),f=$('kit-origin').value;return kits.map((x,i)=>({x,i})).filter(({x})=>(!q||(nameOf(KIND.KIT,x.data)+' '+x.origin).toLowerCase().includes(q))&&(!f||f==='Device'?(!f||x.origin!=='Factory'&&x.origin!=='Imported'):x.origin===f));}
@@ -128,7 +128,7 @@ function renderCollection(){
 function queueItems(items,start){
  if(!snapshot)throw Error('Connect FM1 or open an offline workspace first');
  if(!items.length||items.some(x=>!x?.data?.[0]))throw Error('Choose one or more kits');
- const end=start<32?32:64;if(start<0||start+items.length>end)throw Error('Selection exceeds the destination bank. Choose fewer kits or an earlier slot.');
+ const end=start<USER_COUNT?USER_COUNT:KIT_COUNT;if(start<0||start+items.length>end)throw Error('Selection exceeds the destination bank. Choose fewer kits or an earlier slot.');
  items.forEach((x,i)=>snapshot.kits[start+i]=copy(x.data));kitSlot=start;status(items.length+' kit(s) queued from '+label(KIND.KIT,start));render();
 }
 function renderProjects(){
@@ -153,7 +153,7 @@ function buttons(){
  for(const id of ['kit-save','remove-kits','queue-kits'])disable(id,blocked||(id==='kit-save'?!kits.length:id==='remove-kits'?!selected.size:!work||!selected.size));
  for(const id of ['add-slot','add-bank','clear-slot','reset-slot','undo-slot'])disable(id,blocked||!work||(id==='add-slot'||id==='clear-slot'? !snapshot?.kits[kitSlot]?.[0]:id==='undo-slot'?equal(snapshot.kits[kitSlot],base.kits[kitSlot]):false));
  for(const id of ['project-add','project-add-all','project-clear','project-undo','project-queue','project-save','project-remove','project-deps'])disable(id,blocked||(id==='project-save'?!projects.length:id==='project-remove'||id==='project-deps'?projectSelected<0:id==='project-queue'? !work||projectSelected<0:!work||(id==='project-add'||id==='project-clear'?!snapshot.projects[projectSlot][0]:id==='project-undo'?equal(snapshot.projects[projectSlot],base.projects[projectSlot]):false)));
- disable('save-backup',blocked||!work);disable('save-workspace',blocked||!work);disable('factory-export',blocked||!work||!base.kits.slice(0,32).every(d=>d[0]));disable('stage-restore',blocked||!work||!restoreFile);disable('clear-queue',blocked||!change);disable('apply',blocked||!connected||!change);
+ disable('save-backup',blocked||!work);disable('save-workspace',blocked||!work);disable('factory-export',blocked||!work||!base.kits.slice(0,USER_COUNT).every(d=>d[0]));disable('stage-restore',blocked||!work||!restoreFile);disable('clear-queue',blocked||!change);disable('apply',blocked||!connected||!change);
  $('kit-selected').textContent=selected.size+' selected';$('queue-count').textContent=queueCount()+' changes queued';
  const refChanges=work?snapshot.kits.flatMap((d,i)=>!equal(d,base.kits[i])?references(base,i).map(p=>label(KIND.KIT,i)+' → '+label(KIND.PROJECT,p)):[]):[];
  const list=$('queue-list');list.replaceChildren();if(work){for(const [kind,records,old] of [[KIND.KIT,snapshot.kits,base.kits],[KIND.PROJECT,snapshot.projects,base.projects],[KIND.CURRENT,[snapshot.current],[base.current]]]){if(kind===KIND.CURRENT&&!restoreCurrent)continue;records.forEach((d,i)=>{if(equal(d,old[i]))return;const row=el('div');row.className='row';row.append(el('span',label(kind,i)+': '+name(kind,d)));const undo=el('button','Undo');undo.disabled=busy;undo.onclick=()=>{if(kind===KIND.CURRENT){snapshot.current=copy(base.current);restoreCurrent=false;}else records[i]=copy(old[i]);render();};row.append(undo);list.append(row);});}}if(!list.children.length)list.textContent='No changes queued';
@@ -165,7 +165,7 @@ function render(){
  show('tab-backup',tab==='backup');show('tab-kits',tab==='user'||tab==='library');show('tab-projects',tab==='projects');show('tab-samples',tab==='samples');
  $(tab==='backup'?'backup-queue':tab==='projects'?'project-queue-host':'kit-queue-host').append($('queue-panel'));$('queue-title').textContent=tab==='backup'?'Write queue':tab.toUpperCase()+' write queue';$('write-state').textContent=device?.connected&&!offline?'Verified device data':offline?'Offline workspace':'No verified device data';$('write-state').dataset.ready=String(!!device?.connected&&!offline);
  if(tab==='user'||tab==='library'){renderSlots();renderCollection();}if(tab==='projects')renderProjects();
- $('summary').textContent=base?base.kits.slice(0,32).filter(d=>d[0]).length+' USER kits · '+base.kits.slice(32).filter(d=>d[0]).length+' LIBRARY kits · '+base.projects.filter(d=>d[0]).length+' project sections': 'No device or offline snapshot.';
+ $('summary').textContent=base?base.kits.slice(0,USER_COUNT).filter(d=>d[0]).length+' USER kits · '+base.kits.slice(USER_COUNT).filter(d=>d[0]).length+' LIBRARY kits · '+base.projects.filter(d=>d[0]).length+' project sections': 'No device or offline snapshot.';
  buttons();
 }
 const action=(id,fn)=>$(id).onclick=async()=>{if(busy)return;try{await fn();}catch(e){err(e);}};
@@ -174,11 +174,11 @@ action('connect',connect);action('disconnect',()=>disconnect());action('refresh'
 action('kit-open',()=>importList('kits',true));action('kit-import',()=>importList('kits',false));
 action('kit-save',()=>download(collectionJSON(kits),'mashina-drums-collection.json'));
 action('add-factory',()=>addKits(validator.factory));action('add-slot',()=>addKits([kitItem(snapshot.kits[kitSlot],label(KIND.KIT,kitSlot),kitSlot)]));
-action('add-bank',()=>{const start=tab==='library'?32:0;addKits(snapshot.kits.slice(start,start+32).flatMap((d,i)=>d[0]?[kitItem(d,label(KIND.KIT,start+i),start+i)]:[]));});
+action('add-bank',()=>{const start=tab==='library'?USER_COUNT:0;addKits(snapshot.kits.slice(start,start+USER_COUNT).flatMap((d,i)=>d[0]?[kitItem(d,label(KIND.KIT,start+i),start+i)]:[]));});
 action('remove-kits',()=>{kits=kits.filter((_,i)=>!selected.has(i));selected.clear();anchor=-1;render();});
 action('queue-kits',()=>queueItems([...selected].sort((a,b)=>a-b).map(i=>kits[i]),+$('kit-target').value));
 action('clear-slot',()=>{snapshot.kits[kitSlot]=zero(KIND.KIT);render();});
-action('reset-slot',()=>{snapshot.kits[kitSlot]=copy(validator.factory[kitSlot-32].data);render();});
+action('reset-slot',()=>{snapshot.kits[kitSlot]=copy(validator.factory[kitSlot-USER_COUNT].data);render();});
 action('undo-slot',()=>{snapshot.kits[kitSlot]=copy(base.kits[kitSlot]);render();});
 $('kit-target').onchange=e=>selectKitSlot(+e.target.value);$('kit-search').oninput=$('kit-origin').onchange=()=>{kitPage=0;renderCollection();};$('kit-prev').onclick=()=>{if(!busy&&kitPage>0){kitPage--;renderCollection();}};$('kit-next').onclick=()=>{if(!busy){kitPage++;renderCollection();}};
 $('kit-list').onkeydown=e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='a'){e.preventDefault();selected=new Set(visibleKits().map(x=>x.i));renderCollection();buttons();}else if(e.key==='Escape'){selected.clear();renderCollection();buttons();}};
