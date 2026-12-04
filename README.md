@@ -52,3 +52,5 @@ MASHINA DRUMS by **Misha Mashina**. Based on [JIANT by Juan Ignacio Antonucci (J
 [GPL-3.0-only](LICENSE). Source credits and third-party licenses remain intact. Legacy upstream manuals and technical documents are historical references, not DRUMS operating instructions.
 
 **Experimental DRUM-SMP:** the SAMPLES tab prepares up to 16 variable-length audio slots sharing one memory budget. Import, preview, read and replace sample collections via Web Library. Restart FM1 after writing to activate the collection. This experimental branch is not yet hardware-verified. Export your existing 32+32 backup before moving to the compact kit layout. Import old backups as portable kit/project collections rather than restoring their original slot numbers.
+
+DRUM-SMP uses a shared 114,176-byte sample bank (up to 14.27 s at 8 kHz). New installations start with empty sample slots. Before updating firmware, use SAMPLES → Read FM1 → Save collection, and restore the collection afterward if needed. Firmware updates may erase sample audio; compatible kit and project storage is unchanged.

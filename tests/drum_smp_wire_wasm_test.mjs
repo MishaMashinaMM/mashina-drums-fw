@@ -4,10 +4,10 @@ import {readFileSync} from 'node:fs';
 import {DrumLibraryProtocol,RC,p14,p32,u14,pack7,crc32} from '../web/emu/drums-library-protocol.mjs';
 import {emptySamples,stageSample,encodeSampleBank,decodeSampleBank,SAMPLE_RATES} from '../web/drums-sample-core.mjs';
 const wasm=readFileSync('build/emu/felucca.wasm');
-const CAP=77312;
+const CAP=114176;
 const nor=e=>new Uint8Array(e.memory.buffer,e.web_nor(),e.web_nor_size());
-const A=[0x97000,0x98000,0x99000,0x9a000,0x9b000,0x9c000,0x9d000,0x9e000,...Array.from({length:11},(_,i)=>0xb6000+4096*i)];
-const B=[0xdc000,0xdd000,0xde000,0xdf000,0xe5000,0xe6000,0xe7000,0x9f000,...Array.from({length:11},(_,i)=>0xc1000+4096*i)];
+const A=[0x97000,0x98000,0x99000,0x9a000,0x9b000,0x9c000,0x9d000,0x9e000,...Array.from({length:11},(_,i)=>0xb6000+4096*i),...Array.from({length:9},(_,i)=>0x81000+4096*i)];
+const B=[0xdc000,0xdd000,0xde000,0xdf000,0xe5000,0xe6000,0xe7000,0x9f000,...Array.from({length:11},(_,i)=>0xc1000+4096*i),...Array.from({length:9},(_,i)=>0x8a000+4096*i)];
 async function boot(image){
  const {instance}=await WebAssembly.instantiate(wasm,{}),e=instance.exports;e._initialize();e.web_nor_erase();
  if(image)nor(e).set(image);e.web_boot();let now=0,link=1;
@@ -23,10 +23,10 @@ const sample=(len,rate,name)=>({name,rate,pcm:Int8Array.from({length:len},(_,i)=
 let slots=emptySamples();
 for(let i=0;i<16;i++)slots=stageSample(slots,i,sample(i===15?CAP-15*301:301,SAMPLE_RATES[i%5],'HIT '+(i+1)));
 const data=encodeSampleBank(slots,CAP);
-assert.equal(data.length,77824);assert.deepEqual(decodeSampleBank(data,CAP),slots);
+assert.equal(data.length,114688);assert.deepEqual(decodeSampleBank(data,CAP),slots);
 let x=await boot(),old=await x.c.readSampleBank(),original=nor(x.e).slice();
 assert.equal(old.restart,false);
-assert.equal(decodeSampleBank(old.data,CAP).filter(Boolean).length,4);
+assert.equal(decodeSampleBank(old.data,CAP).filter(Boolean).length,0);
 await assert.rejects(x.c.writeSampleBank(data,(old.fingerprint^1)>>>0),e=>e.code===RC.STALE);
 assert.deepEqual(nor(x.e),original);
 // A checksum-valid unsupported rate must fail before any sector is erased.
