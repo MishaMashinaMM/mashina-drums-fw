@@ -13,18 +13,18 @@ async function boot(){
  return {e,exchange,nor:()=>new Uint8Array(e.memory.buffer,e.web_nor(),e.web_nor_size())};
 }
 const b=await boot(),c=new DrumLibraryProtocol(b.exchange);await c.connect();
-const initial=await capture(c,validate);assert.equal(initial.kits.filter(d=>d[0]).length,32);
-assert.deepEqual(factory.map(x=>x.data),initial.kits.slice(32));
-const collect=collectionJSON([kitItem(initial.kits[32],'Factory',32),kitItem(initial.kits[56],'Factory',56)]);
+const initial=await capture(c,validate);assert.equal(initial.kits.filter(d=>d[0]).length,16);
+assert.deepEqual(factory.map(x=>x.data),initial.kits.slice(16));
+const collect=collectionJSON([kitItem(initial.kits[16],'Factory',16),kitItem(initial.kits[31],'Factory',31)]);
 const round=importCollection(JSON.parse(JSON.stringify(collect)),validate).kits;
-assert.deepEqual(round.map(x=>x.data),[initial.kits[32],initial.kits[56]]);
+assert.deepEqual(round.map(x=>x.data),[initial.kits[16],initial.kits[31]]);
 const invalid=structuredClone(collect);invalid.kits[0].record.hex='ff'+invalid.kits[0].record.hex.slice(2);assert.throws(()=>importCollection(invalid,validate),/checksum/);
-const broken=initial.kits[32].slice();broken[20]=0;assert.equal(validate(KIND.KIT,broken),false);
+const broken=initial.kits[16].slice();broken[20]=0;assert.equal(validate(KIND.KIT,broken),false);
 assert.throws(()=>importCollection({...collect,format:'MASHINA'},validate),/Not a supported/);
-const staged=cloneSnapshot(initial);staged.kits[0]=renamed(KIND.KIT,round[0].data,'MY DRUM KIT');staged.kits[47]=round[1].data.slice();
+const staged=cloneSnapshot(initial);staged.kits[0]=renamed(KIND.KIT,round[0].data,'MY DRUM KIT');staged.kits[23]=round[1].data.slice();
 assert.equal(planChanges(initial,staged,validate).length,2);
 assert.equal((await applyChanges(c,initial,staged,validate)).length,2);
-let snap=await capture(c,validate);assert.equal(nameOf(KIND.KIT,snap.kits[0]),'MY DRUM KIT');assert.deepEqual(snap.kits[47],round[1].data);
+let snap=await capture(c,validate);assert.equal(nameOf(KIND.KIT,snap.kits[0]),'MY DRUM KIT');assert.deepEqual(snap.kits[23],round[1].data);
 assert.deepEqual(importBackup(JSON.parse(JSON.stringify(backupJSON(snap))),validate),snap);
 console.log('PASS: portable kit JSON, exact cross-bank destination, name, CRC and native validation');
 // Capture a real section with non-default EQ and global FX. The matching
@@ -75,12 +75,12 @@ snap=await capture(c,validate);next=cloneSnapshot(snap);next.kits[0]=factory[0].
 let writes=0;const faulty={read:(...a)=>c.read(...a),write:async(...a)=>{if(++writes===2)throw Error('Injected lost response');return c.write(...a);}};
 await assert.rejects(applyChanges(faulty,snap,next,validate),e=>e.done.length===1&&e.active.id===1);
 const partial=await capture(c,validate);assert.deepEqual(partial.kits[0],factory[0].data);assert.deepEqual(partial.kits[1],snap.kits[1]);
-const all=cloneSnapshot(initial);all.kits.splice(0,32,...factory.map(x=>x.data.slice()));assert.equal(factoryExport(all).kits.length,32);assert.throws(()=>factoryExport(initial),/32 USER/);
+const all=cloneSnapshot(initial);all.kits.splice(0,16,...factory.map(x=>x.data.slice()));assert.equal(factoryExport(all).kits.length,16);assert.throws(()=>factoryExport(initial),/16 USER/);
 console.log('PASS: complete backup restore, stale detection before writes, partial-write accounting, factory handover');
 // Actual SysEx framing and selected MIDI port, against the same dispatcher.
 const usb=await boot(),input={id:'in',name:'FM1',state:'connected',open:async()=>{}},out={id:'out',name:'FM1',state:'connected',open:async()=>{},send:a=>{assert.deepEqual(a.slice(0,5),[240,125,70,76,110]);assert.equal(a.at(-1),247);const d=usb.exchange(Uint8Array.from(a.slice(5,-1)));queueMicrotask(()=>input.onmidimessage?.({data:Uint8Array.from([240,125,70,76,110,...d,247])}));}};
 const access=new EventTarget();access.inputs=new Map([['in',input]]);access.outputs=new Map([['out',out]]);
-const ports=await midiPorts({requestMIDIAccess:async opt=>{assert.equal(opt.sysex,true);return access;}});let lost=false;const link=await openMidi(access,ports.pairs[0],{onDisconnect:()=>lost=true});await link.protocol.connect();assert.deepEqual((await link.protocol.read(KIND.KIT,32)).data,factory[0].data);
-input.state='disconnected';access.dispatchEvent(new Event('statechange'));assert.ok(lost&&!link.connected);await assert.rejects(link.protocol.read(KIND.KIT,32),/disconnected/);
+const ports=await midiPorts({requestMIDIAccess:async opt=>{assert.equal(opt.sysex,true);return access;}});let lost=false;const link=await openMidi(access,ports.pairs[0],{onDisconnect:()=>lost=true});await link.protocol.connect();assert.deepEqual((await link.protocol.read(KIND.KIT,16)).data,factory[0].data);
+input.state='disconnected';access.dispatchEvent(new Event('statechange'));assert.ok(lost&&!link.connected);await assert.rejects(link.protocol.read(KIND.KIT,16),/disconnected/);
 console.log('PASS: USB SysEx frame, verified device identity, disconnect handling');
 mkdirSync('build/drums-preview/web-library',{recursive:true});writeFileSync('build/drums-preview/web-library/factory-kits.json',JSON.stringify(collectionJSON(factory),null,2));

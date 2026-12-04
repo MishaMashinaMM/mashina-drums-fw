@@ -7,7 +7,7 @@ e._initialize();e.web_nor_erase();e.web_boot();
 const nor=()=>new Uint8Array(e.memory.buffer,e.web_nor(),e.web_nor_size());
 let now=0,link=1;
 function exchange(a){new Uint8Array(e.memory.buffer,e.web_ud_wire_in(),a.length).set(a);let n=e.web_ud_wire_call(a.length,++now,link);return new Uint8Array(e.memory.buffer,e.web_ud_wire_out(),n).slice();}
-const c=new DrumLibraryProtocol(exchange);const cap=await c.connect();assert.equal(cap.user,32);assert.equal(cap.library,32);assert.equal(cap.ready,true);
+const c=new DrumLibraryProtocol(exchange);const cap=await c.connect();assert.equal(cap.user,16);assert.equal(cap.library,16);assert.equal(cap.ready,true);
 const old=await c.read(KIND.CURRENT,0);assert.equal(old.data.length,5020);
 const empty=await c.read(KIND.KIT,0);assert.ok(empty.data.every(x=>x===0));
 const kit=new Uint8Array(1184);kit[0]=1;kit.set(new TextEncoder().encode('WIRE TEST'),4);kit.set(old.data.subarray(0,1164),20);
@@ -73,7 +73,7 @@ assert.equal(e.web_ud_library_recall(2),0);
 const occupied=await c.read(KIND.KIT,2),beforeDelete=nor().slice();
 await assert.rejects(c.write(KIND.KIT,2,new Uint8Array(1184),occupied.crc),x=>x.code===RC.REFERENCED);
 assert.deepEqual(nor(),beforeDelete);
-assert.equal(e.web_ud_library_recall(32),0);
+assert.equal(e.web_ud_library_recall(16),0);
 await c.write(KIND.KIT,2,new Uint8Array(1184),occupied.crc);
 assert.ok((await c.read(KIND.KIT,2)).data.every(x=>!x));
 console.log('PASS: remote delete protects live kit associations independently of browser checks');

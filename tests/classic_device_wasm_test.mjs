@@ -9,7 +9,7 @@ async function boot(flash){
  e.web_boot();e.web_master(700);return e;
 }
 let e=await boot();assert.equal(e.web_ud_classic_enabled(),1);assert.equal(e.web_ud_model_count(),7);
-assert.equal(e.web_ud_library_slots(),64);assert.equal(e.web_ud_library_user_slots(),32);
+assert.equal(e.web_ud_library_slots(),32);assert.equal(e.web_ud_library_user_slots(),16);
 function run(n=100){let sum=[0,0];for(let i=0;i<n;i++){e.web_render(128);for(let ch=0;ch<2;ch++){const p=ch?e.web_out_r():e.web_out_l();for(const v of new Float32Array(e.memory.buffer,p,128)){assert.ok(Number.isFinite(v));sum[ch]+=Math.abs(v);}}}return sum;}
 function set(t,p,l,f,v){assert.equal(e.web_ud_track_set(t,p,l,f,v),0);}
 function get(t,p,l,f){return e.web_ud_track_get(t,p,l,f);}

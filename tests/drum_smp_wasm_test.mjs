@@ -26,7 +26,7 @@ nor.set(h,0x97000);nor.set(pcm,0x97200);assert.equal(e.web_ud_smp_reload(),pcm.l
 assert.equal(e.web_ud_model_count(),7);assert.equal(e.web_ud_smp_length(1),0);
 e.web_ud_init();
 assert.equal(e.web_ud_set(0,0,2,23),0);assert.equal(e.web_ud_get(0,0,2),23);
-assert.equal(e.web_ud_smp_slots(),16);assert.equal(e.web_ud_smp_capacity(),32256);assert.equal(e.web_ud_set(0,0,3,15),0);assert.equal(e.web_ud_hit_pad(0,127),0);assert.equal(e.web_ud_set(0,0,3,0),0);assert.equal(e.web_ud_set(0,0,52,100),1);
+assert.equal(e.web_ud_smp_slots(),16);assert.equal(e.web_ud_smp_capacity(),77312);assert.equal(e.web_ud_set(0,0,3,15),0);assert.equal(e.web_ud_hit_pad(0,127),0);assert.equal(e.web_ud_set(0,0,3,0),0);assert.equal(e.web_ud_set(0,0,52,100),1);
 assert.equal(e.web_ud_set(0,0,48,100),1);
 assert.equal(e.web_ud_set(0,0,16,100),1);
 assert.equal(e.web_ud_hit_pad(0,127),1);
@@ -42,15 +42,15 @@ console.log('PASS: validated flash PCM, sample engine, empty slots silent, inval
 
 // Full-size segmented B: samples deliberately cross a discontinuity.
 nor.fill(255,0x97000,0x9f000);
-const raw=Uint8Array.from({length:32256},(_,i)=>(Math.round(Math.sin(i*.04)*100)&255));
+const raw=Uint8Array.from({length:77312},(_,i)=>(Math.round(Math.sin(i*.04)*100)&255));
 d.setUint32(8,2,true);d.setUint32(12,raw.length,true);d.setUint32(16,crc32(raw),true);d.setUint32(24,raw.length,true);d.setUint32(508,crc32(h.subarray(0,508)),true);
-const sectors=[0xdc000,0xdd000,0xde000,0xdf000,0xe5000,0xe6000,0xe7000,0x9f000];
-const bank=new Uint8Array(32768);bank.set(h);bank.set(raw,512);for(let i=0;i<8;i++)nor.set(bank.subarray(i*4096,(i+1)*4096),sectors[i]);
+const sectors=[0xdc000,0xdd000,0xde000,0xdf000,0xe5000,0xe6000,0xe7000,0x9f000,0xc1000,0xc2000,0xc3000,0xc4000,0xc5000,0xc6000,0xc7000,0xc8000,0xc9000,0xca000,0xcb000];
+const bank=new Uint8Array(77824);bank.set(h);bank.set(raw,512);for(let i=0;i<sectors.length;i++)nor.set(bank.subarray(i*4096,(i+1)*4096),sectors[i]);
 assert.equal(e.web_ud_smp_reload(),raw.length);
 function play(pitch){
  e.web_ud_init();assert.equal(e.web_ud_set(0,0,2,23),0);e.web_ud_set(0,0,6,pitch);e.web_ud_hit_pad(0,127);
  let sum=0,last=0;
- for(let i=0;i<1500;i++){
+ for(let i=0;i<3000;i++){
   e.web_ud_render(128);const pcm=new Float32Array(e.memory.buffer,e.web_out_l(),128);
   for(let j=0;j<128;j++)if(Math.abs(pcm[j])>.0001){sum+=Math.abs(pcm[j]);last=i*128+j;}
  }

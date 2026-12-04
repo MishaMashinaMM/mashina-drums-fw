@@ -15,7 +15,7 @@ try{
   Object.defineProperty(navigator,'requestMIDIAccess',{value:async()=>{
    const {instance}=await WebAssembly.instantiate(await(await fetch('felucca.wasm')).arrayBuffer(),{}),e=instance.exports;e._initialize();e.web_nor_erase();e.web_boot();
    window.__testFM1=e;
-   if(e.web_ud_library_recall(32)||e.web_ud_capture_track(0,0,0))throw Error('seed kit');
+   if(e.web_ud_library_recall(16)||e.web_ud_capture_track(0,0,0))throw Error('seed kit');
    e.web_ud_eq_test(0,9);e.web_ud_eq_test(1,-6);e.web_ud_eq_test(3,0);e.web_ud_fx_set_test(1,0,23);
    if(e.web_ud_capture_project(0,0))throw Error('seed section');
    let now=0;const input={id:'in',name:'FM1 mock',state:'connected',open:async()=>{}};
@@ -39,15 +39,15 @@ try{
  await page.locator('#sample-collection').setInputFiles({name:'samples.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(sj))});
  await page.waitForFunction(()=>document.getElementById('sample-count').textContent==='1 / 16 slots');
  console.log('PASS: browser sample import, exact converted size, stable sixteen slots, export/import and blocked physical write');
- await page.click('[data-tab=user]');assert.equal(await page.locator('#tab-kits .dual-tables table').count(),2);assert.equal(await page.locator('#kit-rows tr').count(),16);assert.equal(await page.locator('#kit-rows-second tr').count(),16);await page.click('#add-factory');assert.equal(await page.locator('#kit-list .item').count(),32);
+ await page.click('[data-tab=user]');assert.equal(await page.locator('#tab-kits .dual-tables table').count(),2);assert.equal(await page.locator('#kit-rows tr').count(),8);assert.equal(await page.locator('#kit-rows-second tr').count(),8);await page.click('#add-factory');assert.equal(await page.locator('#kit-list .item').count(),16);
  const download=page.waitForEvent('download');await page.click('#kit-save');await page.getByRole('button',{name:'Save',exact:true}).click();const f=await download;assert.match(f.suggestedFilename(),/collection\.json$/);
- const path=await f.path();const chooser=page.waitForEvent('filechooser');await page.click('#kit-open');await (await chooser).setFiles({name:'collection.json',mimeType:'application/json',buffer:readFileSync(path)});await page.locator('#modal').getByRole('button',{name:'Open collection',exact:true}).click();await page.waitForFunction(()=>document.getElementById('kit-count').textContent==='32');
+ const path=await f.path();const chooser=page.waitForEvent('filechooser');await page.click('#kit-open');await (await chooser).setFiles({name:'collection.json',mimeType:'application/json',buffer:readFileSync(path)});await page.locator('#modal').getByRole('button',{name:'Open collection',exact:true}).click();await page.waitForFunction(()=>document.getElementById('kit-count').textContent==='16');
  await page.click('#connect');await page.waitForFunction(()=>document.getElementById('status').textContent.startsWith('Connected:'),{},{timeout:60000});
  await page.locator('#kit-list .item').first().click();await page.locator('#tab-kits details').evaluate(e=>e.open=true);await page.selectOption('#kit-target','2');await page.click('#queue-kits');assert.match(await page.locator('#queue-count').textContent(),/1 changes/);
- await page.click('[data-tab=library]');await page.selectOption('#kit-target','39');await page.click('#queue-kits');assert.match(await page.locator('#queue-count').textContent(),/2 changes/);
+ await page.click('[data-tab=library]');await page.selectOption('#kit-target','19');await page.click('#queue-kits');assert.match(await page.locator('#queue-count').textContent(),/2 changes/);
  await page.click('#apply');await page.getByRole('button',{name:'Write to FM1',exact:true}).click();await page.waitForFunction(()=>document.getElementById('status').textContent.startsWith('All changes written'),{},{timeout:60000});
  assert.equal(await page.locator('#queue-count').textContent(),'0 changes queued');
- assert.match(await page.locator('#kit-rows tr[data-slot="39"] td:nth-child(2) input').inputValue(),/X ORIGINAL/);
+ assert.match(await page.locator('#kit-rows tr[data-slot="19"] td:nth-child(2) input').inputValue(),/X ORIGINAL/);
  await page.click('[data-tab=user]');assert.match(await page.locator('#kit-rows tr[data-slot="2"] td:nth-child(2) input').inputValue(),/X ORIGINAL/);
  await page.click('[data-tab=backup]');const saved=page.waitForEvent('download');await page.click('#save-backup');await page.getByRole('button',{name:'Save',exact:true}).click();const backup=await saved;assert.match(backup.suggestedFilename(),/backup\.json$/);
  const backupPath=await backup.path();
