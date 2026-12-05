@@ -329,7 +329,7 @@ static int udl_recall_track(uint32_t track,uint32_t slot)
     /* Decode before locking the audio IRQ. Preserve sounding snapshots:
      * new hits use recalled settings; existing tails finish normally. */
     if(ud_kit_decode(&ud_store_stage,udl_entry+20,UD_KIT_WIRE))return UDL_INVALID;
-    uint32_t f=irq_save();*ud_track_kit(&ud_device,track)=ud_store_stage;ud_device.alt_phase[track]=0;ud_device.kit_ref[track]=slot+1;irq_restore(f);
+    uint32_t f=irq_save();ud_random_forget(&ud_device,track);*ud_track_kit(&ud_device,track)=ud_store_stage;ud_device.alt_phase[track]=0;ud_device.kit_ref[track]=slot+1;irq_restore(f);
     return UDL_OK;
 }
 static int udl_recall(uint32_t slot){return udl_recall_track(0,slot);}
@@ -354,6 +354,7 @@ static int udl_project_recall(uint32_t project,uint32_t section)
     uint32_t f=irq_save();ud_panic(&ud_device);
     for(uint32_t t=0;t<UD_TRACKS;++t){
         const uint8_t *p=ud_store_wire+t*(UD_KIT_WIRE+UDS_META);
+        ud_random_forget(&ud_device,t);
         ud_kit_decode(ud_track_kit(&ud_device,t),p,UD_KIT_WIRE);ud_device.alt_phase[t]=0;
         uds_meta_load(&ud_device.tracks[t],p+UD_KIT_WIRE);
         ud_device.kit_ref[t]=udl_project[1+t]==255u?0:udl_project[1+t]+1;
@@ -382,7 +383,8 @@ static int udl_capture_project(uint32_t project,uint32_t section)
         if(ref>UDL_SLOTS){ud_store_bad_track=t+1;return UDL_INVALID;}
         assigned++;
         rc=udl_slot_read(ref-1,udl_entry);if(rc){ud_store_bad_track=t+1;return rc;}
-        ud_kit_pack(ud_track_kit(&ud_device,t),ud_store_wire);ud_kit_finish(ud_store_wire);
+        uint32_t f=irq_save();ud_store_stage=*ud_track_kit(&ud_device,t);ud_random_original(&ud_device,t,&ud_store_stage);irq_restore(f);
+        ud_kit_pack(&ud_store_stage,ud_store_wire);ud_kit_finish(ud_store_wire);
         if(memcmp(ud_store_wire,udl_entry+20,UD_KIT_WIRE)){ud_store_bad_track=t+1;return 10;} /* edited or overwritten kit */
         udl_project[1+t]=ref-1;uds_meta_pack(&ud_device.tracks[t],udl_project+24+t*UDS_META);
     }
@@ -409,7 +411,7 @@ static int udl_capture_track(uint32_t track,uint32_t slot,uint32_t allow)
     if(ud_store_name[0]){memset(udl_entry+4,0,16);memcpy(udl_entry+4,ud_store_name,16);}
     memcpy(udl_entry+20,ud_store_wire,UD_KIT_WIRE);
     rc=udl_slot_write(slot,udl_entry,allow);
-    if(!rc)ud_device.kit_ref[track]=slot+1;
+    if(!rc){uint32_t f=irq_save();ud_random_forget(&ud_device,track);ud_device.kit_ref[track]=slot+1;irq_restore(f);}
     return rc;
 }
 static void udl_ui_meta_poll(void){

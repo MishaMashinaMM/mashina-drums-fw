@@ -143,6 +143,10 @@ typedef struct {
     uint16_t alt_phase[UD_TRACKS];
 } ud_machine_t;
 
+#if FELUCCA_UNIFIED_DRUMS
+#include "unified_randomization.h"
+#endif
+
 static void ud_layer_init(ud_layer_t *l,uint32_t model,uint32_t kind)
 {
     memset(l,0,sizeof *l);
@@ -179,6 +183,9 @@ static void ud_init_kit(ud_kit_t *kit,uint32_t model)
 }
 static void ud_init(ud_machine_t *d)
 {
+    #if FELUCCA_UNIFIED_DRUMS
+    if(ud_random_owner==d)ud_random_clear_all();
+    #endif
     memset(d,0,sizeof *d);d->limit=UD_VOICES;
     memset(ud_fx_dist,0,sizeof ud_fx_dist);memset(ud_reso_note,0,sizeof ud_reso_note);
     ud_init_kit(&d->kit,ENGI_DRUM);
@@ -851,6 +858,33 @@ static void ud_drop_mask(ud_machine_t *d,uint32_t mask)
     }
 }
 
+/* Shared patch edit logic, also applied to the baseline of a live variation. */
+static uint32_t ud_patch_set(ud_patch_t *patch,uint32_t model,uint32_t i,int32_t value)
+{
+    if(model==ENGI_DRUMLAB&&i<10)((uint8_t *)&patch->lab)[i+1]=(uint8_t)clamp(value,0,127);
+    else if((model==ENGI_DRUMAC||model==ENGI_DRUMIND)&&i<8)patch->noise.patch[i]=(uint8_t)clamp(value,0,127);
+    else if(ud_is_classic(model)&&i<8)patch->classic[i]=(uint8_t)clamp(value,0,127);
+    else if(model==ENGI_DRUM){
+        uint8_t *x=&patch->x.patch.mode;
+        if(i<7)((uint8_t *)&patch->x)[sizeof(dx_lane_t)+i]=(uint8_t)clamp(value,0,127);
+        else if(i==7)patch->x.layer=clamp(value,0,255);
+        else if(i==8)patch->x.colour=clamp(value,0,255);
+        else if(i==9)patch->x.hands=clamp(value,0,15);
+        else if(i==10)*x=(*x&~3u)|clamp(value,0,3);
+        else if(i==11)*x=(*x&~12u)|(clamp(value,0,2)<<2);
+        else if(i==12)*x=(*x&~16u)|(clamp(value,0,1)<<4);
+        else if(i==13)*x=(*x&~96u)|(clamp(value,0,3)<<5);
+        else if(i==14)*x=(*x&~128u)|(clamp(value,0,1)<<7);
+        else if(i<20)patch->x.patch.a[i-15]=clamp(value,0,127);
+        else if(i<25)patch->x.patch.b[i-20]=clamp(value,0,127);
+        else if(i==25)patch->x.layer=(patch->x.layer&240u)|clamp(value,0,15);
+        else if(i==26)patch->x.layer=(patch->x.layer&15u)|(clamp(value,0,15)<<4);
+        else if(i==27)patch->x.colour=(patch->x.colour&240u)|clamp(value,0,15);
+        else if(i==28)patch->x.colour=(patch->x.colour&15u)|(clamp(value,0,15)<<4);
+        else return 1;
+    }else return 1;
+    return 0;
+}
 /* Shared edit interface, usable by either the browser or device UI. */
 static uint32_t ud_set_track(ud_machine_t *d,uint32_t track,uint32_t pad,uint32_t layer,uint32_t field,int32_t value)
 {
@@ -862,13 +896,21 @@ static uint32_t ud_set_track(ud_machine_t *d,uint32_t track,uint32_t pad,uint32_
     case 1:l->enabled=value!=0;break;
     case 2:
         if(value!=ENGI_DRUM&&value!=ENGI_DRUMLAB&&value!=ENGI_DRUMAC&&value!=ENGI_DRUMIND&&!ud_is_classic(value)&&!ud_is_smp(value))return 1;
-        {ud_layer_t n;ud_layer_init(&n,(uint32_t)value,0);l->model=n.model;l->kind=n.kind;l->patch=n.patch;if(ud_is_smp(value)){l->vsound=0;l->lfo_dest=l->lfo_shape=l->lfo_rate=l->lfo_depth=0;}}break;
+        {
+#if FELUCCA_UNIFIED_DRUMS
+        ud_random_forget_layer(d,track,pad,layer);
+#endif
+        ud_layer_t n;ud_layer_init(&n,(uint32_t)value,0);l->model=n.model;l->kind=n.kind;l->patch=n.patch;if(ud_is_smp(value)){l->vsound=0;l->lfo_dest=l->lfo_shape=l->lfo_rate=l->lfo_depth=0;}}break;
     case 3:
         if(value<0||(uint32_t)value>=ud_kind_count(l->model))return 1;
         /* A clamped selector turn on an imported alias must not erase
          * its customized patch or mark its project reference dirty. */
         if(l->model==ENGI_DRUM&&l->kind>=DV_NLANE&&ud_sound_kind(l->model,l->kind)==(uint32_t)value)break;
-        {ud_layer_t n;ud_layer_init(&n,l->model,(uint32_t)value);l->kind=n.kind;l->patch=n.patch;}break;
+        {
+#if FELUCCA_UNIFIED_DRUMS
+        ud_random_forget_layer(d,track,pad,layer);
+#endif
+        ud_layer_t n;ud_layer_init(&n,l->model,(uint32_t)value);l->kind=n.kind;l->patch=n.patch;}break;
     case 4:l->level=(uint8_t)clamp(value,0,127);break;
     case 5:l->pan=(int8_t)clamp(value,-64,64);break;
     case 6:l->pitch=(int8_t)clamp(value,-24,24);break;
@@ -894,28 +936,11 @@ static uint32_t ud_set_track(ud_machine_t *d,uint32_t track,uint32_t pad,uint32_
     default:{
         if(field<16)return 1;
         uint32_t i=field-16;
-        if(l->model==ENGI_DRUMLAB&&i<10)((uint8_t *)&l->patch.lab)[i+1]=(uint8_t)clamp(value,0,127);
-        else if((l->model==ENGI_DRUMAC||l->model==ENGI_DRUMIND)&&i<8)l->patch.noise.patch[i]=(uint8_t)clamp(value,0,127);
-        else if(ud_is_classic(l->model)&&i<8)l->patch.classic[i]=(uint8_t)clamp(value,0,127);
-        else if(l->model==ENGI_DRUM){
-            uint8_t *x=&l->patch.x.patch.mode;
-            if(i<7)((uint8_t *)&l->patch.x)[sizeof(dx_lane_t)+i]=(uint8_t)clamp(value,0,127);
-            else if(i==7)l->patch.x.layer=clamp(value,0,255);
-            else if(i==8)l->patch.x.colour=clamp(value,0,255);
-            else if(i==9)l->patch.x.hands=clamp(value,0,15);
-            else if(i==10)*x=(*x&~3u)|clamp(value,0,3);
-            else if(i==11)*x=(*x&~12u)|(clamp(value,0,2)<<2);
-            else if(i==12)*x=(*x&~16u)|(clamp(value,0,1)<<4);
-            else if(i==13)*x=(*x&~96u)|(clamp(value,0,3)<<5);
-            else if(i==14)*x=(*x&~128u)|(clamp(value,0,1)<<7);
-            else if(i<20)l->patch.x.patch.a[i-15]=clamp(value,0,127);
-            else if(i<25)l->patch.x.patch.b[i-20]=clamp(value,0,127);
-            else if(i==25)l->patch.x.layer=(l->patch.x.layer&240u)|clamp(value,0,15);
-            else if(i==26)l->patch.x.layer=(l->patch.x.layer&15u)|(clamp(value,0,15)<<4);
-            else if(i==27)l->patch.x.colour=(l->patch.x.colour&240u)|clamp(value,0,15);
-            else if(i==28)l->patch.x.colour=(l->patch.x.colour&15u)|(clamp(value,0,15)<<4);
-            else return 1;
-        }else return 1;
+        if(ud_patch_set(&l->patch,l->model,i,value))return 1;
+#if FELUCCA_UNIFIED_DRUMS
+        if(ud_random_layer_active(d,track,pad,layer))
+            ud_patch_set(&ud_random_base[track][pad*2u+layer],l->model,i,value);
+#endif
         break;
     }}
     return 0;
@@ -1169,7 +1194,11 @@ static int ud_kit_decode(ud_kit_t *out,const uint8_t *in,uint32_t n)
 static int ud_kit_load(ud_machine_t *d,const uint8_t *in,uint32_t n)
 {
     int rc=ud_kit_decode(&d->kit,in,n);
-    if(!rc){ud_panic(d);d->alt_phase[0]=0;}
+    if(!rc){
+#if FELUCCA_UNIFIED_DRUMS
+        ud_random_forget(d,0);
+#endif
+        ud_panic(d);d->alt_phase[0]=0;}
     return rc;
 }
 

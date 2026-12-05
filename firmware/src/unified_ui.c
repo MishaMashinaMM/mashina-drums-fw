@@ -204,6 +204,8 @@ static void ud_cm_fx_adjust(uint32_t previous){
     else {if(previous==3)song.g[G_RDAMP]=GP[G_RDAMP].def;song.g[G_RPRE]=clamp(song.g[G_RPRE],v==2||v==4?-24:0,v==2||v==4?24:100);}
 }
 static void ud_cm_receive(uint32_t ch,uint32_t cc,uint32_t value){
+    int random=ud_random_receive(&ud_device,ch,cc,value,fm1_ms);
+    if(random){if(random==2)ud_ui_dirty=1;return;}
     if(cm_wait==1&&ml_free_cc(cc)){cm_heard_cc=cc;cm_heard_ch=ch;cm_wait=2;cm_ui_open=0;ud_ui_dirty=1;ui.force=1;return;}
     for(uint32_t i=0;i<cm_count&&i<CM_N;++i){
         const uint8_t *r=cm_rows[i];

@@ -439,6 +439,7 @@ EXPORT uint32_t web_ud_glo_state(uint32_t field,uint32_t track,uint32_t pad){
 EXPORT uint32_t web_ud_track_set(uint32_t t,uint32_t p,uint32_t l,uint32_t f,int32_t v){return ud_set_track(&ud_device,t,p,l,f,v);}
 EXPORT int32_t web_ud_track_get(uint32_t t,uint32_t p,uint32_t l,uint32_t f){return ud_get_track(&ud_device,t,p,l,f);}
 EXPORT uint32_t web_ud_track_rx(uint32_t t,uint32_t rx){if(t>=UD_TRACKS||rx>16)return 1;ud_device.tracks[t].rx=rx;return 0;}
+EXPORT uint32_t web_ud_random_mask(uint32_t t){return t<UDR_TRACKS?ud_random_mask[t]:0;}
 EXPORT uint32_t web_ud_track_busy(uint32_t t){uint32_t n=0;for(uint32_t i=0;i<UD_VOICES;++i)n+=ud_device.voice[i].active&&ud_device.voice[i].track==t;return n;}
 EXPORT uint32_t web_ud_device_busy(void){return ud_busy(&ud_device);}
 EXPORT uint32_t web_ud_device_hit_pad(uint32_t pad,uint32_t vel){ud_apply_device_budget(load_tight);return ud_hit_pad(&ud_device,pad,vel);}

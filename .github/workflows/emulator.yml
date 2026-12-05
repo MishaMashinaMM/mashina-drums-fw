@@ -2,7 +2,7 @@
 name: MASHINA DRUMS release and website
 on:
   push:
-    branches: [main]
+    branches: [main, drums-kit-randomization]
   workflow_dispatch:
 concurrency:
   group: mashina-drums-release-pages
@@ -111,9 +111,9 @@ jobs:
           MASHINA_EMU_BLE: '1'
           FELUCCA_UNIFIED_DRUMS: '1'
           UD_CLASSIC: '1'
-          EMU_VERSION: '1.0'
+          EMU_VERSION: ${{ github.ref_name == 'drums-kit-randomization' && '1.0-randomization-test' || '1.0' }}
           EMU_PREVIEW: '0'
-          EMU_STORE_SUFFIX: '-mashina-drums-v1'
+          EMU_STORE_SUFFIX: ${{ github.ref_name == 'drums-kit-randomization' && '-mashina-drums-randomization-test' || '-mashina-drums-v1' }}
         run: sh web/emu/build.sh
       - name: Verify exact drum gain and scheduler arithmetic
         run: |
@@ -133,6 +133,7 @@ jobs:
           node tests/drum_smp_wire_wasm_test.mjs
           node tests/classic_device_wasm_test.mjs
           node tests/unified_device_wasm_test.mjs
+          node tests/drums_kit_randomization_test.mjs
           node tests/unified_library_wasm_test.mjs
           node tests/unified_layout_wasm_test.mjs
           node tests/unified_wire_wasm_test.mjs

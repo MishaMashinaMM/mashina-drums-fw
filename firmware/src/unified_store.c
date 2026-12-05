@@ -152,6 +152,7 @@ static void uds_pack(void)
     for(uint32_t t=0;t<UD_TRACKS;++t){
         uint8_t *p=ud_store_wire+t*(UD_KIT_WIRE+UDS_META);
         uds_snapshot_kits[t]=*ud_track_kit(&ud_device,t);
+        ud_random_original(&ud_device,t,&uds_snapshot_kits[t]);
         uds_meta_pack(&ud_device.tracks[t],p+UD_KIT_WIRE);
         p[UD_KIT_WIRE+26]=ud_device.kit_ref[t];
     }
@@ -184,6 +185,7 @@ static void uds_apply(void)
     for(uint32_t t=0;t<UD_TRACKS;++t){
         const uint8_t *p=ud_store_wire+t*(UD_KIT_WIRE+UDS_META);
         /* All records already validated. Decode direct, no second RAM copy. */
+        ud_random_forget(&ud_device,t);
         ud_kit_decode(ud_track_kit(&ud_device,t),p,UD_KIT_WIRE);ud_device.alt_phase[t]=0;
         uds_meta_load(&ud_device.tracks[t],p+UD_KIT_WIRE);
         ud_device.kit_ref[t]=p[UD_KIT_WIRE+26];
