@@ -25,8 +25,8 @@ $('ack').onchange=label;
 label();status(w()[4]);
 try{
  const meta=await (await fetch('./firmware/manifest.json',{cache:'no-store'})).json();
- manifest=meta;$('release-stamp').textContent='v1.0 · MASHINA DRUMS · BUILD '+String(meta.commit).slice(0,7);
- if(meta.product!=='FM-1_918'||meta.file!=='mashina-drums-1.0-device-test.fwsc')throw Error('Unexpected manifest');
+ manifest=meta;$('release-stamp').textContent='v1.1 · MASHINA DRUMS · BUILD '+String(meta.commit).slice(0,7);
+ if(meta.product!=='FM-1_918'||meta.file!=='mashina-drums-1.1-device-test.fwsc')throw Error('Unexpected manifest');
  const resp=await fetch('./firmware/'+meta.file,{cache:'no-store'});if(!resp.ok)throw Error('Package download failed');
  const raw=new Uint8Array(await resp.arrayBuffer());
  if(await sha256hex(raw)!==meta.sha256||productOf(raw)!==meta.product)throw Error('Package integrity or identity check failed');

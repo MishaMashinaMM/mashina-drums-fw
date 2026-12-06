@@ -77,6 +77,23 @@ Tap REC to open/close the 32 CC macro list. OCT+ arms capture; send a CC from yo
 
 Hold REC to activate Live Recall; FX, SEL, ENV, LFO now recall sections A, B, C, D of the selected project. Hold REC again to exit recall mode. An empty section can mute the performance until a valid section is recalled. The buttons return to their usual functions when recall mode is off.
 
+### Live kit randomization and MIDI channel switching (CC85–90)
+
+These six CC numbers are reserved, not assignable REC macros.
+
+| MIDI CC | Command | Channel |
+| --- | --- | --- |
+| CC85 | Slight kit variation (10–30%) | CH13 → T1, CH14 → T2, CH15 → T3 |
+| CC86 | Heavy kit variation (30–60%) | CH13 → T1, CH14 → T2, CH15 → T3 |
+| CC87 | Restore original kit sound | CH13 → T1, CH14 → T2, CH15 → T3 |
+| CC88 | T1: value 127 → CH1, value 0 → CH2 | Any |
+| CC89 | T2: value 127 → CH1, value 0 → CH2 | Any |
+| CC90 | T3: value 127 → CH1, value 0 → CH2 | Any |
+
+For CC85–87, use momentary buttons (127 on press, 0 on release). Values 64–127 trigger; 0–63 re-arm. Repeated high values without release are accepted at intervals of at least 120 ms. Each variation starts from the original patch, not the previous random result. Slight changes two eligible EDIT parameters per enabled synthesized layer, heavy up to four; the percentages refer to the full parameter range, rounded to valid steps. Tuning, selectors, pad and layer activation, level, pan, FX, MIDI mappings, DRUM-SMP and all other performance settings are protected. Existing drum tails continue; new hits use the variation. HUMANIZE remains independent. Manual EDIT changes also update the original. CC87 restores the original patch; kit or project recall clears the variation. RESTORE LAST, SAVE ALL, current-performance backup and project capture retain the original rather than temporary variations. Deliberately SAVE a varied kit into USER to keep it as the new original.
+
+For CC88–90, use toggle buttons: 64–127 sets CH1 and 0–63 sets CH2, not a relative toggle. The command channel is independent of the playing channel. GLO > MIXER shows the effective RX, and individual pad channel restrictions still apply (set a pad to ALL to follow track RX). Existing tails finish normally. These are temporary track overrides; project or performance recall restores saved channels, and manually changing RX in GLO cancels that track's override. T4 is unaffected by all six commands.
+
 ## 7. Kits, projects and Web Library
 
 There are 16 USER kits (001–016), 16 LIBRARY kits (017–032), and eight projects with A–D sections. A kit contains 16 pads × two layers, including all editing and performance parameters. A project section references one to four stored kit slots and stores track/global mixer settings, FX and macros separately. Replacing a shared kit affects every referencing section.

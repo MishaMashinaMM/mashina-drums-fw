@@ -35,7 +35,7 @@ jobs:
         run: |
           test -x "$HOME/.jieli/toolchain/pi32v2/bin/clang" || sh tools/get_toolchain.sh "$HOME/.jieli"
           sh tools/fetch_ble_experiment.sh
-      - name: Build application only using v1.0 production options
+      - name: Build application only using v1.1 production options
         env:
           JIELI_TOOLCHAIN: /home/runner/.jieli/toolchain
           MASHINA_BLE_EXPERIMENT: "1"
@@ -62,7 +62,7 @@ jobs:
           sys.path.insert(0,"tools")
           import build as b
           b.PRODUCT="FM-1_917"
-          b.VERSION="v1.0"
+          b.VERSION="v1.1"
           b.generate()
           img,syms,dis,rt=b.build_app()
           errors,notes=b.check(img,syms,dis,rt)
@@ -111,7 +111,7 @@ jobs:
           MASHINA_EMU_BLE: '1'
           FELUCCA_UNIFIED_DRUMS: '1'
           UD_CLASSIC: '1'
-          EMU_VERSION: ${{ github.ref_name == 'drums-kit-randomization' && '1.0-randomization-test' || '1.0' }}
+          EMU_VERSION: ${{ github.ref_name == 'drums-kit-randomization' && '1.1-randomization-test' || '1.1' }}
           EMU_PREVIEW: '0'
           EMU_STORE_SUFFIX: ${{ github.ref_name == 'drums-kit-randomization' && '-mashina-drums-randomization-test' || '-mashina-drums-v1' }}
         run: sh web/emu/build.sh
@@ -214,7 +214,7 @@ jobs:
         run: |
           set -o pipefail
           python3 tools/build.py --drums-device-test 2>&1 | tee build/drums-device-build.log
-          test -s build/mashina-drums-1.0-device-test.fwsc
+          test -s build/mashina-drums-1.1-device-test.fwsc
       - name: Assemble and validate standalone WebMIDI installer
         run: |
           python3 tools/package_drums_device_test.py
@@ -222,17 +222,17 @@ jobs:
           node tests/drums_installer_progress_test.mjs
           python3 tests/install_test.py
           cc -O2 tests/ldr_test.c -o /tmp/drums-loader-test
-          /tmp/drums-loader-test build/mashina-drums-1.0-device-test.fwsc build/mashina-drums-1.0-device-test.fwsc 0x7CA90 tail
+          /tmp/drums-loader-test build/mashina-drums-1.1-device-test.fwsc build/mashina-drums-1.1-device-test.fwsc 0x7CA90 tail
       - uses: actions/upload-artifact@v4
         with:
-          name: mashina-drums-v1.0-web-installer
+          name: mashina-drums-v1.1-web-installer
           path: build/drums-device-installer/
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
-          name: mashina-drums-v1.0-firmware
+          name: mashina-drums-v1.1-firmware
           path: |
-            build/mashina-drums-1.0-device-test.fwsc
+            build/mashina-drums-1.1-device-test.fwsc
             build/drums-device-build.log
           if-no-files-found: error
 
@@ -280,7 +280,7 @@ jobs:
           path: build/pages
       - uses: actions/download-artifact@v4
         with:
-          name: mashina-drums-v1.0-web-installer
+          name: mashina-drums-v1.1-web-installer
           path: build/standalone
       - name: Assemble public DRUMS website
         run: |
@@ -292,8 +292,8 @@ jobs:
           import json
           from pathlib import Path
           p=Path('build/pages')
-          old='mashina-drums-1.0-device-test.fwsc'
-          new='mashina-drums-1.0.fwsc'
+          old='mashina-drums-1.1-device-test.fwsc'
+          new='mashina-drums-1.1.fwsc'
           fw=p/'firmware'
           (fw/old).rename(fw/new)
           for file in ('manifest.json','SHA256SUMS'):
@@ -320,18 +320,18 @@ jobs:
         uses: actions/deploy-pages@v4
         with:
           artifact_name: github-pages-${{ github.run_attempt }}
-      - name: Publish official v1.0 release
+      - name: Publish official v1.1 release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -eu
           mkdir -p build/release
-          cp build/pages/firmware/mashina-drums-1.0.fwsc build/pages/firmware/SHA256SUMS build/release/
-          (cd build/standalone && zip -qr ../release/mashina-drums-v1.0-web-installer.zip .)
+          cp build/pages/firmware/mashina-drums-1.1.fwsc build/pages/firmware/SHA256SUMS build/release/
+          (cd build/standalone && zip -qr ../release/mashina-drums-v1.1-web-installer.zip .)
           (cd build/pages/web-library && zip -qr ../../release/mashina-drums-web-library.zip .)
           (cd build/pages/emu && zip -qr ../../release/mashina-drums-emulator.zip .)
-          if gh release view v1.0 >/dev/null 2>&1; then
-            echo "v1.0 already exists; leaving the original release assets unchanged."
+          if gh release view v1.1 >/dev/null 2>&1; then
+            echo "v1.1 already exists; leaving the original release assets unchanged."
           else
-            gh release create v1.0 build/release/* --target "$GITHUB_SHA" --title "MASHINA DRUMS v1.0" --notes-file docs/RELEASE-v1.0.md
+            gh release create v1.1 build/release/* --target "$GITHUB_SHA" --title "MASHINA DRUMS v1.1" --notes-file docs/RELEASE-v1.1.md
           fi

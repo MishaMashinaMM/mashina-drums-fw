@@ -463,7 +463,7 @@ def mmio_check():
 def drums_device_test(sdk=None):
     """Explicit DRUMS-only hardware validation package. Never a public synth release."""
     global PRODUCT, VERSION
-    PRODUCT, VERSION = "FM-1_918", "v1.0-drums"
+    PRODUCT, VERSION = "FM-1_918", "v1.1-drums"
     flags = {
         "FELUCCA_UNIFIED_DRUMS": "1", "UD_CLASSIC": "1",
         "MASHINA_BLE_EXPERIMENT": "1", "FELUCCA_LIB96": "1",
@@ -483,7 +483,7 @@ def drums_device_test(sdk=None):
         if hashlib.sha256(fm1pkg_make.sdk_file(rel)).hexdigest() != sha:
             raise SystemExit(f"DRUMS: pinned SDK checksum mismatch: {rel}")
     OUT.mkdir(parents=True, exist_ok=True)
-    dest = OUT / "mashina-drums-1.0-device-test.fwsc"
+    dest = OUT / "mashina-drums-1.1-device-test.fwsc"
     dest.unlink(missing_ok=True)
     subprocess.run(["sh", str(SRC / "tools" / "fetch_ble_experiment.sh")], check=True)
     with ThreadPoolExecutor(2) as ex:

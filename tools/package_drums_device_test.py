@@ -7,7 +7,7 @@ root=Path(__file__).resolve().parents[1]
 out=root/"build/drums-device-installer"
 fw=out/"firmware"
 fw.mkdir(parents=True,exist_ok=True)
-name="mashina-drums-1.0-device-test.fwsc"
+name="mashina-drums-1.1-device-test.fwsc"
 raw=(root/"build"/name).read_bytes()
 sys.path.insert(0,str(root/"web"))
 import make_site
@@ -32,13 +32,13 @@ make_site.manual(out)
 subprocess.run(["node","--input-type=module","-e", """
 import fs from 'node:fs';import assert from 'node:assert/strict';
 import {Package,productOf,logicalImage} from './fm1pkg.mjs';
-const raw=new Uint8Array(fs.readFileSync('firmware/mashina-drums-1.0-device-test.fwsc'));
+const raw=new Uint8Array(fs.readFileSync('firmware/mashina-drums-1.1-device-test.fwsc'));
 const p=new Package(raw);assert.equal(productOf(raw),'FM-1_918');assert.equal(p.product,'FM-1_918');
 assert.equal(p.flashSize,0x93000);assert.equal(p.app.size,0x7CA90);assert.equal(p.appBase,0x4000);assert.equal(p.appOff,0x4120);
 assert.ok(p.entries.some(e=>e.name==='ota.bin'));assert.equal(logicalImage(raw).length,raw.length-20);
 console.log('PASS: DRUMS FWSC identity, layout and OTA entry');
 """],cwd=out,check=True)
-(out/"READ-ME-FIRST.txt").write_text("""MASHINA DRUMS v1.0
+(out/"READ-ME-FIRST.txt").write_text("""MASHINA DRUMS v1.1
 
 DRUM-SMP: 16 sample slots sharing 228,864 audio bytes. No embedded samples.
 On SEL, select DRUM-SMP using K3 and select a sample using K4.

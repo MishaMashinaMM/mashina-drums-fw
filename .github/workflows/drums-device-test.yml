@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
-name: MASHINA DRUMS v1.0 hardware-test installer
+name: MASHINA DRUMS v1.1 hardware-test installer
 on:
   workflow_dispatch:
   push:
@@ -67,7 +67,7 @@ jobs:
         run: |
           set -o pipefail
           python3 tools/build.py --drums-device-test 2>&1 | tee build/drums-device-build.log
-          test -s build/mashina-drums-1.0-device-test.fwsc
+          test -s build/mashina-drums-1.1-device-test.fwsc
       - name: Assemble and validate standalone WebMIDI installer
         run: |
           python3 tools/package_drums_device_test.py
@@ -75,17 +75,17 @@ jobs:
           node tests/drums_installer_progress_test.mjs
           python3 tests/install_test.py
           cc -O2 tests/ldr_test.c -o /tmp/drums-loader-test
-          /tmp/drums-loader-test build/mashina-drums-1.0-device-test.fwsc build/mashina-drums-1.0-device-test.fwsc 0x7CA90 tail
+          /tmp/drums-loader-test build/mashina-drums-1.1-device-test.fwsc build/mashina-drums-1.1-device-test.fwsc 0x7CA90 tail
       - uses: actions/upload-artifact@v4
         with:
-          name: ${{ github.ref_name == 'drum-smp-experiment' && 'mashina-drums-smp-test-web-installer' || 'mashina-drums-v1.0-web-installer' }}
+          name: ${{ github.ref_name == 'drum-smp-experiment' && 'mashina-drums-smp-test-web-installer' || 'mashina-drums-v1.1-web-installer' }}
           path: build/drums-device-installer/
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
-          name: mashina-drums-v1.0-firmware
+          name: mashina-drums-v1.1-firmware
           path: |
-            build/mashina-drums-1.0-device-test.fwsc
+            build/mashina-drums-1.1-device-test.fwsc
             build/drums-device-build.log
           if-no-files-found: error
 

@@ -75,6 +75,23 @@ REC corto abre/cierra 32 macros CC. OCT+ prepara captura; enviá CC, navegá a u
 
 Mantené REC para Live Recall: FX, SEL, ENV, LFO recuperan A, B, C, D del proyecto seleccionado. Mantené REC otra vez para salir. Una sección vacía puede silenciar hasta recuperar una válida.
 
+### Variación de kits y cambio de canal MIDI en directo (CC85–90)
+
+Estos seis CC están reservados y no se pueden asignar a macros REC.
+
+| MIDI CC | Comando | Canal |
+| --- | --- | --- |
+| CC85 | Variación leve del kit (10–30%) | CH13 → T1, CH14 → T2, CH15 → T3 |
+| CC86 | Variación intensa del kit (30–60%) | CH13 → T1, CH14 → T2, CH15 → T3 |
+| CC87 | Restaurar el sonido original | CH13 → T1, CH14 → T2, CH15 → T3 |
+| CC88 | T1: 127 → CH1, 0 → CH2 | Cualquiera |
+| CC89 | T2: 127 → CH1, 0 → CH2 | Cualquiera |
+| CC90 | T3: 127 → CH1, 0 → CH2 | Cualquiera |
+
+Para CC85–87, usá botones momentáneos (127 al pulsar, 0 al soltar). Los valores 64–127 activan el comando y 0–63 lo rearman. Se aceptan valores altos repetidos sin soltar a intervalos de al menos 120 ms. Cada variación parte del sonido original, no de la anterior. La leve cambia dos parámetros EDIT aptos por capa sintetizada activa; la intensa, hasta cuatro. Los porcentajes se refieren al rango completo del parámetro, redondeado a pasos válidos. Se conservan afinación, selectores, activación de pads y capas, nivel, panorama, FX, asignaciones MIDI, DRUM-SMP y los demás ajustes de interpretación. Las colas existentes siguen sonando; los nuevos golpes usan la variación. HUMANIZE funciona independientemente. Las ediciones manuales también actualizan el original. CC87 restaura el sonido original; cargar un kit o proyecto elimina la variación. RESTORE LAST, SAVE ALL, la copia de la interpretación actual y el guardado de proyectos conservan el original. Guardá deliberadamente el kit variado en USER para convertirlo en el nuevo original.
+
+Para CC88–90, usá botones toggle: 64–127 establece CH1 y 0–63 CH2, sin alternancia relativa. El canal del comando es independiente del canal de interpretación. GLO > MIXER muestra el RX efectivo; se respetan los canales individuales de los pads (ALL sigue el RX de la pista). Las colas existentes siguen sonando. El cambio de canal es temporal: recuperar un proyecto o interpretación restablece los canales guardados; cambiar RX manualmente en GLO cancela el cambio temporal de esa pista. Ninguno de los seis comandos afecta T4.
+
 ## 7. Kits, proyectos y Web Library
 
 16 USER (001–016), 16 LIBRARY (017–032), ocho proyectos A–D. Kit: 16 pads × dos capas con todos sus parámetros. Una sección referencia de uno a cuatro kits guardados y conserva mezcla, efectos y macros. Reemplazar un kit compartido cambia todas sus secciones.

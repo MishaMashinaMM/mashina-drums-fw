@@ -1,8 +1,8 @@
-# MASHINA DRUMS — FM1 drum performance firmware
+# MASHINA DRUMS v1.1 — FM1 drum performance firmware
 
 **MASHINA DRUMS** turns the M-VAVE FM1 into a dedicated finger-drumming instrument and live percussion sound module. Four tracks, 16 dual-layer pads per track, seven sound engines, combining synthesis and user samples. No sequencer or melodic synthesizer.
 
-![MASHINA DRUMS — seven engines, user samples, dual-layer pads, live modulation and performance banks](docs/mashina-overview.svg)
+![MASHINA DRUMS — seven engines, user samples, dual-layer pads, live modulation, kit randomization, MIDI channel switching and performance banks](docs/mashina-overview.svg)
 
 **[Web Installer](https://mishamashinamm.github.io/mashina-drums-fw/webapp/installer/) · [Web Library](https://mishamashinamm.github.io/mashina-drums-fw/web-library/) · [Emulator](https://mishamashinamm.github.io/mashina-drums-fw/emu/) · [User manual](https://mishamashinamm.github.io/mashina-drums-fw/manual/)**
 
@@ -16,6 +16,8 @@
 | **Live articulation** | Per-pad choke groups and overlap/restart retrigger, per-layer velocity curve and velocity-to-timbre. |
 | **LFO** | Independent layer modulation of level, pan, pitch, tone and FX; five waveforms, free or triggered. Classic pitch modulates at onset. |
 | **HUMANIZE** | Per-hit random pitch, velocity, timing and tone variation, independently by layer. |
+| **Live kit randomization** | CC85/86 create slight (10–30%) or heavy (30–60%) variations of eligible synthesis parameters across an entire kit; CC87 restores the original. CH13–15 target T1–T3. Samples and performance settings stay intact. |
+| **Live MIDI routing** | CC88/89/90 temporarily set T1/T2/T3 to CH1 (127) or CH2 (0), from any MIDI channel. Saved RX and T4 stay intact. |
 | **ALTERNATE** | Four independent gain multipliers for two alternating hits of a pad. |
 | **BANK MODE** | Three live setups: original, A, B. Set membership per layer; PLAY and OCT−/OCT+ switch all four tracks. |
 | **Mixer and effects** | Track and pad levels, track tuning, additive timing, chorus, delay, reverb, distortion and three-band EQ. |
@@ -23,10 +25,21 @@
 | **32 kit slots** | 16 USER (001–016) and 16 LIBRARY (017–032). Eight projects × four A–D sections, each referencing one to four kits and retaining mixer, EQ, global FX and macros. |
 | **Live recall** | Hold REC and select A–D with FX / SEL / ENV / LFO. GLO + OCT− panic. |
 | **Adaptive polyphony** | Shared voice capacity adapts to sound complexity and effects; two cores distribute the work. |
-| **RESTORE LAST** | Automatic performance save and restore, including unsaved kit adjustments; SAVE, LOAD and ERASE stop sounding voices before storage. |
+| **RESTORE LAST** | Automatic performance save and restore, including unsaved kit adjustments but excluding temporary CC85–90 variations and routing overrides; SAVE, LOAD and ERASE stop sounding voices before storage. |
 | **AUDIO OUT** | Global stereo or clipping-safe averaged mono for the analog output; USB audio stays stereo. |
 | **KNOB SPEEDUP** | Fast turns sweep wide parameter ranges and long lists; slow turns remain precise. Circular character selection when naming kits and projects. |
 | **Complete panel** | Every function button has a dedicated use; HOME opens the system menu. No song sequencer. |
+
+## Live MIDI commands
+
+| CC | Action | MIDI channel |
+| --- | --- | --- |
+| 85 | Slight kit variation (10–30%) | CH13 / 14 / 15 → T1 / 2 / 3 |
+| 86 | Heavy kit variation (30–60%) | CH13 / 14 / 15 → T1 / 2 / 3 |
+| 87 | Restore original kit | CH13 / 14 / 15 → T1 / 2 / 3 |
+| 88 / 89 / 90 | T1 / T2 / T3: 127 = CH1, 0 = CH2 | Any |
+
+Use momentary buttons for CC85–87 (127 press, 0 release) and toggle buttons for CC88–90. A new variation is always based on the original; explicitly save a varied kit to USER to keep it. Project recall restores saved routing; per-pad RX restrictions remain active. All six commands leave T4 unchanged.
 
 ## User manuals
 
