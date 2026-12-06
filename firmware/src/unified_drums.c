@@ -140,8 +140,13 @@ typedef struct {
     uint8_t limit, tight; /* physical voice ceiling and fade policy */
     uint16_t cost_limit; /* zero = count-only standalone test mode */
     uint8_t bank_on,bank_pick; /* global live state: 0 neutral, 1 A, 2 B */
+    uint8_t live_rx[3]; /* CC88–90: 0=saved RX, 1/2=temporary channel */
     uint16_t alt_phase[UD_TRACKS];
 } ud_machine_t;
+
+/* Preserve the configured receive channel for projects and snapshots. */
+static uint32_t ud_effective_rx(const ud_machine_t *d,uint32_t t)
+{return t<3u&&d->live_rx[t]?d->live_rx[t]:d->tracks[t].rx;}
 
 #if FELUCCA_UNIFIED_DRUMS
 #include "unified_randomization.h"
@@ -516,7 +521,8 @@ static uint32_t ud_hit_from(ud_machine_t *d,uint32_t note,uint32_t velocity,uint
     uint32_t n=0;
     if(ud_smp_flash_busy||ud_live_muted||!velocity||velocity>127||note>127||channel>15)return 0;
     for(uint32_t t=0;t<(d->multi?UD_TRACKS:1u);++t){
-        if(d->multi&&d->tracks[t].rx&&d->tracks[t].rx!=channel+1)continue;
+        uint32_t rx=ud_effective_rx(d,t);
+        if(d->multi&&rx&&rx!=channel+1)continue;
         uint32_t match=0,groups=0;
         const ud_kit_t *kit=ud_track_kit(d,t);
         for(uint32_t p=0;p<UD_PADS;++p){

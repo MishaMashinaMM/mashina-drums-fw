@@ -206,6 +206,11 @@ static void ud_cm_fx_adjust(uint32_t previous){
 static void ud_cm_receive(uint32_t ch,uint32_t cc,uint32_t value){
     int random=ud_random_receive(&ud_device,ch,cc,value,fm1_ms);
     if(random){if(random==2)ud_ui_dirty=1;return;}
+    /* Same direct-set semantics as MASHINA, on any input channel. */
+    if(cc>=88u&&cc<=90u){
+        ud_device.live_rx[cc-88u]=(uint8_t)(value>=64u?1u:2u);
+        ud_ui_dirty=1;return;
+    }
     if(cm_wait==1&&ml_free_cc(cc)){cm_heard_cc=cc;cm_heard_ch=ch;cm_wait=2;cm_ui_open=0;ud_ui_dirty=1;ui.force=1;return;}
     for(uint32_t i=0;i<cm_count&&i<CM_N;++i){
         const uint8_t *r=cm_rows[i];
@@ -222,7 +227,7 @@ static void ud_cm_receive(uint32_t ch,uint32_t cc,uint32_t value){
         }else if(m==7){
             int32_t lo,hi;uint32_t f=r[3];if(!ud_cm_glo_range(f,&lo,&hi))continue;
             int32_t v=lo+((int32_t)out*(hi-lo)+63)/127;udg_track_t *t=&udg_tracks[r[1]>>4];
-            if(f==0)t->rx=v;else if(f==1)t->level=v;else if(f==2)t->pan=v;else if(f==3)t->trn=v;else if(f==4)t->fine=v;else if(f==5)t->delay=v;
+            if(f==0){t->rx=v;uint32_t track=r[1]>>4;if(track<3u)ud_device.live_rx[track]=0;}else if(f==1)t->level=v;else if(f==2)t->pan=v;else if(f==3)t->trn=v;else if(f==4)t->fine=v;else if(f==5)t->delay=v;
             else if(f<10)t->fx[f-6]=v;else if(f<26)t->pad[f-10]=v;else if(f<29)global_eq_gain[f-26]=v;else global_eq_on=v;
         }else{
             int32_t lo,hi;if(!ud_cm_range(m,r[3],&lo,&hi))continue;
@@ -364,7 +369,7 @@ static void udg_input(void)
         uint32_t lock=irq_save();
         switch(udg_page){
         case UDG_MIX:
-            if(k==0)t->rx=clamp((int32_t)t->rx+d,0,16);
+            if(k==0){t->rx=clamp((int32_t)t->rx+d,0,16);if(udg_track<3u)ud_device.live_rx[udg_track]=0;}
             if(k==1)t->level=clamp((int32_t)t->level+d,0,127);
             if(k==2)t->pan=clamp((int32_t)t->pan+d,-64,64);
             break;
@@ -433,7 +438,7 @@ static void udg_activity_draw(uint32_t rows)
     uint32_t now=fm1_ticks();
     for(uint32_t c=0;c<16;++c){uint8_t v=ud_preview_rx[c];if(v!=udg_seen[c]){udg_seen[c]=v;udg_last[c]=now;}}
     for(uint32_t i=0;i<4;++i){
-        uint32_t active=0,rx=udg_tracks[i].rx;
+        uint32_t active=0,rx=ud_effective_rx(&ud_device,i);
         for(uint32_t c=0;c<16;++c)if((!rx||rx==c+1)&&udg_last[c]&&(uint32_t)(now-udg_last[c])<180u)active=1;
         if((rows&(1u<<i))||active!=udg_activity[i])udg_dot(i,active);
         udg_activity[i]=active;
@@ -570,7 +575,7 @@ static void udg_draw(void)
             const udg_track_t *r=&udg_tracks[j];
             uint16_t bg=j==udg_track?T_VALUE:(j&1?RGB(23,23,23):RGB(36,36,36)),ink=j==udg_track?T_INK:T_TEXT;
             char name[24];ud_kit_label(name,j,sizeof name);
-            int32_t a=tuning?r->trn:r->rx,v=tuning?r->fine:r->level,c=tuning?r->delay:r->pan;
+            int32_t a=tuning?r->trn:ud_effective_rx(&ud_device,j),v=tuning?r->fine:r->level,c=tuning?r->delay:r->pan;
             uint32_t sig=ud_text_sig(name,2166136261u);
             sig=(sig^(uint32_t)a)*16777619u;sig=(sig^(uint32_t)v)*16777619u;sig=(sig^(uint32_t)c)*16777619u;sig=(sig^(j==udg_track))*16777619u;
             if(!ud_changed(&ud_glo_cache[j],sig,full))continue;
@@ -579,7 +584,7 @@ static void udg_draw(void)
             b[0]='T';b[1]='1'+j;b[2]=0;cv_text(4,10,&AF_S,b,ink);
             cv_clip_text(30,10,&AF_S,name,ink,bg,76);
             for(uint32_t k=0;k<3;++k){
-                if(!tuning&&!k&&!r->rx)str_cpy(b,"ALL",4);
+                if(!tuning&&!k&&!a)str_cpy(b,"ALL",4);
                 else udg_num(b,k==0?a:k==1?v:c,tuning?k<2:k==2);
                 cv_text_in(tuning?108+k*44:108+k*33,8,tuning?44:33,&AF_M,b,ink,bg);
             }

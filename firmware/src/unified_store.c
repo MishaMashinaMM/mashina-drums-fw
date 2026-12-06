@@ -182,6 +182,7 @@ static int uds_validate(void)
 static void uds_apply(void)
 {
     uint32_t f=irq_save();ud_panic(&ud_device);
+    memset(ud_device.live_rx,0,sizeof ud_device.live_rx);
     for(uint32_t t=0;t<UD_TRACKS;++t){
         const uint8_t *p=ud_store_wire+t*(UD_KIT_WIRE+UDS_META);
         /* All records already validated. Decode direct, no second RAM copy. */

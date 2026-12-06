@@ -134,6 +134,7 @@ jobs:
           node tests/classic_device_wasm_test.mjs
           node tests/unified_device_wasm_test.mjs
           node tests/drums_kit_randomization_test.mjs
+          node tests/drums_live_rx_test.mjs
           node tests/unified_library_wasm_test.mjs
           node tests/unified_layout_wasm_test.mjs
           node tests/unified_wire_wasm_test.mjs
